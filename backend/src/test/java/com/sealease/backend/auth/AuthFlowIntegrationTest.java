@@ -395,10 +395,9 @@ class AuthFlowIntegrationTest {
 		return tokensOf(result);
 	}
 
+	/** A full sign-in, finishing the authenticator step for staff (see {@link TestApi#loginResult}). */
 	private MvcResult login(String email, String password) throws Exception {
-		return mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"))
-			.andReturn();
+		return new TestApi(mvc, jdbc).loginResult(email, password);
 	}
 
 	private Tokens refresh(String refreshToken) throws Exception {

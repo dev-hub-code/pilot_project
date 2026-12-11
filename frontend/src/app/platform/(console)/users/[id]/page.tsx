@@ -13,6 +13,7 @@ import {
   rejectBankAccountAction,
   unassignBankAccountAction,
   suspendUserAction,
+  resetMfaAction,
   verifyBankAccountAction,
 } from "@/features/admin/actions";
 import { ConfirmForm, ReasonForm } from "@/features/admin/decision-forms";
@@ -282,6 +283,23 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
           {isStaffAccount && can(Permission.USER_ROLE_ASSIGN) && !isSelf && (
             <Card title="Password" description="For an employee who forgot their password or whose temporary one expired. The new temporary password is emailed to them.">
               <ResetPasswordForm userId={id} />
+            </Card>
+          )}
+          {isStaffAccount && (
+            <Card title="Two-step sign-in"
+              description="Employees sign in with a code from an authenticator app, set up at their first sign-in.">
+              <div className="space-y-4 text-sm">
+                <p>
+                  Status:{" "}
+                  <span className="font-medium">{user.profile.twoFactorEnabled ? "On" : "Not set up yet"}</span>
+                  {!user.profile.twoFactorEnabled && <span className="text-muted"> (they will set it up at their next sign-in)</span>}
+                </p>
+                {user.profile.twoFactorEnabled && can(Permission.USER_MFA_RESET) && !isSelf && (
+                  <ReasonForm action={resetMfaAction.bind(null, id)} label="Reason" submitLabel="Reset two-step sign-in"
+                    variant="secondary"
+                    confirm={`Reset two-step sign-in for ${summary.email}? Their authenticator app and recovery codes stop working, they are signed out everywhere, and they set up a new app at their next sign-in. Do this only after confirming who is asking.`} />
+                )}
+              </div>
             </Card>
           )}
           {((can(Permission.USER_SUSPEND) && summary.status !== "DISABLED") || can(Permission.USER_DISABLE)) && !isSelf && !fromBankVerification && (
