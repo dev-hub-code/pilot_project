@@ -28,6 +28,12 @@ variable "rds_multi_az" {
   default     = false
 }
 
+variable "rds_zone" {
+  description = "The database's zone when it has no standby. ap-south-1b: in December 2026 AWS had no db.t4g.small capacity in ap-south-1a, the server's zone. Traffic between zones adds well under a millisecond."
+  type        = string
+  default     = "ap-south-1b"
+}
+
 variable "lightsail_cidr" {
   description = "Lightsail's private network in the region (the server's private address is in it)."
   type        = string
@@ -106,8 +112,8 @@ resource "aws_db_instance" "main" {
   parameter_group_name   = aws_db_parameter_group.rds.name
   publicly_accessible    = false
   multi_az               = var.rds_multi_az
-  # Next to the server while there is no standby.
-  availability_zone = var.rds_multi_az ? null : var.zone
+  # One fixed zone while there is no standby (see rds_zone).
+  availability_zone = var.rds_multi_az ? null : var.rds_zone
 
   backup_retention_period    = 14
   backup_window              = "19:30-20:00"         # 01:00-01:30 IST, before the nightly dump at 02:00 IST
