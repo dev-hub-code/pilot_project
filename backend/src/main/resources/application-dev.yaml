@@ -1,0 +1,17 @@
+# dev profile: the integration branch `dev`, where feature branches are merged first.
+# Activate with SPRING_PROFILES_ACTIVE=dev. Verbose logging and the API docs on, so problems are easy to trace.
+# Code is promoted dev -> sit -> uat; `uat` is the production branch (see application-uat.yaml).
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+app:
+  kafka:
+    create-topics: true
+
+logging:
+  level:
+    root: INFO
+    com.sealease: DEBUG

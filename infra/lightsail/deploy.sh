@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
-# Deploys the main branch, as it is on GitHub (origin/main), to the development server (infra/lightsail): builds the
+# Deploys the uat branch, as it is on GitHub (origin/uat), to the server (infra/lightsail): builds the
 # backend and frontend images here, copies them to the server over SSH with the compose files and secrets, and
 # restarts what changed. No registry.
 #   infra/lightsail/deploy.sh
-# Whatever branch is checked out, and any local changes, are left alone: the build uses a clean copy of origin/main.
+# uat is the production branch: code is promoted dev -> sit -> uat by pull requests, and only uat is deployed.
+# Whatever branch is checked out, and any local changes, are left alone: the build uses a clean copy of origin/uat.
 # First time: terraform -chdir=infra/lightsail apply, then infra/lightsail/env.sh, then point GoDaddy at static_ip.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 here=infra/lightsail
 [[ -f .secrets/lightsail.env ]] || { echo "Run $here/env.sh first." >&2; exit 1; }
 
-# Always main as pushed to GitHub, built from a clean temporary checkout of it.
-git fetch --quiet origin main
-tag=$(git rev-parse --short=12 origin/main)
+# Always uat as pushed to GitHub, built from a clean temporary checkout of it.
+branch=uat
+git fetch --quiet origin $branch
+tag=$(git rev-parse --short=12 origin/$branch)
 src=$(mktemp -d)
 trap 'git worktree remove --force "$src" >/dev/null 2>&1 || rm -rf "$src"' EXIT
-git worktree add --quiet --detach "$src" origin/main
+git worktree add --quiet --detach "$src" origin/$branch
 host=$(terraform -chdir=$here output -raw static_ip)
 ssh_opts=(-i ~/.ssh/sealease_lightsail -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15)
 remote() { ssh "${ssh_opts[@]}" "ubuntu@$host" "$@"; }
 
-echo "Deploying main at $tag ($(git log -1 --format=%s origin/main)) to $host"
+echo "Deploying $branch at $tag ($(git log -1 --format=%s origin/$branch)) to $host"
 # A new server installs Docker on first boot; wait for that.
 remote 'cloud-init status --wait >/dev/null; docker version --format "Docker {{.Server.Version}}"'
 
