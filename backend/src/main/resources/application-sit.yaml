@@ -1,0 +1,19 @@
+# sit profile: system integration testing, the `sit` branch (promoted from `dev`).
+# Activate with SPRING_PROFILES_ACTIVE=sit. Runs like production (structured logs, INFO) but keeps the API docs on
+# for testers.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+app:
+  kafka:
+    create-topics: true
+
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    root: INFO
