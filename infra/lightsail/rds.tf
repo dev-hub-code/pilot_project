@@ -96,7 +96,7 @@ resource "random_password" "rds" {
 }
 
 resource "aws_db_instance" "main" {
-  identifier             = "${local.name}-dev"
+  identifier             = "${local.name}-prod"
   engine                 = "postgres"
   engine_version         = "18.6"
   instance_class         = var.rds_instance_class
@@ -122,7 +122,7 @@ resource "aws_db_instance" "main" {
   auto_minor_version_upgrade = true
   deletion_protection        = true
   skip_final_snapshot        = false
-  final_snapshot_identifier  = "${local.name}-dev-final"
+  final_snapshot_identifier  = "${local.name}-prod-final"
 
   depends_on = [terraform_data.lightsail_peering]
 }
