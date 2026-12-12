@@ -13,7 +13,6 @@ import {
   rejectBankAccountAction,
   unassignBankAccountAction,
   suspendUserAction,
-  resetMfaAction,
   verifyBankAccountAction,
 } from "@/features/admin/actions";
 import { ConfirmForm, ReasonForm } from "@/features/admin/decision-forms";
@@ -28,6 +27,7 @@ import type { PageResponse } from "@/types/api";
 import type { Role } from "@/types/auth";
 import type { AdminDownline, AdminReferralView } from "@/types/referral";
 import { DownlineView } from "@/features/admin/downline-view";
+import { MfaCard } from "@/features/admin/mfa-card";
 import type { UserAuthorities } from "@/types/staff";
 import { formatMoney } from "@/utils/money";
 import type { AdminBankAccount, AdminUserDetail, KycSubmission } from "@/types/user";
@@ -286,21 +286,8 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
             </Card>
           )}
           {isStaffAccount && (
-            <Card title="Two-step sign-in"
-              description="Employees sign in with a code from an authenticator app, set up at their first sign-in.">
-              <div className="space-y-4 text-sm">
-                <p>
-                  Status:{" "}
-                  <span className="font-medium">{user.profile.twoFactorEnabled ? "On" : "Not set up yet"}</span>
-                  {!user.profile.twoFactorEnabled && <span className="text-muted"> (they will set it up at their next sign-in)</span>}
-                </p>
-                {user.profile.twoFactorEnabled && can(Permission.USER_MFA_RESET) && !isSelf && (
-                  <ReasonForm action={resetMfaAction.bind(null, id)} label="Reason" submitLabel="Reset two-step sign-in"
-                    variant="secondary"
-                    confirm={`Reset two-step sign-in for ${summary.email}? Their authenticator app and recovery codes stop working, they are signed out everywhere, and they set up a new app at their next sign-in. Do this only after confirming who is asking.`} />
-                )}
-              </div>
-            </Card>
+            <MfaCard userId={id} email={summary.email} status={{ enabled: user.profile.twoFactorEnabled }}
+              canReset={can(Permission.USER_MFA_RESET) && !isSelf} />
           )}
           {((can(Permission.USER_SUSPEND) && summary.status !== "DISABLED") || can(Permission.USER_DISABLE)) && !isSelf && !fromBankVerification && (
             <p className="flex items-center gap-2 pt-2 text-xs font-semibold tracking-[0.1em] text-muted uppercase">
