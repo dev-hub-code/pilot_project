@@ -13,7 +13,7 @@
     "jose": "^6.2.12",
     "libphonenumber-js": "1.13.14",
     "lucide-react": "1.66.0",
-    "next": "16.4.3",
+    "next": "16.5.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "server-only": "^0.0.1",
@@ -26,7 +26,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.5.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   },
