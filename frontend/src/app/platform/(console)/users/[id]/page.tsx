@@ -27,6 +27,7 @@ import type { PageResponse } from "@/types/api";
 import type { Role } from "@/types/auth";
 import type { AdminDownline, AdminReferralView } from "@/types/referral";
 import { DownlineView } from "@/features/admin/downline-view";
+import { MfaCard } from "@/features/admin/mfa-card";
 import type { UserAuthorities } from "@/types/staff";
 import { formatMoney } from "@/utils/money";
 import type { AdminBankAccount, AdminUserDetail, KycSubmission } from "@/types/user";
@@ -283,6 +284,10 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
             <Card title="Password" description="For an employee who forgot their password or whose temporary one expired. The new temporary password is emailed to them.">
               <ResetPasswordForm userId={id} />
             </Card>
+          )}
+          {isStaffAccount && (
+            <MfaCard userId={id} email={summary.email} status={{ enabled: user.profile.twoFactorEnabled }}
+              canReset={can(Permission.USER_MFA_RESET) && !isSelf} />
           )}
           {((can(Permission.USER_SUSPEND) && summary.status !== "DISABLED") || can(Permission.USER_DISABLE)) && !isSelf && !fromBankVerification && (
             <p className="flex items-center gap-2 pt-2 text-xs font-semibold tracking-[0.1em] text-muted uppercase">

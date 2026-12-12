@@ -32,6 +32,7 @@ export interface Profile {
   kycStatus: KycStatus;
   emailNotifications: boolean;
   smsNotifications: boolean;
+  /** Signs in with a code from an authenticator app (required of staff). */
   twoFactorEnabled: boolean;
 }
 
