@@ -5,10 +5,12 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
 import { PageHeader } from "@/components/ui/page-header";
+import { MfaCard } from "@/features/admin/mfa-card";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { BackendError } from "@/lib/server/backend-client";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { StaffMember } from "@/types/admin-portal";
+import type { MfaStatus } from "@/types/staff";
 import { humanize } from "@/utils/format";
 
 export const metadata: Metadata = { title: "Employee" };
@@ -26,6 +28,8 @@ export default async function StaffMemberPage({ params }: PageProps<"/platform/s
     if (error instanceof BackendError && error.status === 404) notFound();
     throw error;
   }
+  const mfa = await authFetch<MfaStatus>(`/api/v1/admin/users/${encodeURIComponent(id)}/mfa`);
+  const canResetMfa = hasPermission(session.permissions, Permission.USER_MFA_RESET) && session.userId !== member.id;
 
   return (
     <div className="space-y-6">
@@ -47,6 +51,7 @@ export default async function StaffMemberPage({ params }: PageProps<"/platform/s
             </ul>
           )}
         </Card>
+        <MfaCard userId={member.id} email={member.email} status={mfa} canReset={canResetMfa} />
       </div>
     </div>
   );

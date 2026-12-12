@@ -189,6 +189,15 @@ public enum AuditAction {
 	STAFF_ACCOUNT_CREATED,
 	TEMPORARY_PASSWORD_ISSUED,
 
+	/** An account added an authenticator app (multi-factor sign-in). */
+	MFA_ENROLLED,
+	/** A wrong authenticator or recovery code at sign-in. */
+	MFA_VERIFICATION_FAILED,
+	/** A sign-in used a one-time recovery code instead of the authenticator. */
+	MFA_RECOVERY_CODE_USED,
+	/** An administrator removed an account's authenticator; it must set one up again at next sign-in. */
+	MFA_RESET,
+
 	REPORT_GENERATED,
 	AUDIT_LOG_EXPORTED,
 	/** Sign-in events past their retention period were deleted (how many, and up to when). */

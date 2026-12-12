@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { renderSVG } from "uqr";
 import { cookies, headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { BackendError, backendFetch } from "@/lib/server/backend-client";
@@ -37,46 +38,131 @@ const MESSAGES: Record<string, string> = {
   TEMPORARY_PASSWORD_EXPIRED: "Your temporary password has expired. Ask an administrator for a new one.",
   EMAIL_ALREADY_REGISTERED: "An account with this email already exists.",
   TOO_MANY_REQUESTS: "Too many attempts. Please wait a moment and try again.",
+  MFA_CODE_INVALID: "That code is not right. Enter the newest code from your authenticator app.",
+  MFA_CHALLENGE_EXPIRED: "This sign-in expired or had too many wrong codes. Please sign in again.",
+};
+
+/** The password was right and a code from the authenticator app is needed (staff accounts). */
+interface MfaChallenge {
+  mfaRequired: true;
+  mfaToken: string;
+  expiresAt: string;
+  enrollmentRequired: boolean;
+  secret: string | null;
+  otpauthUri: string | null;
+}
+
+/** The sign-in form's state: the password step, then the code step, then (after adding an app) the recovery codes. */
+export type LoginState = FormState & {
+  mfa?: {
+    token: string;
+    /** No authenticator yet: the user adds one by scanning qrSvg (or typing secret) before entering a code. */
+    enrollment: boolean;
+    secret?: string;
+    qrSvg?: string;
+  };
+  /** Shown once after an authenticator was added; the session is already open. */
+  recoveryCodes?: string[];
+  continueTo?: string;
 };
 
 /**
  * Investors sign in at /login and staff at /platform/login. Each page refuses the other kind of account: the session the
  * backend just issued is revoked at once, and no cookie is set. /login gives no hint that the staff sign-in exists.
  */
-export async function loginAction(_previous: FormState, formData: FormData): Promise<FormState> {
+export async function loginAction(_previous: LoginState, formData: FormData): Promise<LoginState> {
   const input = { email: formData.get("email"), password: formData.get("password") };
   const values = { email: String(input.email ?? "") };
   const parsed = loginSchema.safeParse(input);
   if (!parsed.success) return { fieldErrors: firstErrors(parsed.error), values };
   const staffPortal = formData.get("portal") === "staff";
 
-  let home = "/dashboard";
+  let target: string;
   try {
     const clientHeaders = forwardedClientHeaders(await headers());
-    const tokens = await backendFetch<AuthTokens>("/api/v1/auth/login", {
+    const result = await backendFetch<AuthTokens | MfaChallenge>("/api/v1/auth/login", {
       method: "POST",
       json: parsed.data,
       headers: clientHeaders,
     });
-    const claims = await verifyAccessToken(tokens.accessToken);
-    const staff = claims != null && hasStaffAccess(claims.permissions) && !isInvestor(claims.permissions);
-    if (staff !== staffPortal) {
-      await backendFetch<void>("/api/v1/auth/logout", { method: "POST", json: { refreshToken: tokens.refreshToken }, headers: clientHeaders })
-        .catch((error: unknown) => console.error("Could not revoke a refused sign-in", error));
-      return {
-        // The investor page answers a staff account as it would a wrong password, so it reveals nothing about staff.
-        error: staffPortal ? STAFF_ONLY_MESSAGE : MESSAGES.INVALID_CREDENTIALS,
-        values,
-      };
+    if ("mfaRequired" in result) {
+      // Only staff accounts need a code, so the investor page answers as it would a wrong password. No session was
+      // opened, so there is nothing to revoke.
+      if (!staffPortal) return { error: MESSAGES.INVALID_CREDENTIALS, values };
+      return { values, mfa: mfaStep(result) };
     }
-    writeSessionCookies(await cookies(), tokens);
-    if (staff) home = "/platform";
+    const finished = await finishSignIn(result, staffPortal, clientHeaders, formData.get("next"));
+    if ("error" in finished) return { error: finished.error, values };
+    target = finished.target;
   } catch (error) {
     return { error: describe(error), values };
   }
-  const next = safeRedirectPath(formData.get("next"), home);
+  redirect(target);
+}
+
+function mfaStep(challenge: MfaChallenge): NonNullable<LoginState["mfa"]> {
+  if (!challenge.enrollmentRequired || !challenge.secret || !challenge.otpauthUri) {
+    return { token: challenge.mfaToken, enrollment: false };
+  }
+  return {
+    token: challenge.mfaToken,
+    enrollment: true,
+    secret: challenge.secret,
+    qrSvg: renderSVG(challenge.otpauthUri, { border: 2 }),
+  };
+}
+
+/**
+ * Keeps a sign-in only on its own page (staff at /platform/login, investors at /login), writes the session cookies and
+ * says where to go. A refused sign-in's session is revoked at once.
+ */
+async function finishSignIn(tokens: AuthTokens, staffPortal: boolean, clientHeaders: Record<string, string>,
+  next: FormDataEntryValue | null): Promise<{ target: string } | { error: string }> {
+  const claims = await verifyAccessToken(tokens.accessToken);
+  const staff = claims != null && hasStaffAccess(claims.permissions) && !isInvestor(claims.permissions);
+  if (staff !== staffPortal) {
+    await backendFetch<void>("/api/v1/auth/logout", { method: "POST", json: { refreshToken: tokens.refreshToken }, headers: clientHeaders })
+      .catch((error: unknown) => console.error("Could not revoke a refused sign-in", error));
+    // The investor page answers a staff account as it would a wrong password, so it reveals nothing about staff.
+    return { error: staffPortal ? STAFF_ONLY_MESSAGE : (MESSAGES.INVALID_CREDENTIALS ?? "Invalid email or password.") };
+  }
+  writeSessionCookies(await cookies(), tokens);
+  const home = staff ? "/platform" : "/dashboard";
+  const wanted = safeRedirectPath(next, home);
   // A staff sign-in only returns to the staff area, an investor one only to the investor pages.
-  redirect(staffPortal === isStaffPath(next) ? next : home);
+  return { target: staffPortal === isStaffPath(wanted) ? wanted : home };
+}
+
+/**
+ * The second step of a staff sign-in: a code from the authenticator app (or a recovery code). After adding an app the
+ * recovery codes are shown once before continuing; otherwise it goes straight on.
+ */
+export async function mfaVerifyAction(previous: LoginState, formData: FormData): Promise<LoginState> {
+  const code = String(formData.get("code") ?? "").trim();
+  if (!previous.mfa) return { error: MESSAGES.MFA_CHALLENGE_EXPIRED };
+  if (!code) return { ...previous, error: undefined, fieldErrors: { code: "Enter the code from your authenticator app." } };
+  const staffPortal = formData.get("portal") === "staff";
+
+  let target: string;
+  try {
+    const clientHeaders = forwardedClientHeaders(await headers());
+    const result = await backendFetch<AuthTokens & { recoveryCodes: string[] | null }>("/api/v1/auth/mfa/verify", {
+      method: "POST",
+      json: { mfaToken: previous.mfa.token, code },
+      headers: clientHeaders,
+    });
+    const finished = await finishSignIn(result, staffPortal, clientHeaders, formData.get("next"));
+    if ("error" in finished) return { error: finished.error, values: previous.values };
+    if (result.recoveryCodes?.length) return { recoveryCodes: result.recoveryCodes, continueTo: finished.target };
+    target = finished.target;
+  } catch (error) {
+    // A wrong code may be tried again; an expired sign-in goes back to the password.
+    if (error instanceof BackendError && error.apiError?.code === "MFA_CODE_INVALID") {
+      return { ...previous, fieldErrors: undefined, error: describe(error) };
+    }
+    return { error: describe(error), values: previous.values };
+  }
+  redirect(target);
 }
 
 function isStaffPath(path: string): boolean {

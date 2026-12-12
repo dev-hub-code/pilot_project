@@ -225,4 +225,9 @@ public class User extends BaseEntity {
 		return mfaEnabled;
 	}
 
+	/** Mirrors whether the account has an authenticator (the user_mfa row); set only by the MFA service. */
+	public void setMfaEnabled(boolean enabled) {
+		this.mfaEnabled = enabled;
+	}
+
 }

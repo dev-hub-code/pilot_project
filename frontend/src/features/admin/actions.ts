@@ -27,6 +27,11 @@ export async function suspendUserAction(userId: string, _p: FormState, formData:
     "Account suspended; all sessions were signed out.");
 }
 
+export async function resetMfaAction(userId: string, _p: FormState, formData: FormData): Promise<FormState> {
+  return withReason(`/api/v1/admin/users/${id(userId)}/mfa/reset`, formData, [`/platform/users/${userId}`, `/platform/staff/${userId}`],
+    "Two-step sign-in reset; they were signed out and will set up a new authenticator app at their next sign-in.");
+}
+
 export async function reactivateUserAction(userId: string, _p: FormState, formData: FormData): Promise<FormState> {
   return withReason(`/api/v1/admin/users/${id(userId)}/reactivate`, formData, [`/platform/users/${userId}`],
     "Account reactivated.");
