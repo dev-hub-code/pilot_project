@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { deniedUnlessInMenu } from "@/components/layout/page-access";
 import { Card } from "@/components/ui/card";
+import { Cell, DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -9,7 +10,7 @@ import { PrivacyAnswerForm } from "@/features/admin/privacy-answer-form";
 import { REQUEST_LABEL, REQUEST_STATUS, correctionRows } from "@/features/privacy/labels";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
-import type { AdminPrivacyRequest } from "@/types/privacy";
+import type { AdminPrivacyRequest, RetentionStatus } from "@/types/privacy";
 import { formatDate, humanize } from "@/utils/format";
 
 export const metadata: Metadata = { title: "Privacy requests" };
@@ -27,7 +28,10 @@ export default async function PrivacyRequestsPage({ searchParams }: PageProps<"/
   const session = await requireStaff();
   const params = await searchParams;
   const view = VIEWS.find((v) => v.key === params.view) ?? VIEWS[0];
-  const items = await authFetch<AdminPrivacyRequest[]>(`/api/v1/admin/privacy-requests?open=${view.key === "open"}`);
+  const [items, retention] = await Promise.all([
+    authFetch<AdminPrivacyRequest[]>(`/api/v1/admin/privacy-requests?open=${view.key === "open"}`),
+    authFetch<RetentionStatus>("/api/v1/admin/privacy-retention"),
+  ]);
   const canOpenUser = hasPermission(session.permissions, Permission.USER_VIEW);
 
   return (
@@ -51,12 +55,38 @@ export default async function PrivacyRequestsPage({ searchParams }: PageProps<"/
           description="Investors send these from Settings, Privacy." />
       )}
 
-      {items.map((item) => <RequestCard key={item.request.id} item={item} canOpenUser={canOpenUser} isSelf={item.userId === session.userId} />)}
+      {items.map((item) => <RequestCard key={item.request.id} item={item} retention={retention} canOpenUser={canOpenUser} isSelf={item.userId === session.userId} />)}
+
+      <RetentionCard retention={retention} />
     </div>
   );
 }
 
-function RequestCard({ item, canOpenUser, isSelf }: { item: AdminPrivacyRequest; canOpenUser: boolean; isSelf: boolean }) {
+/** The retention periods are set on the server, not here: shortening one deletes data that cannot be brought back. */
+function RetentionCard({ retention: { enabled, due, ...kept } }: { retention: RetentionStatus }) {
+  const rows = [
+    { label: "Enquiries without an account", kept: kept.enquiries, due: due.enquiries },
+    { label: "Support conversations", kept: kept.support, due: due.supportRequests },
+    { label: "Profiles of closed accounts", kept: kept.account, due: due.profiles },
+    { label: "Their identity, bank and payment records", kept: kept.records, due: due.records },
+  ];
+  return (
+    <Card title="Automatic deletion" description="Personal data is deleted once it has been kept for this long. The periods are set on the server."
+      actions={<StatusBadge tone={enabled ? "success" : "neutral"}>{enabled ? "On" : "Off"}</StatusBadge>}>
+      <DataTable columns={["Data", "Kept for", enabled ? "Deleted at the next run" : "Past its period now"]}>
+        {rows.map((row) => (
+          <tr key={row.label}>
+            <Cell>{row.label}</Cell><Cell>{row.kept ?? "Always (no period set)"}</Cell><Cell className="tabular-nums">{row.due}</Cell>
+          </tr>
+        ))}
+      </DataTable>
+    </Card>
+  );
+}
+
+function RequestCard({ item, retention, canOpenUser, isSelf }: {
+  item: AdminPrivacyRequest; retention: RetentionStatus; canOpenUser: boolean; isSelf: boolean;
+}) {
   const { request: r, current, ties } = item;
   const name = `${current.firstName ?? ""} ${current.lastName ?? ""}`.trim();
   const open = r.status === "OPEN";
@@ -99,7 +129,11 @@ function RequestCard({ item, canOpenUser, isSelf }: { item: AdminPrivacyRequest;
             </ul>
           )}
           {open && r.type === "DELETION" && (
-            <p className="text-muted">The platform cannot delete an account&apos;s data yet, so this can only be declined with a reason, or left open.</p>
+            <p className="text-muted">
+              {retention.enabled && retention.account && retention.records && retention.support
+                ? `Closing the account signs the person out at once. Their profile is deleted after ${retention.account}, and records the law has us keep after ${retention.records}.`
+                : "Automatic deletion is not switched on, so this can only be declined with a reason, or left open."}
+            </p>
           )}
           {r.response && <p className="rounded-lg bg-background p-3 whitespace-pre-line wrap-anywhere">{r.response}</p>}
           {!open && <p className="text-muted">Closed {formatDate(r.closedAt)}{item.closedByName && ` by ${item.closedByName}`}</p>}

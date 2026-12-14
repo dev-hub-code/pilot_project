@@ -35,6 +35,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
 
   { id: "verification", label: "KYC & Bank Verification", href: "/platform/verification", icon: "check", category: "Compliance", requires: [P.KYC_REVIEW, P.BANK_ACCOUNT_VERIFY] },
   { id: "privacy-requests", label: "Privacy Requests", href: "/platform/privacy-requests", icon: "shield", category: "Compliance", requires: [P.PRIVACY_REQUEST_MANAGE] },
+  { id: "breach-notices", label: "Breach Notices", href: "/platform/breach-notices", icon: "megaphone", category: "Compliance", requires: [P.BREACH_NOTICE_SEND] },
 
   { id: "leads", label: "CRM & Leads", href: "/platform/leads", icon: "target", category: "Customer Operations", requires: [P.LEAD_VIEW] },
   { id: "support", label: "Support Tickets", href: "/platform/support", icon: "life", category: "Customer Operations", requires: [P.SUPPORT_TICKET_VIEW, P.FINANCE_TICKET_HANDLE] },

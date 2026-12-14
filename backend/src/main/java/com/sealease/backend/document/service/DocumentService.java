@@ -116,6 +116,26 @@ public class DocumentService {
 				document.getContentType(), bytes);
 	}
 
+	/**
+	 * Deletes a document for good; rows that refer to it must go first. The stored file goes before its row: if that
+	 * fails, the row (which holds the only record of where the file is) stays, and the deletion can be tried again.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void delete(UUID documentId) {
+		StoredDocument document = documents.findById(documentId).orElse(null);
+		if (document == null) {
+			return;
+		}
+		if (document.getStorageKey() != null) {
+			if (s3 == null) {
+				throw new IllegalStateException("Document " + documentId + " is in S3, but no bucket is configured");
+			}
+			s3.delete(document.getStorageKey());
+		}
+		documents.delete(document);
+		documents.flush();
+	}
+
 	private byte[] encryptedBytes(StoredDocument document) {
 		if (document.getStorageKey() == null) {
 			return document.getContent();

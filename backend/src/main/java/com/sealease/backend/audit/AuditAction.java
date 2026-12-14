@@ -221,6 +221,10 @@ public enum AuditAction {
 	/** A person downloaded everything held about them. */
 	PERSONAL_DATA_EXPORTED,
 	NOMINEE_CHANGED,
-	NOMINEE_VIEWED
+	NOMINEE_VIEWED,
+	/** The retention job deleted an enquiry, a support conversation, or a closed account's profile or records. */
+	PERSONAL_DATA_ERASED,
+	/** A breach notice was sent to the people affected. */
+	BREACH_NOTICE_SENT
 
 }
