@@ -68,7 +68,7 @@ public class AdminLeadController {
 	@GetMapping("/{leadId}")
 	@PreAuthorize("hasAuthority('LEAD_VIEW')")
 	public LeadDetail detail(AuthenticatedUser viewer, @PathVariable UUID leadId) {
-		return leads.detail(viewer(viewer), leadId);
+		return leads.view(viewer(viewer), leadId);
 	}
 
 	@PostMapping

@@ -73,7 +73,8 @@ public class ReportCatalog {
 
 	/** Audit actions that record a look at, or export of, sensitive documents and data. */
 	static final List<String> SENSITIVE_ACCESS = List.of("KYC_DOCUMENT_VIEWED", "KYC_SUBMISSION_VIEWED",
-			"BANK_ACCOUNT_PROOF_VIEWED", "TICKET_ATTACHMENT_VIEWED", "FINANCE_TASKS_VIEWED", "WITHDRAWAL_BATCH_EXPORTED",
+			"BANK_ACCOUNT_PROOF_VIEWED", "TICKET_ATTACHMENT_VIEWED", "USER_PROFILE_VIEWED", "LEAD_VIEWED",
+			"FINANCE_TASKS_VIEWED", "WITHDRAWAL_BATCH_EXPORTED",
 			"AUDIT_LOG_EXPORTED", "REPORT_GENERATED");
 
 	private final Map<String, ReportDefinition> reports = new LinkedHashMap<>();

@@ -56,6 +56,8 @@ export interface SecurityOverview {
     kycSubmissions: number;
     bankProofs: number;
     ticketAttachments: number;
+    profiles: number;
+    leads: number;
     reports: number;
     auditExports: number;
     latest: string;
