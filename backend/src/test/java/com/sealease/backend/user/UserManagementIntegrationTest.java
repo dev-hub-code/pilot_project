@@ -1001,23 +1001,33 @@ class UserManagementIntegrationTest {
 	}
 
 	@Test
-	void onlySuperAdminsDisableAndEnableAccounts() throws Exception {
+	void aSuperAdminsSuspensionIsUndoneOnlyByOne() throws Exception {
 		Account investor = api.register();
 		Account admin = api.staff("ADMIN");
 		Account superAdmin = api.admin();
 
-		statusChange(admin, investor, "disable").andExpect(status().isForbidden());
+		// An administrator's own suspension, any administrator can undo.
 		statusChange(admin, investor, "suspend").andExpect(status().isOk());
-		// A suspended account can be disabled; it then stays disabled until a super administrator enables it.
-		statusChange(superAdmin, investor, "disable").andExpect(status().isOk())
-			.andExpect(jsonPath("$.summary.status").value("DISABLED"));
-		statusChange(admin, investor, "reactivate").andExpect(status().isUnprocessableEntity());
+		statusChange(api.staff("ADMIN"), investor, "reactivate").andExpect(status().isOk());
+
+		statusChange(superAdmin, investor, "suspend").andExpect(status().isOk())
+			.andExpect(jsonPath("$.summary.status").value("SUSPENDED"));
+		statusChange(admin, investor, "reactivate").andExpect(status().isForbidden());
 		mvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, investor.bearer()))
 			.andExpect(status().isUnauthorized());
-		statusChange(admin, investor, "enable").andExpect(status().isForbidden());
-		statusChange(superAdmin, investor, "enable").andExpect(status().isOk())
+		statusChange(superAdmin, investor, "reactivate").andExpect(status().isOk())
 			.andExpect(jsonPath("$.summary.status").value("ACTIVE"));
-		assertThat(api.auditCount("USER_DISABLED", investor.id())).isEqualTo(1);
+	}
+
+	@Test
+	void onlySuperAdminsReopenClosedAccounts() throws Exception {
+		Account investor = api.register();
+		jdbc.update("UPDATE users SET status = 'DISABLED' WHERE id = ?", investor.id());
+		Account admin = api.staff("ADMIN");
+		statusChange(admin, investor, "reactivate").andExpect(status().isUnprocessableEntity());
+		statusChange(admin, investor, "enable").andExpect(status().isForbidden());
+		statusChange(api.admin(), investor, "enable").andExpect(status().isOk())
+			.andExpect(jsonPath("$.summary.status").value("ACTIVE"));
 		assertThat(api.auditCount("USER_ENABLED", investor.id())).isEqualTo(1);
 	}
 

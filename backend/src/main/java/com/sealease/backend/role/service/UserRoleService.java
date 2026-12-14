@@ -174,6 +174,12 @@ public class UserRoleService implements AuthorityGuard {
 		requireActorHolds(actorId, authoritiesOf(targetUserId).permissions());
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public boolean holds(UUID userId, PermissionCode permission) {
+		return authoritiesOf(userId).permissions().contains(permission.name());
+	}
+
 	/** Shared escalation guard, also used when editing a role's permissions. */
 	void requireActorHolds(UUID actorId, Set<String> permissionCodes) {
 		Set<String> actorPermissions = authoritiesOf(actorId).permissions();
