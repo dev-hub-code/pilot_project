@@ -66,8 +66,9 @@ export default async function PlanPage({ params }: PageProps<"/invest/[id]">) {
               <li>Enter how many units to buy.</li>
               <li>Pay by bank within 30 minutes. Online transfer or cheque are accepted.</li>
               <li>Once your payment is confirmed, accept your investment agreement. Your term starts at the next full hour.</li>
-              <li>Your annual return is paid monthly into your wallet for the whole tenure. The amount you invest is not paid back.</li>
-              <li>SeaLease runs a leasing business and pays returns from that business.</li>
+              <li>Your rate is locked in the day you invest. You receive a fixed monthly income in your wallet for the whole tenure, and these payments are your complete return.</li>
+              <li>Your returns come from real shipping containers that SeaLease leases to businesses.</li>
+              <li>Every payment is credited to your wallet and follows your signed agreement, so you can track each one.</li>
             </ol>
           </Card>
         </div>
