@@ -16,7 +16,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Sign-in events are deleted after 30 days; the rest of the audit log, and every manual change, stay refused. */
+/** Sign-in events are deleted after a year; the rest of the audit log, and every manual change, stay refused. */
 @IntegrationTest
 class AuditRetentionIntegrationTest {
 
@@ -30,10 +30,10 @@ class AuditRetentionIntegrationTest {
 	private AuditRetention retention;
 
 	@Test
-	void signInEventsOlderThan30DaysAreDeletedAndEverythingElseIsKept() {
+	void signInEventsOlderThanAYearAreDeletedAndEverythingElseIsKept() {
 		String marker = UUID.randomUUID().toString();
-		Instant old = Instant.now().minus(Duration.ofDays(31));
-		Instant recent = Instant.now().minus(Duration.ofDays(29));
+		Instant old = Instant.now().minus(Duration.ofDays(366));
+		Instant recent = Instant.now().minus(Duration.ofDays(364));
 		for (AuditAction action : AuditRetention.PURGEABLE) {
 			insert(action, old, marker);
 		}

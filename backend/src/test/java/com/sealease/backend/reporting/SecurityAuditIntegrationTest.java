@@ -90,9 +90,11 @@ class SecurityAuditIntegrationTest {
 		Account auditor = api.staff("ADMIN");
 		call(auditor, "/api/v1/admin/audit-logs/export?action=LOGIN&from=2020-01-01&to=2020-01-01")
 			.andExpect(status().isOk());
+		call(auditor, "/api/v1/admin/users/" + api.register().id()).andExpect(status().isOk());
 
 		call(admin, "/api/v1/admin/security/overview").andExpect(status().isOk())
 			.andExpect(jsonPath("$.sensitiveAccess[*].staff.email").value(hasItem(auditor.email())))
+			.andExpect(jsonPath("$.sensitiveAccess[?(@.staff.email == '" + auditor.email() + "')].profiles").value(hasItem(1)))
 			.andExpect(jsonPath("$.privilegedChanges[*].action").value(hasItem("USER_ROLES_CHANGED")));
 	}
 

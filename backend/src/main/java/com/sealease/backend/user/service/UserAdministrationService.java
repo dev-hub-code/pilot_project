@@ -104,6 +104,16 @@ public class UserAdministrationService {
 		return detail(userId);
 	}
 
+	/** An employee opens an account's page: every view of someone else's account is audited. */
+	@Transactional
+	public AdminUserDetail view(UUID viewerId, UUID userId, boolean investorsOnly) {
+		AdminUserDetail detail = detail(userId, investorsOnly);
+		if (!viewerId.equals(userId)) {
+			audit.record(AuditRecord.of(viewerId, AuditAction.USER_PROFILE_VIEWED, "USER", userId));
+		}
+		return detail;
+	}
+
 	/**
 	 * Suspends an active account: it is signed out everywhere and, until reactivated, earns nothing - its rent is
 	 * held back (credited on reactivation) and the commission it would earn as an upline is forfeited.
