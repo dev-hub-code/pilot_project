@@ -96,7 +96,9 @@ resource "random_password" "rds" {
 }
 
 resource "aws_db_instance" "main" {
-  identifier             = "${local.name}-dev"
+  # Renamed from sealease-dev in December 2026. A different name here renames the live database and changes its address,
+  # which cuts the app off until env.sh and deploy.sh are run again.
+  identifier             = "${local.name}-prod"
   engine                 = "postgres"
   engine_version         = "18.6"
   instance_class         = var.rds_instance_class
@@ -122,7 +124,7 @@ resource "aws_db_instance" "main" {
   auto_minor_version_upgrade = true
   deletion_protection        = true
   skip_final_snapshot        = false
-  final_snapshot_identifier  = "${local.name}-dev-final"
+  final_snapshot_identifier  = "${local.name}-prod-final"
 
   depends_on = [terraform_data.lightsail_peering]
 }

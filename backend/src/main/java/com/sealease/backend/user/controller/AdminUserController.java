@@ -55,7 +55,7 @@ public class AdminUserController {
 	@GetMapping("/{userId}")
 	@PreAuthorize("hasAuthority('USER_VIEW')")
 	public AdminUserDetail detail(AuthenticatedUser viewer, @PathVariable UUID userId) {
-		return forViewer(viewer, administration.detail(userId, investorsOnly(viewer)));
+		return forViewer(viewer, administration.view(viewer.userId(), userId, investorsOnly(viewer)));
 	}
 
 	/** Only admins see the full mobile number. */

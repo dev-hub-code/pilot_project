@@ -1,2 +1,4 @@
 # Installed as /etc/cron.d/sealease-backup by infra/lightsail/deploy.sh. Every night at 02:00 IST (20:30 UTC).
 30 20 * * * root /opt/sealease/backup-db.sh >> /var/log/sealease-backup.log 2>&1
+# Every hour: the containers' logs, kept for a year (archive-logs.sh).
+5 * * * * root /opt/sealease/archive-logs.sh >> /var/log/sealease-archive-logs.log 2>&1
