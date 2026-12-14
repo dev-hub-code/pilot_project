@@ -82,8 +82,8 @@ export function PlanCard({ plan, href, action, highlight = false, headingLevel: 
             {formatMoney(returns.monthly)}<span className="ml-1 text-sm font-normal text-muted">/ month</span>
           </p>
           <p className="mt-0.5 text-xs text-muted">
-            {formatMoney(returns.overTerm)} over {yearsLabel(plan.tenureYears)}: {returns.overTermPercent}% of the amount
-            invested, which is not paid back
+            {formatMoney(returns.overTerm)} in total over {yearsLabel(plan.tenureYears)}, paid to you as monthly income:
+            your complete return
           </p>
         </div>
         <span className="mt-auto inline-flex items-center justify-center gap-2 rounded-lg bg-gold px-4 py-2.5 text-sm font-semibold text-on-gold transition-colors group-hover:bg-gold-hover">
