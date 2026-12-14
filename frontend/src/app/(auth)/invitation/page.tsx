@@ -4,6 +4,7 @@ import { LinkButton } from "@/components/ui/link-button";
 import { AcceptInvitationForm } from "@/features/auth/accept-invitation-form";
 import { lookupInvitation } from "@/features/auth/actions";
 import { getPhoneCountries } from "@/lib/server/phone-countries";
+import { getPrivacyNotice } from "@/lib/server/privacy-notice";
 
 export const metadata: Metadata = { title: "Open your account" };
 
@@ -26,7 +27,7 @@ export default async function InvitationPage({ searchParams }: PageProps<"/invit
     );
   }
 
-  const countries = await getPhoneCountries();
+  const [countries, privacy] = await Promise.all([getPhoneCountries(), getPrivacyNotice()]);
   return (
     <div className="space-y-6">
       <div className="space-y-2">
@@ -36,7 +37,7 @@ export default async function InvitationPage({ searchParams }: PageProps<"/invit
         </p>
       </div>
       <AcceptInvitationForm token={token} email={invitation.email} firstName={invitation.firstName}
-        lastName={invitation.lastName} countries={countries} />
+        lastName={invitation.lastName} countries={countries} privacyVersion={privacy?.version ?? null} />
     </div>
   );
 }

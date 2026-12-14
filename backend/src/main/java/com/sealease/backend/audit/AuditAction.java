@@ -205,6 +205,22 @@ public enum AuditAction {
 	REPORT_GENERATED,
 	AUDIT_LOG_EXPORTED,
 	/** Sign-in events past their retention period were deleted (how many, and up to when). */
-	AUDIT_LOG_PURGED
+	AUDIT_LOG_PURGED,
+
+	/** A new version of the privacy notice was published. */
+	PRIVACY_NOTICE_UPDATED,
+	/** A person agreed to the privacy notice (which version, and where). */
+	PRIVACY_CONSENT_GIVEN,
+	PRIVACY_CONSENT_WITHDRAWN,
+	/** Requests about personal data: made, taken back, and answered by an employee. */
+	PRIVACY_REQUEST_CREATED,
+	PRIVACY_REQUEST_CANCELLED,
+	PRIVACY_REQUEST_CLOSED,
+	/** An employee corrected a name, date of birth or nationality (which of them, not the values). */
+	FIXED_DETAILS_CORRECTED,
+	/** A person downloaded everything held about them. */
+	PERSONAL_DATA_EXPORTED,
+	NOMINEE_CHANGED,
+	NOMINEE_VIEWED
 
 }

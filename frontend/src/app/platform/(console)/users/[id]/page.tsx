@@ -28,6 +28,7 @@ import type { Role } from "@/types/auth";
 import type { AdminDownline, AdminReferralView } from "@/types/referral";
 import { DownlineView } from "@/features/admin/downline-view";
 import { MfaCard } from "@/features/admin/mfa-card";
+import { NomineeCard } from "@/features/admin/nominee-card";
 import type { UserAuthorities } from "@/types/staff";
 import { formatMoney } from "@/utils/money";
 import type { AdminBankAccount, AdminUserDetail, KycSubmission } from "@/types/user";
@@ -148,6 +149,8 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
               )}
             </dl>
           </Card>
+
+          {can(Permission.PRIVACY_REQUEST_MANAGE) && !fromBankVerification && !isSelf && <NomineeCard userId={id} />}
 
           {kyc && (
             <Card title="Identity verification history">

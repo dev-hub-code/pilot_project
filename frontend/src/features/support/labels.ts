@@ -115,11 +115,12 @@ export const CATEGORY_LABEL: Record<TicketCategory, string> = {
   REFERRAL: "Referrals",
   KYC: "KYC & verification",
   TECHNICAL: "Technical support",
+  PRIVACY: "Privacy & my data",
   OTHER: "Something else",
 };
 
 export const CATEGORY_ORDER: readonly TicketCategory[] = ["ACCOUNT", "INVESTMENT", "PAYMENT", "EARNINGS", "WITHDRAWAL", "KYC",
-  "REFERRAL", "TECHNICAL", "OTHER"];
+  "REFERRAL", "TECHNICAL", "PRIVACY", "OTHER"];
 
 /** Stored NORMAL and URGENT read as Medium and Critical. */
 export const PRIORITY_LABEL: Record<TicketPriority, string> = { LOW: "Low", NORMAL: "Medium", HIGH: "High", URGENT: "Critical" };

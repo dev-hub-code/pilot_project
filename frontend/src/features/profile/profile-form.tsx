@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 import { FormFeedback } from "@/components/ui/form-feedback";
 import { PhoneField } from "@/components/ui/phone-field";
@@ -67,7 +68,7 @@ export function ProfileForm({ profile, countries }: { profile: Profile; countrie
         <TextField label="Email" name="email" value={profile.email} readOnly disabled />
         <p className="text-xs leading-relaxed text-muted sm:col-span-2">
           Your name is as given at registration, and your date of birth and nationality cannot be changed once saved.
-          Contact support if any of them needs correcting.
+          If one is wrong, <Link href="/settings/privacy" className="underline underline-offset-2">ask us to correct it</Link>.
         </p>
       </fieldset>
 

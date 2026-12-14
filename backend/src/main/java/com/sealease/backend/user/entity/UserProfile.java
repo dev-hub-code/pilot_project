@@ -93,6 +93,12 @@ public class UserProfile extends BaseEntity {
 		this.nationality = nationality;
 	}
 
+	/** Corrects details that are fixed once given. */
+	public void correctIdentity(LocalDate dateOfBirth, String nationality) {
+		this.dateOfBirth = dateOfBirth;
+		this.nationality = nationality;
+	}
+
 	public void updateAddress(String line1, String line2, String city, String stateRegion, String postalCode,
 			String country) {
 		this.addressLine1 = line1;

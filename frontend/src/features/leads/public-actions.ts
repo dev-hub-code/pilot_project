@@ -21,7 +21,7 @@ export async function submitInterestAction(_p: FormState, formData: FormData): P
     await backendFetch("/api/v1/public/leads", {
       method: "POST",
       // The checkbox posts "on"; the schema has already required it.
-      json: { ...parsed.data, consent: true },
+      json: { ...parsed.data, agreePrivacy: undefined, consent: true },
       headers: forwardedClientHeaders(await headers()),
     });
   } catch (error) {
@@ -29,7 +29,8 @@ export async function submitInterestAction(_p: FormState, formData: FormData): P
       return { error: "Too many requests from your network. Please try again later.", values: input };
     }
     if (error instanceof BackendError && error.status === 400) {
-      return { error: "Please check the form and try again.", values: input };
+      const message = error.apiError?.message;
+      return { error: message?.includes("privacy notice") ? message : "Please check the form and try again.", values: input };
     }
     return { error: "We could not send your message. Please try again later.", values: input };
   }
