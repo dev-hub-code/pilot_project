@@ -25,7 +25,7 @@ const AUDIENCE_ICON: Record<AnnouncementAudience, LucideIcon> = {
 
 const RULES: { icon: LucideIcon; text: string }[] = [
   { icon: Bell, text: "Appears at once in each active account's notifications." },
-  { icon: BellOff, text: "Suspended and disabled accounts do not get it." },
+  { icon: BellOff, text: "Suspended and closed accounts do not get it." },
   { icon: MailX, text: "It is not emailed." },
   { icon: Undo2, text: "It cannot be withdrawn once sent, so read it twice." },
   { icon: Link2, text: "A link opens that page of the site when the notification is clicked." },

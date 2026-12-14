@@ -131,7 +131,7 @@ function RequestCard({ item, retention, canOpenUser, isSelf }: {
           {open && r.type === "DELETION" && (
             <p className="text-muted">
               {retention.enabled && retention.account && retention.records && retention.support
-                ? `Closing the account signs the person out at once. Their profile is deleted after ${retention.account}, and records the law has us keep after ${retention.records}.`
+                ? `Approving closes the account now. Their profile is deleted after ${retention.account}, and records the law has us keep after ${retention.records}.`
                 : "Automatic deletion is not switched on, so this can only be declined with a reason, or left open."}
             </p>
           )}

@@ -99,7 +99,7 @@ export default async function PrivacySettingsPage() {
       <Card title="Delete my data">
         <div className="space-y-4">
           <p className="text-sm text-muted">
-            Ask us to delete your personal data. We cannot do it while you have running investments or money in your
+            Ask us to close your account and delete your personal data. You will no longer be able to sign in. We cannot do it while you have running investments or money in your
             account, and the law makes us keep some records for a time. Our answer will say what is kept and why.
           </p>
           {open.has("DELETION") ? waiting : <DeletionForm />}

@@ -69,6 +69,28 @@ public class AccountClosures {
 		this.appUrl = appUrl.replaceAll("/+$", "");
 	}
 
+	@Transactional(readOnly = true)
+	public AccountDeletion deletion(UUID userId) {
+		return jdbc.queryForObject("""
+				SELECT r.created_at, r.due_at, c.closed_at, c.profile_erased_at, c.records_erased_at
+				FROM users u LEFT JOIN privacy_closures c ON c.user_id = u.id
+				LEFT JOIN LATERAL (SELECT created_at, due_at FROM privacy_requests p
+				                   WHERE p.user_id = u.id AND p.request_type = 'DELETION' AND p.status = 'OPEN'
+				                   ORDER BY created_at LIMIT 1) r ON TRUE
+				WHERE u.id = ?""", (rs, i) -> {
+			Instant closed = instant(rs.getTimestamp(3));
+			LocalDate day = closed == null ? null : LocalDate.ofInstant(closed, ZONE);
+			return new AccountDeletion(instant(rs.getTimestamp(1)), instant(rs.getTimestamp(2)), closed,
+					day == null || retention.account() == null ? null : day.plus(retention.account()),
+					day == null || retention.records() == null ? null : day.plus(retention.records()),
+					instant(rs.getTimestamp(4)), instant(rs.getTimestamp(5)));
+		}, userId);
+	}
+
+	private static Instant instant(Timestamp at) {
+		return at == null ? null : at.toInstant();
+	}
+
 	/** @param answer what staff wrote to the person */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void close(UUID actorId, UUID userId, String answer) {
