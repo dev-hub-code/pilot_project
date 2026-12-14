@@ -92,3 +92,15 @@ export interface BreachView {
   sentAt: string | null;
   sentByName: string | null;
 }
+
+/** Where the deletion of an account stands; all null when nobody asked for it. */
+export interface AccountDeletion {
+  requestedAt: string | null;
+  requestDueAt: string | null;
+  /** When it was approved and the account closed. */
+  closedAt: string | null;
+  profileErasedAfter: string | null;
+  recordsErasedAfter: string | null;
+  profileErasedAt: string | null;
+  recordsErasedAt: string | null;
+}

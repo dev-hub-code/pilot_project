@@ -14,7 +14,7 @@ type How = "complete" | "decline";
 interface Choice { how: How; label: string }
 const CHOICES: Record<PrivacyRequestType, readonly [Choice, ...Choice[]]> = {
   CORRECTION: [{ how: "complete", label: "Correct the account" }, { how: "decline", label: "Decline" }],
-  DELETION: [{ how: "complete", label: "Close the account" }, { how: "decline", label: "Decline" }],
+  DELETION: [{ how: "complete", label: "Approve deletion" }, { how: "decline", label: "Decline" }],
   CONSENT_WITHDRAWAL: [{ how: "complete", label: "Done" }],
   COMPLAINT: [{ how: "complete", label: "Resolved" }, { how: "decline", label: "Decline" }],
 };
@@ -22,7 +22,7 @@ const CHOICES: Record<PrivacyRequestType, readonly [Choice, ...Choice[]]> = {
 const CLOSE = "Send this answer and close the request? This cannot be undone.";
 const CONFIRM: Partial<Record<PrivacyRequestType, string>> = {
   CORRECTION: "Put the corrected details on the account? Check them against the person's documents first.",
-  DELETION: "Close this account? The person is signed out and emailed at once, and their data is deleted when its retention periods end.",
+  DELETION: "Approve this deletion? The account is closed and the person emailed now. Their data is deleted later, when its retention periods end.",
 };
 
 export function PrivacyAnswerForm({ requestId, type }: { requestId: string; type: PrivacyRequestType }) {

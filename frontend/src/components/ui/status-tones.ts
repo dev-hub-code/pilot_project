@@ -9,7 +9,7 @@ const TONES: Record<string, StatusTone> = {
   PENDING_VERIFICATION: "warning",
   NOT_SUBMITTED: "neutral",
   SUSPENDED: "danger",
-  DISABLED: "danger",
+  DISABLED: "neutral",
   REJECTED: "danger",
   REMOVED: "neutral",
   MATURED: "neutral",

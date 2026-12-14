@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toneFor } from "@/components/ui/status-tones";
+import { ACCOUNT_STATUSES, ACCOUNT_STATUS_LABEL } from "@/features/admin/account-status";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { StaffMember } from "@/types/admin-portal";
@@ -15,8 +16,6 @@ import { formatDate, humanize } from "@/utils/format";
 import { Building2, Clock, Search, ShieldCheck, UserPlus, X } from "lucide-react";
 
 export const metadata: Metadata = { title: "Staff" };
-
-const STATUS = ["ACTIVE", "SUSPENDED", "DISABLED"] as const;
 
 /** The one place employees are listed and created; Investors lists investors only. */
 export default async function StaffPage({ searchParams }: PageProps<"/platform/staff">) {
@@ -35,7 +34,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/platform/s
   const params = await searchParams;
   const filters = {
     q: typeof params.q === "string" ? params.q.slice(0, 100) : undefined,
-    status: STATUS.find((s) => s === params.status),
+    status: ACCOUNT_STATUSES.find((s) => s === params.status),
   };
   const page = Math.max(0, Number.parseInt(String(params.page ?? "0"), 10) || 0);
   const query = new URLSearchParams({ page: String(page), size: "25" });
@@ -63,12 +62,12 @@ export default async function StaffPage({ searchParams }: PageProps<"/platform/s
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Filter by status" className="inline-flex flex-wrap gap-1 rounded-xl border border-border bg-surface p-1 text-sm shadow-sm">
-          {[undefined, ...STATUS].map((st) => (
+          {[undefined, ...ACCOUNT_STATUSES].map((st) => (
             <Link key={st ?? "all"} href={link(st)} aria-current={st === filters.status ? "page" : undefined}
               className={`rounded-lg px-4 py-2 font-medium whitespace-nowrap transition-colors duration-200 ${st === filters.status
                 ? "bg-ink text-on-ink shadow-sm dark:bg-gold dark:text-on-gold"
                 : "text-muted hover:bg-background hover:text-foreground"}`}>
-              {st ? humanize(st) : "All"}
+              {st ? ACCOUNT_STATUS_LABEL[st] : "All"}
             </Link>
           ))}
         </nav>
@@ -127,7 +126,7 @@ export default async function StaffPage({ searchParams }: PageProps<"/platform/s
                   <span className="inline-flex items-center gap-1 text-xs text-muted">
                     <Clock aria-hidden="true" className="size-3" /> {s.lastLoginAt ? `Signed in ${formatDate(s.lastLoginAt)}` : "Never signed in"}
                   </span>
-                  <StatusBadge tone={toneFor(s.status)}>{humanize(s.status)}</StatusBadge>
+                  <StatusBadge tone={toneFor(s.status)}>{ACCOUNT_STATUS_LABEL[s.status]}</StatusBadge>
                 </div>
               </li>
             );

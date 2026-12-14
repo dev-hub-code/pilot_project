@@ -24,7 +24,7 @@ async function withReason(path: string, formData: FormData, revalidate: string[]
 
 export async function suspendUserAction(userId: string, _p: FormState, formData: FormData): Promise<FormState> {
   return withReason(`/api/v1/admin/users/${id(userId)}/suspend`, formData, [`/platform/users/${userId}`],
-    "Account suspended; all sessions were signed out.");
+    "Account suspended and signed out. Nothing was deleted.");
 }
 
 export async function resetMfaAction(userId: string, _p: FormState, formData: FormData): Promise<FormState> {
@@ -34,17 +34,12 @@ export async function resetMfaAction(userId: string, _p: FormState, formData: Fo
 
 export async function reactivateUserAction(userId: string, _p: FormState, formData: FormData): Promise<FormState> {
   return withReason(`/api/v1/admin/users/${id(userId)}/reactivate`, formData, [`/platform/users/${userId}`],
-    "Account reactivated.");
-}
-
-export async function disableUserAction(userId: string, _p: FormState, formData: FormData): Promise<FormState> {
-  return withReason(`/api/v1/admin/users/${id(userId)}/disable`, formData, [`/platform/users/${userId}`],
-    "Account disabled; all sessions were signed out and its earnings are held back.");
+    "Account reactivated. Returns held back meanwhile are credited at the next run.");
 }
 
 export async function enableUserAction(userId: string, _p: FormState, formData: FormData): Promise<FormState> {
   return withReason(`/api/v1/admin/users/${id(userId)}/enable`, formData, [`/platform/users/${userId}`],
-    "Account enabled. Returns held back while it was disabled is credited at the next run.");
+    "Account reopened. They can sign in again.");
 }
 
 /** Takes a KYC review or bank-account verification, or gives it back: only the assignee may decide it. */

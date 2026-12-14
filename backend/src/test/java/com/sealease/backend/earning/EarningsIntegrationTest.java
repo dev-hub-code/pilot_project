@@ -180,7 +180,7 @@ class EarningsIntegrationTest {
 	}
 
 	@Test
-	void rentAndItsCommissionAreHeldBackWhileTheAccountIsBlockedAndPaidOnceEnabled() throws Exception {
+	void rentAndItsCommissionAreHeldBackWhileTheAccountIsSuspendedAndPaidOnceReactivated() throws Exception {
 		Account referrer = investors.approvedInvestor();
 		jdbc.update("INSERT INTO network_investors (user_id, signups_join_network, created_at) VALUES (?, false, now())",
 				referrer.id());
@@ -191,15 +191,15 @@ class EarningsIntegrationTest {
 		UUID holding = jdbc.queryForObject("SELECT id FROM holdings WHERE order_id = ?::uuid", UUID.class, orderId);
 		backdate(holding, 2);
 
-		// Disabled (a super administrator's action): no rent, so no commission on it, and nothing shown as due.
-		changeStatus(investor, "disable").andExpect(status().isOk());
+		// Suspended: no rent, so no commission on it, and nothing shown as due.
+		changeStatus(investor, "suspend").andExpect(status().isOk());
 		payouts.creditDue();
 		assertThat(credits(holding)).isZero();
 		assertThat(referralBalance(referrer)).isEqualByComparingTo("0");
 		assertThat(payouts.due()).isEmpty();
 
-		// Enabled again: the rent held back is credited in full, with the commission on it.
-		changeStatus(investor, "enable").andExpect(status().isOk());
+		// Reactivated: the rent held back is credited in full, with the commission on it.
+		changeStatus(investor, "reactivate").andExpect(status().isOk());
 		payouts.creditDue();
 		assertThat(jdbc.queryForObject("SELECT sum(rent_amount) FROM rent_credits WHERE holding_id = ?", BigDecimal.class,
 				holding)).isEqualByComparingTo("2000");

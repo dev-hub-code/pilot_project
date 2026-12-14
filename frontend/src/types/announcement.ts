@@ -1,4 +1,4 @@
-/** Who an announcement goes to; only active accounts receive it (never suspended or disabled ones). */
+/** Who an announcement goes to; only active accounts receive it (never suspended or closed ones). */
 export type AnnouncementAudience = "EVERYONE" | "INVESTORS" | "ONLINE_INVESTORS" | "NETWORK_INVESTORS" | "STAFF";
 
 export const AUDIENCE_LABEL: Record<AnnouncementAudience, string> = {

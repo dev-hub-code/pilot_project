@@ -9,7 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.Period;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 
@@ -217,6 +219,33 @@ class DataErasureIntegrationTest {
 	}
 
 	@Test
+	void staffSeeWhereADeletionStands() throws Exception {
+		Account investor = api.register();
+		deletion(officer, investor).andExpect(status().isOk()).andExpect(jsonPath("$.requestedAt").isEmpty())
+			.andExpect(jsonPath("$.closedAt").isEmpty());
+		UUID request = askForDeletion(investor);
+		deletion(officer, investor).andExpect(jsonPath("$.requestedAt").isNotEmpty()).andExpect(jsonPath("$.requestDueAt").isNotEmpty());
+		complete(request).andExpect(status().isNoContent());
+		LocalDate today = LocalDate.now(clock.withZone(ZoneId.of("Asia/Kolkata")));
+		deletion(officer, investor).andExpect(jsonPath("$.requestedAt").isEmpty())
+			.andExpect(jsonPath("$.profileErasedAfter").value(today.plusYears(1).toString()))
+			.andExpect(jsonPath("$.recordsErasedAfter").value(today.plusYears(8).toString()))
+			.andExpect(jsonPath("$.profileErasedAt").isEmpty());
+		closedAgo(investor.id(), "13 months");
+		erasure.run();
+		deletion(officer, investor).andExpect(jsonPath("$.profileErasedAt").isNotEmpty());
+
+		deletion(api.register(), investor).andExpect(status().isForbidden());
+		deletion(api.staff("SUPPORT"), officer).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void staffBlockAnAccountOnlyBySuspendingIt() throws Exception {
+		mvc.perform(post("/api/v1/admin/users/" + api.register().id() + "/disable").header(HttpHeaders.AUTHORIZATION, api.admin().bearer())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"x\"}")).andExpect(status().isNotFound());
+	}
+
+	@Test
 	void anEmployeesAccountIsNotClosedThisWay() throws Exception {
 		Account employee = api.staff("SUPPORT");
 		complete(askForDeletion(employee)).andExpect(status().is4xxClientError())
@@ -274,6 +303,10 @@ class DataErasureIntegrationTest {
 	private ResultActions enable(UUID userId) throws Exception {
 		return mvc.perform(post("/api/v1/admin/users/" + userId + "/enable").header(HttpHeaders.AUTHORIZATION, api.admin().bearer())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"They changed their mind\"}"));
+	}
+
+	private ResultActions deletion(Account viewer, Account of) throws Exception {
+		return mvc.perform(get("/api/v1/admin/users/" + of.id() + "/deletion").header(HttpHeaders.AUTHORIZATION, viewer.bearer()));
 	}
 
 	private void closedAgo(UUID userId, String age) {
