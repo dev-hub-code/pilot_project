@@ -159,6 +159,22 @@ app:
     sign-in-retention: ${APP_AUDIT_SIGN_IN_RETENTION:365d}
     # When the deletion runs each day (in app.display.time-zone).
     purge-cron: ${APP_AUDIT_PURGE_CRON:0 30 3 * * *}
+  privacy:
+    # How long personal data is kept: "1y", "18m", "8y". A period left empty means never deleted. None may be under a
+    # year (DPDP Rules, 2025, rule 8(3)). Deletion cannot be undone, so it has its own switch: with the periods set and
+    # enabled=false, Privacy Requests in the admin console shows what would be deleted.
+    retention:
+      enabled: ${APP_PRIVACY_DELETION_ENABLED:false}
+      # Enquiries that led to no account, from the last contact; and investor invitations never accepted.
+      enquiries: ${APP_PRIVACY_KEEP_ENQUIRIES:}
+      # Support conversations, from when the request was closed.
+      support: ${APP_PRIVACY_KEEP_SUPPORT:}
+      # The profile of an account closed at its owner's request, from its closing.
+      account: ${APP_PRIVACY_KEEP_ACCOUNT:}
+      # Its identity documents, bank details, invoices and agreements, from its closing or last investment.
+      records: ${APP_PRIVACY_KEEP_RECORDS:}
+      # When the deletion runs each day (in app.display.time-zone).
+      cron: ${APP_PRIVACY_DELETION_CRON:0 0 4 * * *}
   approvals:
     # Operations that need a second person. Changed per deployment, never from the admin panel.
     required: ${APP_APPROVALS_REQUIRED:LEDGER_ADJUSTMENT,PAYMENT_REFUND}

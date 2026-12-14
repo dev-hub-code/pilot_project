@@ -6,6 +6,8 @@ import java.util.UUID;
 import com.sealease.backend.privacy.dto.AdminPrivacyRequest;
 import com.sealease.backend.privacy.dto.ClosePrivacyRequest;
 import com.sealease.backend.privacy.dto.Nominee;
+import com.sealease.backend.privacy.retention.DataErasure;
+import com.sealease.backend.privacy.retention.RetentionStatus;
 import com.sealease.backend.privacy.service.PrivacyRequestService;
 import com.sealease.backend.security.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -26,14 +28,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminPrivacyRequestController {
 
 	private final PrivacyRequestService requests;
+	private final DataErasure erasure;
 
-	public AdminPrivacyRequestController(PrivacyRequestService requests) {
+	public AdminPrivacyRequestController(PrivacyRequestService requests, DataErasure erasure) {
 		this.requests = requests;
+		this.erasure = erasure;
 	}
 
 	@GetMapping("/api/v1/admin/privacy-requests")
 	public List<AdminPrivacyRequest> list(@RequestParam(defaultValue = "true") boolean open) {
 		return requests.list(open);
+	}
+
+	/** How long data is kept, and what is past that now. */
+	@GetMapping("/api/v1/admin/privacy-retention")
+	public RetentionStatus retention() {
+		return erasure.status();
 	}
 
 	@PostMapping("/api/v1/admin/privacy-requests/{requestId}/complete")
