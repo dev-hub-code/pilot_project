@@ -8,6 +8,7 @@ import { toneFor } from "@/components/ui/status-tones";
 import { KycDocumentForm } from "@/features/profile/kyc-form";
 import { authFetch } from "@/lib/server/auth/session";
 import { requireEmailVerified } from "@/lib/server/onboarding";
+import { getPrivacyNotice } from "@/lib/server/privacy-notice";
 import type { KycSubmission, Profile } from "@/types/user";
 import { formatAadhaar, KYC_DOCUMENT_LABEL, kycNumbers, missingPersonalDetails } from "@/features/profile/kyc-labels";
 import { COUNTRY_OPTIONS } from "@/lib/countries";
@@ -23,9 +24,10 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
   await requireEmailVerified();
   const fromPersonal = (await searchParams).step === "personal";
   // The backend answers 204 (no body) when nothing has been uploaded yet.
-  const [submitted, profile] = await Promise.all([
+  const [submitted, profile, privacy] = await Promise.all([
     authFetch<KycSubmission | undefined>("/api/v1/users/me/kyc"),
     authFetch<Profile>("/api/v1/users/me"),
+    getPrivacyNotice(),
   ]);
   const latest = submitted ?? null;
   // A draft holds whichever of Aadhaar, PAN and signature is uploaded so far; nothing is reviewed until all three are in.
@@ -137,6 +139,14 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
                     ))}
                   </div>
                 </div>
+
+                {privacy && (
+                  <p className="text-xs text-muted">
+                    We use these documents only to verify your identity, as our{" "}
+                    <Link href="/privacy" target="_blank" className="font-medium text-foreground underline decoration-gold decoration-2 underline-offset-4">Privacy notice</Link>{" "}
+                    explains. They are encrypted when stored.
+                  </p>
+                )}
 
                 <ol className="space-y-3">
                   <DocumentSlot step={1} icon={Fingerprint} title="Aadhaar card" hint="One image showing both sides"

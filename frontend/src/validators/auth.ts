@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { phoneCountry, validPhone } from "./phone";
+import { privacyAgreed, privacyFields } from "./privacy";
 
 /** Mirrors the backend's PasswordPolicy (new passwords only); the backend remains authoritative. */
 export const PASSWORD_MIN = 6;
@@ -65,12 +66,14 @@ export const registerSchema = z
       .regex(/^[^a-z]*$/, "Referral codes are in capital letters")
       .regex(/^([2-9A-HJ-NP-Z]{8})?$/, "Referral codes are 8 capital letters and digits"),
     acceptTerms: z.literal("on", { message: "Accept the terms and conditions to create an account" }),
+    ...privacyFields,
   })
   .refine((data) => data.password === data.confirmPassword, {
     path: ["confirmPassword"],
     message: "Passwords do not match",
   })
-  .superRefine(validPhone(true));
+  .superRefine(validPhone(true))
+  .superRefine(privacyAgreed);
 
 /** Opening the network investor account a client was invited to: the email address is the invitation's. */
 export const acceptInvitationSchema = z
@@ -82,12 +85,14 @@ export const acceptInvitationSchema = z
     password: newPassword,
     confirmPassword: z.string(),
     acceptTerms: z.literal("on", { message: "Accept the terms and conditions to create an account" }),
+    ...privacyFields,
   })
   .refine((data) => data.password === data.confirmPassword, {
     path: ["confirmPassword"],
     message: "Passwords do not match",
   })
-  .superRefine(validPhone(true));
+  .superRefine(validPhone(true))
+  .superRefine(privacyAgreed);
 
 export const changePasswordSchema = z
   .object({

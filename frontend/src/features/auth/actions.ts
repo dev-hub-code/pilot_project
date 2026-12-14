@@ -171,7 +171,7 @@ function isStaffPath(path: string): boolean {
 
 export async function registerAction(_previous: FormState, formData: FormData): Promise<FormState> {
   const input = Object.fromEntries(
-    ["firstName", "lastName", "email", "phone", "phoneCountry", "password", "confirmPassword", "referralCode", "acceptTerms"]
+    ["firstName", "lastName", "email", "phone", "phoneCountry", "password", "confirmPassword", "referralCode", "acceptTerms", "privacyNoticeVersion", "agreePrivacy"]
       .map((k) => [k, formData.get(k) ?? ""]),
   );
   const values = {
@@ -182,12 +182,13 @@ export async function registerAction(_previous: FormState, formData: FormData): 
     phoneCountry: String(input.phoneCountry),
     referralCode: String(input.referralCode),
     acceptTerms: String(input.acceptTerms),
+    agreePrivacy: String(input.agreePrivacy),
   };
   const parsed = registerSchema.safeParse(input);
   if (!parsed.success) return { fieldErrors: firstErrors(parsed.error), values };
 
-  const { firstName, lastName, email, phone, phoneCountry, password, referralCode } = parsed.data;
-  const body = { firstName, lastName, email, phone, phoneCountry, password, acceptTerms: true, ...(referralCode ? { referralCode } : {}) };
+  const { firstName, lastName, email, phone, phoneCountry, password, referralCode, privacyNoticeVersion } = parsed.data;
+  const body = { firstName, lastName, email, phone, phoneCountry, password, acceptTerms: true, privacyNoticeVersion, ...(referralCode ? { referralCode } : {}) };
   let verifyEmail: string | null = null;
   try {
     const result = await backendFetch<AuthTokens | RegistrationPending>("/api/v1/auth/register", {
@@ -234,7 +235,7 @@ export async function lookupInvitation(token: string): Promise<InvitationLookup>
 /** Opens the network investor account the client was invited to, and signs them in. */
 export async function acceptInvitationAction(token: string, _previous: FormState, formData: FormData): Promise<FormState> {
   const input = Object.fromEntries(
-    ["firstName", "lastName", "phone", "phoneCountry", "password", "confirmPassword", "acceptTerms"]
+    ["firstName", "lastName", "phone", "phoneCountry", "password", "confirmPassword", "acceptTerms", "privacyNoticeVersion", "agreePrivacy"]
       .map((k) => [k, formData.get(k) ?? ""]),
   );
   const values = {
@@ -243,15 +244,16 @@ export async function acceptInvitationAction(token: string, _previous: FormState
     phone: String(input.phone),
     phoneCountry: String(input.phoneCountry),
     acceptTerms: String(input.acceptTerms),
+    agreePrivacy: String(input.agreePrivacy),
   };
   const parsed = acceptInvitationSchema.safeParse(input);
   if (!parsed.success) return { fieldErrors: firstErrors(parsed.error), values };
 
-  const { firstName, lastName, phone, phoneCountry, password } = parsed.data;
+  const { firstName, lastName, phone, phoneCountry, password, privacyNoticeVersion } = parsed.data;
   try {
     const tokens = await backendFetch<AuthTokens>("/api/v1/auth/invitations/accept", {
       method: "POST",
-      json: { token, firstName, lastName, phone, phoneCountry, password, acceptTerms: true },
+      json: { token, firstName, lastName, phone, phoneCountry, password, acceptTerms: true, privacyNoticeVersion },
       headers: forwardedClientHeaders(await headers()),
     });
     writeSessionCookies(await cookies(), tokens);

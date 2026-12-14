@@ -205,6 +205,11 @@ public enum AuditAction {
 	REPORT_GENERATED,
 	AUDIT_LOG_EXPORTED,
 	/** Sign-in events past their retention period were deleted (how many, and up to when). */
-	AUDIT_LOG_PURGED
+	AUDIT_LOG_PURGED,
+
+	/** A new version of the privacy notice was published. */
+	PRIVACY_NOTICE_UPDATED,
+	/** A person agreed to the privacy notice (which version, and where). */
+	PRIVACY_CONSENT_GIVEN
 
 }

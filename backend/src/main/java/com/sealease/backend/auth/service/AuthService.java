@@ -22,6 +22,8 @@ import com.sealease.backend.common.ratelimit.FixedWindowRateLimiter;
 import com.sealease.backend.common.validation.PhoneNumbers;
 import com.sealease.backend.common.web.ClientInfo;
 import com.sealease.backend.demo.service.DemoAccountService;
+import com.sealease.backend.privacy.service.ConsentSource;
+import com.sealease.backend.privacy.service.PrivacyService;
 import com.sealease.backend.terms.service.TermsService;
 import com.sealease.backend.referral.service.ReferralService;
 import com.sealease.backend.role.dto.UserAuthorities;
@@ -56,6 +58,7 @@ public class AuthService {
 
 	private final DemoAccountService demos;
 	private final TermsService terms;
+	private final PrivacyService privacy;
 	private final UserAccountService accounts;
 	private final EmailVerificationService emailVerification;
 	private final UserRoleService userRoles;
@@ -76,10 +79,11 @@ public class AuthService {
 
 	public AuthService(UserAccountService accounts, EmailVerificationService emailVerification, UserRoleService userRoles,
 			ReferralService referrals, SessionService sessions, AccessTokenService accessTokens, AuditService audit,
-			AuthProperties properties, PlatformTransactionManager transactionManager, DemoAccountService demos, TermsService terms,
+			AuthProperties properties, PlatformTransactionManager transactionManager, DemoAccountService demos, TermsService terms, PrivacyService privacy,
 			InvestorInvitationService invitations, MfaService mfa, Clock clock) {
 		this.demos = demos;
 		this.terms = terms;
+		this.privacy = privacy;
 		this.accounts = accounts;
 		this.emailVerification = emailVerification;
 		this.userRoles = userRoles;
@@ -115,6 +119,7 @@ public class AuthService {
 					request.lastName(), PhoneNumbers.require(request.phone(), request.phoneCountry()), !verify);
 			userRoles.grantSystemRole(account.id(), properties.defaultRole());
 			terms.accept(account.id());
+			privacy.agree(account.id(), request.privacyNoticeVersion(), ConsentSource.SIGN_UP);
 			if (request.referralCode() != null && !request.referralCode().isBlank()) {
 				referrals.link(account.id(), request.referralCode());
 			}

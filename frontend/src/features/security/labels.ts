@@ -73,6 +73,8 @@ const ACTION_LABEL: Record<string, string> = {
   BANK_ACCOUNT_ASSIGNED: "Bank verification taken",
   BANK_ACCOUNT_UNASSIGNED: "Bank verification returned to the queue",
   TICKET_ATTACHMENT_VIEWED: "Ticket attachment opened",
+  PRIVACY_NOTICE_UPDATED: "Privacy notice published",
+  PRIVACY_CONSENT_GIVEN: "Agreed to the privacy notice",
   USER_PROFILE_VIEWED: "Account page opened",
   LEAD_VIEWED: "Lead opened",
   REPORT_GENERATED: "Report downloaded",
