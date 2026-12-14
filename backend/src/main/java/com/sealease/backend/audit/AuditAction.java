@@ -29,6 +29,8 @@ public enum AuditAction {
 	USER_ROLES_CHANGED,
 
 	PROFILE_UPDATED,
+	/** An employee opened another person's account page, with their contact details. */
+	USER_PROFILE_VIEWED,
 	TAX_INFO_UPDATED,
 	USER_SUSPENDED,
 	USER_REACTIVATED,
@@ -165,6 +167,8 @@ public enum AuditAction {
 	REFERRAL_PAYOUT_MODE_CHOSEN,
 
 	LEAD_CREATED,
+	/** An employee opened a lead, with its contact details and history. */
+	LEAD_VIEWED,
 	LEAD_ASSIGNED,
 	LEAD_WON,
 

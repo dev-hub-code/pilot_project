@@ -270,6 +270,29 @@ class UserManagementIntegrationTest {
 	}
 
 	@Test
+	void openingSomeoneElsesAccountPageIsAudited() throws Exception {
+		Account investor = api.register();
+		Account employee = api.staff("SALES");
+		Account support = api.staff("SUPPORT");
+		Account admin = api.staff("ADMIN");
+
+		mvc.perform(get("/api/v1/admin/users/{id}", investor.id()).header(HttpHeaders.AUTHORIZATION, support.bearer()))
+			.andExpect(status().isOk());
+		assertThat(jdbc.queryForList("SELECT actor_user_id FROM audit_logs WHERE action = 'USER_PROFILE_VIEWED' AND entity_id = ?",
+				java.util.UUID.class, investor.id().toString())).containsExactly(support.id());
+
+		// Not found for this viewer: nothing was seen, so nothing is recorded.
+		mvc.perform(get("/api/v1/admin/users/{id}", employee.id()).header(HttpHeaders.AUTHORIZATION, support.bearer()))
+			.andExpect(status().isNotFound());
+		assertThat(api.auditCount("USER_PROFILE_VIEWED", employee.id())).isZero();
+
+		// Nor is looking at one's own account.
+		mvc.perform(get("/api/v1/admin/users/{id}", admin.id()).header(HttpHeaders.AUTHORIZATION, admin.bearer()))
+			.andExpect(status().isOk());
+		assertThat(api.auditCount("USER_PROFILE_VIEWED", admin.id())).isZero();
+	}
+
+	@Test
 	void onlyAdminsSeeEmployeesInTheUserDirectory() throws Exception {
 		Account investor = api.register();
 		Account employee = api.staff("SALES");

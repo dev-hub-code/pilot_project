@@ -109,6 +109,8 @@ class LeadIntegrationTest {
 		assign(leadId, investorAccount().id()).andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value(containsString("cannot work leads")));
 		assertThat(api.auditCount("LEAD_ASSIGNED", leadId)).isEqualTo(1);
+		// Opened once by each rep; the refused attempts and the changes above are not views.
+		assertThat(api.auditCount("LEAD_VIEWED", leadId)).isEqualTo(2);
 
 		String mine = mvc.perform(get("/api/v1/admin/leads").param("owner", "me")
 				.header(HttpHeaders.AUTHORIZATION, otherRep.bearer()))
