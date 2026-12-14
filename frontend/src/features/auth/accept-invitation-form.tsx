@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { PhoneField } from "@/components/ui/phone-field";
 import { TextField } from "@/components/ui/text-field";
 import { DEFAULT_PHONE_COUNTRY } from "@/lib/phone";
+import { PrivacyConsent } from "@/features/privacy/privacy-consent";
 import type { Country } from "@/types/location";
 import type { FormState } from "@/validators/auth";
 import { acceptInvitationAction } from "./actions";
@@ -19,10 +20,12 @@ interface Props {
   firstName: string;
   lastName: string;
   countries: Country[];
+  /** The privacy notice in force; null while none is published. */
+  privacyVersion: number | null;
 }
 
 /** The invited client's own details and password; the email address is fixed to the one invited. */
-export function AcceptInvitationForm({ token, email, firstName, lastName, countries }: Props) {
+export function AcceptInvitationForm({ token, email, firstName, lastName, countries, privacyVersion }: Props) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(acceptInvitationAction.bind(null, token), {});
   const errors = state.fieldErrors ?? {};
 
@@ -56,6 +59,11 @@ export function AcceptInvitationForm({ token, email, firstName, lastName, countr
         </label>
         {errors.acceptTerms && <p id="accept-terms-error" className="text-xs text-rose-600 dark:text-rose-400">{errors.acceptTerms}</p>}
       </div>
+      {privacyVersion !== null && (
+        <PrivacyConsent id="agree-privacy" version={privacyVersion} checked={state.values?.agreePrivacy === "on"} error={errors.agreePrivacy}>
+          I agree to SeaLease using my personal data to open and run my account, as described in the
+        </PrivacyConsent>
+      )}
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? "Opening account…" : "Open my account"}
       </Button>

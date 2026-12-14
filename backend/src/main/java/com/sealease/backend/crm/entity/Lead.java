@@ -89,6 +89,10 @@ public class Lead extends BaseEntity {
 	@Column(name = "consent_at", updatable = false)
 	private Instant consentAt;
 
+	/** The privacy notice they agreed to on the website; null before there was one, and for leads staff entered. */
+	@Column(name = "privacy_notice_version")
+	private Integer privacyNoticeVersion;
+
 	@Column(name = "created_by", updatable = false)
 	private UUID createdBy;
 
@@ -203,6 +207,10 @@ public class Lead extends BaseEntity {
 
 	public Instant getNextFollowUpAt() {
 		return nextFollowUpAt;
+	}
+
+	public void agreedToPrivacyNotice(Integer version) {
+		this.privacyNoticeVersion = version;
 	}
 
 	public Instant getConsentAt() {

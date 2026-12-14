@@ -12,6 +12,7 @@ import com.sealease.backend.crm.entity.Lead;
 import com.sealease.backend.crm.entity.LeadSource;
 import com.sealease.backend.crm.repository.LeadRepository;
 import com.sealease.backend.kafka.KafkaTopics;
+import com.sealease.backend.privacy.service.PrivacyService;
 import com.sealease.backend.user.service.EmailNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,14 +37,16 @@ public class PublicLeadService {
 	private final LeadRepository leads;
 	private final LeadService leadService;
 	private final AuditService audit;
+	private final PrivacyService privacy;
 	private final FixedWindowRateLimiter perIp;
 	private final Clock clock;
 
-	public PublicLeadService(LeadRepository leads, LeadService leadService, AuditService audit, CrmProperties properties,
+	public PublicLeadService(LeadRepository leads, LeadService leadService, AuditService audit, PrivacyService privacy, CrmProperties properties,
 			Clock clock) {
 		this.leads = leads;
 		this.leadService = leadService;
 		this.audit = audit;
+		this.privacy = privacy;
 		this.perIp = new FixedWindowRateLimiter(properties.publicFormPerIp().requests(),
 				properties.publicFormPerIp().window(), clock);
 		this.clock = clock;
@@ -56,6 +59,7 @@ public class PublicLeadService {
 			log.info("Dropped an interest-form submission that filled the honeypot");
 			return;
 		}
+		Integer noticeVersion = privacy.requireAgreement(request.privacyNoticeVersion());
 		Instant now = clock.instant();
 		String email = EmailNormalizer.normalize(request.email());
 		String message = request.message() == null || request.message().isBlank() ? null : request.message().strip();
@@ -76,6 +80,7 @@ public class PublicLeadService {
 						phone == null ? null : phone.e164(), phone == null ? null : phone.country(),
 						blank(request.country()), request.interest(), null),
 				message, null, now);
+		lead.agreedToPrivacyNotice(noticeVersion);
 		leadService.linkExistingAccount(lead);
 		leads.saveAndFlush(lead);
 		leadService.log(lead, ActivityType.SYSTEM, "Enquiry received from the website", null);
