@@ -223,6 +223,10 @@ public class User extends BaseEntity {
 		return statusReason;
 	}
 
+	public UUID getStatusChangedBy() {
+		return statusChangedBy;
+	}
+
 	public Instant getStatusChangedAt() {
 		return statusChangedAt;
 	}
