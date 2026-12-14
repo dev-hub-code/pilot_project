@@ -101,7 +101,7 @@ You can withdraw your consent at any time, as easily as you gave it. We will the
 
 # How to reach us
 
-If you have an account, open Support, start a request and choose "Privacy & my data". Anyone can write to [TO CONFIRM: privacy email address].
+If you have an account, open Settings, then Privacy: you can download your data, ask for a correction or deletion, name someone to act for you, withdraw your consent and send a complaint there. Anyone can write to [TO CONFIRM: privacy email address].
 
 Grievance officer: [TO CONFIRM: name or title], Leasefleet Solutions Pvt. Ltd., Akhade, Humgaon, Satara 415514, Maharashtra, India.
 

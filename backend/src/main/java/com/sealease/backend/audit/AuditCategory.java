@@ -29,7 +29,8 @@ public enum AuditCategory {
 	/** Staff opening personal details or documents, or taking data out of the platform. */
 	SENSITIVE_DATA(EnumSet.of(AuditAction.KYC_DOCUMENT_VIEWED, AuditAction.KYC_SUBMISSION_VIEWED,
 			AuditAction.BANK_ACCOUNT_PROOF_VIEWED, AuditAction.TICKET_ATTACHMENT_VIEWED,
-			AuditAction.USER_PROFILE_VIEWED, AuditAction.LEAD_VIEWED, AuditAction.REPORT_GENERATED,
+			AuditAction.USER_PROFILE_VIEWED, AuditAction.LEAD_VIEWED, AuditAction.NOMINEE_VIEWED,
+			AuditAction.PERSONAL_DATA_EXPORTED, AuditAction.REPORT_GENERATED,
 			AuditAction.AUDIT_LOG_EXPORTED, AuditAction.AUDIT_LOG_PURGED)),
 
 	/** Identity and bank-account verification. */
