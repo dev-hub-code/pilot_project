@@ -5,7 +5,7 @@ import type { Country } from "@/types/location";
 import { Heading, Pill, Section, glass, gutter } from "./landing-ui";
 
 /** The enquiry form: it creates a lead for the sales team (POST /api/v1/public/leads). */
-export function Contact({ countries }: { countries: Country[] }) {
+export function Contact({ countries, privacyVersion }: { countries: Country[]; privacyVersion: number | null }) {
   return (
     <Section id="contact" labelledBy="contact-heading">
       <div className={`grid gap-10 rounded-[2rem] p-6 sm:p-10 lg:grid-cols-[1fr_1.4fr] lg:p-14 ${glass}`}>
@@ -17,7 +17,7 @@ export function Contact({ countries }: { countries: Country[] }) {
             making your first investment or adding to one. There is no obligation to invest.
           </p>
         </div>
-        <InterestForm countries={countries} />
+        <InterestForm countries={countries} privacyVersion={privacyVersion} />
       </div>
     </Section>
   );
@@ -45,13 +45,15 @@ const FOOTER_LINKS: { heading: string; links: { href: string; label: string }[] 
     heading: "Legal",
     links: [
       { href: "/terms", label: "Terms" },
+      { href: "/privacy", label: "Privacy notice" },
       { href: "#disclosures", label: "Invest with confidence" },
       { href: "/credits", label: "Photo credits" },
     ],
   },
 ];
 
-export function Footer() {
+/** @param privacy a privacy notice is published, so link to it */
+export function Footer({ privacy }: { privacy: boolean }) {
   return (
     <footer className={`bg-ink pt-14 pb-8 text-on-ink ${gutter}`}>
       <div className="grid gap-10 lg:grid-cols-[1.4fr_2fr]">
@@ -67,7 +69,7 @@ export function Footer() {
             <div key={group.heading}>
               <h2 className="text-xs font-semibold tracking-widest text-brass-on-ink uppercase">{group.heading}</h2>
               <ul className="mt-4 space-y-2.5 text-sm">
-                {group.links.map((link) => (
+                {group.links.filter((link) => privacy || link.href !== "/privacy").map((link) => (
                   <li key={link.href}>
                     {link.href.startsWith("#") ? (
                       <a href={link.href} className="text-on-ink/75 transition-colors hover:text-on-ink focus-visible:ring-2 focus-visible:ring-brass-on-ink focus-visible:outline-none">{link.label}</a>

@@ -19,6 +19,7 @@ import { PlansSection } from "@/features/landing/plans-section";
 import { WhySeaLease } from "@/features/landing/why-sealease";
 import { getPhoneCountries } from "@/lib/server/phone-countries";
 import { getPlatformStats } from "@/lib/server/platform-stats";
+import { getPrivacyNotice } from "@/lib/server/privacy-notice";
 import { getPublicPlans } from "@/lib/server/public-plans";
 import { creditLabel, getRentCredit } from "@/lib/server/rent-credit";
 
@@ -40,8 +41,8 @@ const NAV = [
 export default async function Home() {
   // Live data, never a build-time snapshot.
   await connection();
-  const [stats, phoneCountries, plans, rentCredit] = await Promise.all([getPlatformStats(), getPhoneCountries(),
-    getPublicPlans(), getRentCredit()]);
+  const [stats, phoneCountries, plans, rentCredit, privacy] = await Promise.all([getPlatformStats(), getPhoneCountries(),
+    getPublicPlans(), getRentCredit(), getPrivacyNotice()]);
   const credit = creditLabel(rentCredit);
 
   return (
@@ -79,9 +80,9 @@ export default async function Home() {
           <GlobalNetwork />
           <WhySeaLease />
           <Faq />
-          <Contact countries={phoneCountries} />
+          <Contact countries={phoneCountries} privacyVersion={privacy?.version ?? null} />
         </main>
-        <Footer />
+        <Footer privacy={privacy !== null} />
       </div>
     </div>
   );

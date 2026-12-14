@@ -6,6 +6,7 @@ import { PhoneField } from "@/components/ui/phone-field";
 import { SelectField } from "@/components/ui/select-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField } from "@/components/ui/text-field";
+import { PrivacyConsent } from "@/features/privacy/privacy-consent";
 import { COUNTRY_OPTIONS } from "@/lib/countries";
 import { DEFAULT_PHONE_COUNTRY } from "@/lib/phone";
 import type { Country } from "@/types/location";
@@ -13,8 +14,11 @@ import type { FormState } from "@/validators/form-state";
 import { INTEREST_LABEL } from "./labels";
 import { submitInterestAction } from "./public-actions";
 
-/** @param countries the country codes the phone number can be in */
-export function InterestForm({ countries }: { countries: Country[] }) {
+/**
+ * @param countries      the country codes the phone number can be in
+ * @param privacyVersion the privacy notice in force; null while none is published
+ */
+export function InterestForm({ countries, privacyVersion }: { countries: Country[]; privacyVersion: number | null }) {
   const [state, action] = useActionState<FormState, FormData>(submitInterestAction, {});
   const e = state.fieldErrors ?? {};
   const v = (name: string) => state.values?.[name];
@@ -47,6 +51,11 @@ export function InterestForm({ countries }: { countries: Country[] }) {
         <input type="checkbox" name="consent" className="mt-0.5 size-4" defaultChecked={v("consent") === "on"} />
         <span>I agree that SeaLease may contact me about investing.{e.consent && <span className="block text-xs text-rose-600 dark:text-rose-400">{e.consent}</span>}</span>
       </label>
+      {privacyVersion !== null && (
+        <PrivacyConsent id="lead-privacy" version={privacyVersion} checked={v("agreePrivacy") === "on"} error={e.agreePrivacy}>
+          I agree to SeaLease using these details to answer my enquiry, as described in the
+        </PrivacyConsent>
+      )}
       <SubmitButton pendingLabel="Sending…">Talk to us</SubmitButton>
     </form>
   );

@@ -12,6 +12,8 @@ import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.validation.PhoneNumbers;
 import com.sealease.backend.referral.service.ReferralSchemeService;
 import com.sealease.backend.role.service.UserRoleService;
+import com.sealease.backend.privacy.service.ConsentSource;
+import com.sealease.backend.privacy.service.PrivacyService;
 import com.sealease.backend.terms.service.TermsService;
 import com.sealease.backend.user.dto.UserAccount;
 import com.sealease.backend.user.service.EmailNormalizer;
@@ -49,18 +51,20 @@ public class InvestorInvitationService {
 	private final UserRoleService userRoles;
 	private final ReferralSchemeService schemes;
 	private final TermsService terms;
+	private final PrivacyService privacy;
 	private final AuditService audit;
 	private final AuthProperties properties;
 	private final Clock clock;
 
 	public InvestorInvitationService(JdbcTemplate jdbc, UserAccountService accounts, UserRoleService userRoles,
-			ReferralSchemeService schemes, TermsService terms, AuditService audit,
+			ReferralSchemeService schemes, TermsService terms, PrivacyService privacy, AuditService audit,
 			AuthProperties properties, Clock clock) {
 		this.jdbc = jdbc;
 		this.accounts = accounts;
 		this.userRoles = userRoles;
 		this.schemes = schemes;
 		this.terms = terms;
+		this.privacy = privacy;
 		this.audit = audit;
 		this.properties = properties;
 		this.clock = clock;
@@ -127,6 +131,7 @@ public class InvestorInvitationService {
 		UUID userId = account.id();
 		userRoles.grantSystemRole(userId, properties.defaultRole());
 		terms.accept(userId);
+		privacy.agree(userId, request.privacyNoticeVersion(), ConsentSource.INVITATION);
 		schemes.enrol(pending.invitedBy(), userId, pending.signupsJoinNetwork());
 		jdbc.update("UPDATE investor_invitations SET accepted_at = ?, accepted_user_id = ? WHERE id = ?",
 				Timestamp.from(clock.instant()), userId, pending.id());
