@@ -14,9 +14,15 @@ type How = "complete" | "decline";
 interface Choice { how: How; label: string }
 const CHOICES: Record<PrivacyRequestType, readonly [Choice, ...Choice[]]> = {
   CORRECTION: [{ how: "complete", label: "Correct the account" }, { how: "decline", label: "Decline" }],
-  DELETION: [{ how: "decline", label: "Decline, and say why" }],
+  DELETION: [{ how: "complete", label: "Close the account" }, { how: "decline", label: "Decline" }],
   CONSENT_WITHDRAWAL: [{ how: "complete", label: "Done" }],
   COMPLAINT: [{ how: "complete", label: "Resolved" }, { how: "decline", label: "Decline" }],
+};
+
+const CLOSE = "Send this answer and close the request? This cannot be undone.";
+const CONFIRM: Partial<Record<PrivacyRequestType, string>> = {
+  CORRECTION: "Put the corrected details on the account? Check them against the person's documents first.",
+  DELETION: "Close this account? The person is signed out and emailed at once, and their data is deleted when its retention periods end.",
 };
 
 export function PrivacyAnswerForm({ requestId, type }: { requestId: string; type: PrivacyRequestType }) {
@@ -41,9 +47,7 @@ export function PrivacyAnswerForm({ requestId, type }: { requestId: string; type
       )}
       <TextArea id={`response-${requestId}`} label="Answer (the person sees this)" name="response" rows={3} maxLength={2000} required
         defaultValue={state.values?.response} error={state.fieldErrors?.response} />
-      <SubmitButton variant={how === "decline" ? "danger" : "primary"} confirm={type === "CORRECTION" && how === "complete"
-        ? "Put the corrected details on the account? Check them against the person's documents first."
-        : "Send this answer and close the request? This cannot be undone."}>
+      <SubmitButton variant={how === "decline" ? "danger" : "primary"} confirm={how === "complete" ? CONFIRM[type] ?? CLOSE : CLOSE}>
         {chosen.label}
       </SubmitButton>
     </form>

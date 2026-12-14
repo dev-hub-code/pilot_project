@@ -21,6 +21,15 @@ Questions for the lawyer:
   6. Referrers see the first name and last initial of each person in their referral network, and people see their
      referrer's the same way. Is telling them here enough?
   7. Does the agreement investors sign need a matching privacy clause?
+  8. Please confirm four retention periods: enquiries without an account; support conversations; the profile of a closed
+     account; and its identity, bank, agreement and payment records. The app accepts none under a year, following our
+     reading of rule 8(3) of the DPDP Rules, 2025. Is that reading right, and does it fit a person asking for deletion?
+     The periods entered in the app (backend application.yaml, app.privacy.retention) must match this notice.
+  9. When a closed account's data is deleted, its orders, payments, withdrawals and ledger entries stay without the name,
+     contact or bank details. The audit log keeps what was done and when, but not the email or network address. Is that
+     enough to count as erasure?
+ 10. Payment files sent to the bank list several investors each, and are not deleted yet. How long must they be kept?
+ 11. Is the breach notice's content right under rule 7, and who tells the Data Protection Board?
 -->
 
 # Who we are
