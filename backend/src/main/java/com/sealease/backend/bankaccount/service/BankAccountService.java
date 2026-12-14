@@ -26,7 +26,9 @@ import com.sealease.backend.user.service.UserAccountService;
 import com.sealease.backend.user.service.UserProfileService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -65,11 +67,13 @@ public class BankAccountService {
 	private final DocumentService documents;
 	private final NotificationService notifications;
 	private final Clock clock;
+	private final JdbcTemplate jdbc;
 
 	public BankAccountService(BankAccountRepository accounts, UserProfileService profiles, UserAccountService users,
 			FieldEncryptor encryptor,
 			AuditService audit, DocumentService documents, NotificationService notifications,
-			Clock clock, IfscDirectory ifscDirectory) {
+			Clock clock, IfscDirectory ifscDirectory, JdbcTemplate jdbc) {
+		this.jdbc = jdbc;
 		this.ifscDirectory = ifscDirectory;
 		this.accounts = accounts;
 		this.profiles = profiles;
@@ -408,6 +412,22 @@ public class BankAccountService {
 		}
 		UserAccount reviewer = users.getAccount(account.getAssignedTo());
 		return new Assignee(reviewer.id(), reviewer.firstName() + " " + reviewer.lastName(), account.getAssignedAt());
+	}
+
+	/**
+	 * Takes the bank details out of a closed account's bank accounts, whose rows past withdrawals refer to. For the
+	 * retention job. The proof documents are left for it to delete.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void erase(UUID userId) {
+		// Still encrypted, so the pages that show these rows can read them.
+		jdbc.update("""
+				UPDATE bank_accounts SET account_holder_name = 'Deleted', bank_name = NULL, account_number_encrypted = ?,
+				    account_number_last4 = '0000', account_fingerprint = replace(id::text, '-', ''), routing_code_encrypted = ?,
+				    proof_type = NULL, proof_document_id = NULL, rejection_reason = NULL, is_primary = FALSE, status = 'REMOVED',
+				    removed_at = coalesce(removed_at, ?), version = version + 1
+				WHERE user_id = ?""", encryptor.encrypt("0000", ACCOUNT_NUMBER_CONTEXT),
+				encryptor.encrypt("ERAS0000000", ROUTING_CODE_CONTEXT), java.sql.Timestamp.from(clock.instant()), userId);
 	}
 
 }

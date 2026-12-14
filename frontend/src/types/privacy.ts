@@ -53,3 +53,42 @@ export interface AdminPrivacyRequest {
   ties: { runningInvestments: number; withdrawalsInProgress: number; walletHasMoney: boolean };
   closedByName: string | null;
 }
+
+/** How long personal data is kept ("8 years"; null: never deleted), and how much is past that now. */
+export interface RetentionStatus {
+  enabled: boolean;
+  enquiries: string | null;
+  support: string | null;
+  account: string | null;
+  records: string | null;
+  due: { enquiries: number; supportRequests: number; profiles: number; records: number };
+}
+
+export type BreachAudience = "EVERYONE" | "ACCOUNTS" | "CHOSEN";
+
+export interface BreachNotice {
+  title: string;
+  discoveredAt: string;
+  whatHappened: string;
+  consequences: string;
+  ourMeasures: string;
+  yourSteps: string;
+  contact: string;
+  audience: BreachAudience;
+  chosenEmails: string | null;
+}
+
+export interface BreachView {
+  id: string;
+  notice: BreachNotice;
+  /** When the detailed report to the Data Protection Board is due. */
+  boardDueAt: string;
+  recipients: number;
+  sent: number;
+  failed: number;
+  createdAt: string;
+  createdByName: string;
+  /** Null for a draft. */
+  sentAt: string | null;
+  sentByName: string | null;
+}

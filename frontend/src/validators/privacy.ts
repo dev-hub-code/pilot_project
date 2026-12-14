@@ -47,3 +47,19 @@ export const nomineeSchema = z.object({
 
 /** A staff answer to a request. */
 export const answerSchema = z.object({ response: z.string().trim().min(1, "Write the answer the person will see").max(2000) });
+
+const told = (message: string) => z.string().trim().min(1, message).max(4000);
+
+/** A breach notice: what the DPDP Rules, 2025 (rule 7) has it tell each person affected. */
+export const breachSchema = z.object({
+  title: z.string().trim().min(1, "Enter a subject for the email").max(150),
+  /** From a datetime-local input, read as Indian time. */
+  discoveredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/, "Enter when you found out").transform((v) => `${v.slice(0, 16)}:00+05:30`),
+  whatHappened: told("Say what happened, how far it went and when"),
+  consequences: told("Say what it may mean for them"),
+  ourMeasures: told("Say what you have done about it"),
+  yourSteps: told("Say what they can do to protect themselves"),
+  contact: z.string().trim().min(1, "Say who answers questions, and how to reach them").max(500),
+  audience: z.enum(["EVERYONE", "ACCOUNTS", "CHOSEN"], "Choose who is affected"),
+  chosenEmails: z.string().max(500_000),
+}).refine((b) => b.audience !== "CHOSEN" || b.chosenEmails.trim(), { path: ["chosenEmails"], message: "List the people affected" });

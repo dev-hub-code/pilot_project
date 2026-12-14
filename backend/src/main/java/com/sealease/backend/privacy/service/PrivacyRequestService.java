@@ -27,6 +27,7 @@ import com.sealease.backend.privacy.dto.PrivacyOverview;
 import com.sealease.backend.privacy.dto.PrivacyRequestResponse;
 import com.sealease.backend.privacy.dto.PrivacyRequestStatus;
 import com.sealease.backend.privacy.dto.PrivacyRequestType;
+import com.sealease.backend.privacy.retention.AccountClosures;
 import com.sealease.backend.user.service.UserProfileService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -52,7 +53,7 @@ public class PrivacyRequestService {
 			       nullif(trim(concat_ws(' ', s.first_name, s.last_name)), '') AS closer,
 			       (SELECT count(*) FROM holdings h WHERE h.user_id = r.user_id AND h.status <> 'MATURED') AS running,
 			       (SELECT count(*) FROM withdrawals w WHERE w.user_id = r.user_id
-			           AND w.status NOT IN ('PAID', 'FAILED', 'RETURNED', 'REJECTED', 'CANCELLED')) AS withdrawing,
+			           AND w.closed_at IS NULL) AS withdrawing,
 			       EXISTS (SELECT 1 FROM ledger_accounts a JOIN ledger_account_totals t ON t.account_id = a.id
 			           WHERE a.owner_user_id = r.user_id GROUP BY a.id
 			           HAVING sum(CASE t.direction WHEN 'CREDIT' THEN t.total ELSE -t.total END) <> 0) AS has_money
@@ -67,15 +68,17 @@ public class PrivacyRequestService {
 	private final UserProfileService profiles;
 	private final NotificationService notifications;
 	private final AuditService audit;
+	private final AccountClosures closures;
 	private final Clock clock;
 
 	public PrivacyRequestService(JdbcTemplate jdbc, PrivacyService privacy, UserProfileService profiles,
-			NotificationService notifications, AuditService audit, Clock clock) {
+			NotificationService notifications, AuditService audit, AccountClosures closures, Clock clock) {
 		this.jdbc = jdbc;
 		this.privacy = privacy;
 		this.profiles = profiles;
 		this.notifications = notifications;
 		this.audit = audit;
+		this.closures = closures;
 		this.clock = clock;
 	}
 
@@ -183,14 +186,15 @@ public class PrivacyRequestService {
 		return nominee;
 	}
 
-	/** Answers a request as done. A correction's values are put on the account. */
+	/**
+	 * Answers a request as done. A correction's values are put on the account; a deletion closes the account, whose data
+	 * is then erased once its retention periods are over.
+	 */
 	@Transactional
 	public void complete(UUID actorId, UUID requestId, String response) {
 		Locked request = lockOpen(actorId, requestId);
 		if (request.type() == PrivacyRequestType.DELETION) {
-			// Saying it is deleted when it is not would be worse than an open request.
-			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
-					"The platform cannot delete an account's data yet. Leave the request open, or decline it and say why the data must be kept");
+			closures.close(actorId, request.userId(), response.strip());
 		}
 		if (request.type() == PrivacyRequestType.CORRECTION) {
 			profiles.correctFixedDetails(actorId, request.userId(), request.correction());

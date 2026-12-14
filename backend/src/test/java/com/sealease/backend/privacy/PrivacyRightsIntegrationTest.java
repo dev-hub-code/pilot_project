@@ -146,12 +146,10 @@ class PrivacyRightsIntegrationTest {
 	}
 
 	@Test
-	void aDeletionCannotBeMarkedDoneWhileThePlatformCannotDelete() throws Exception {
+	void aDeletionCanBeDeclinedWithTheReason() throws Exception {
 		UUID id = request(investor, "{\"type\":\"DELETION\"}");
 		call(officer, get(ADMIN)).andExpect(
 				jsonPath("$[?(@.request.id == '" + id + "')].ties.runningInvestments").value(hasItem(0)));
-		answer(officer, id, "complete").andExpect(status().is4xxClientError())
-			.andExpect(jsonPath("$.message").value(containsString("cannot delete")));
 		answer(officer, id, "decline").andExpect(status().isNoContent());
 		overview(investor).andExpect(jsonPath("$.requests[0].status").value("DECLINED"));
 	}
