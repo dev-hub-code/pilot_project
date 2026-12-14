@@ -34,6 +34,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { id: "reconciliation", label: "Reconciliation", href: "/platform/reconciliation", icon: "scale", category: "Finance", requires: [P.FINANCE_VIEW] },
 
   { id: "verification", label: "KYC & Bank Verification", href: "/platform/verification", icon: "check", category: "Compliance", requires: [P.KYC_REVIEW, P.BANK_ACCOUNT_VERIFY] },
+  { id: "privacy-requests", label: "Privacy Requests", href: "/platform/privacy-requests", icon: "shield", category: "Compliance", requires: [P.PRIVACY_REQUEST_MANAGE] },
 
   { id: "leads", label: "CRM & Leads", href: "/platform/leads", icon: "target", category: "Customer Operations", requires: [P.LEAD_VIEW] },
   { id: "support", label: "Support Tickets", href: "/platform/support", icon: "life", category: "Customer Operations", requires: [P.SUPPORT_TICKET_VIEW, P.FINANCE_TICKET_HANDLE] },

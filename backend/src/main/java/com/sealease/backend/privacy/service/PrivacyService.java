@@ -103,7 +103,9 @@ public class PrivacyService {
 		}
 		int added = jdbc.update("""
 				INSERT INTO privacy_consents (id, user_id, notice_version, source, agreed_at) VALUES (?, ?, ?, ?, ?)
-				ON CONFLICT (user_id, notice_version) DO NOTHING""",
+				ON CONFLICT (user_id, notice_version) DO UPDATE
+				SET source = EXCLUDED.source, agreed_at = EXCLUDED.agreed_at, withdrawn_at = NULL
+				WHERE privacy_consents.withdrawn_at IS NOT NULL""",
 				UUID.randomUUID(), userId, version, source.name(), Timestamp.from(clock.instant()));
 		if (added > 0) {
 			audit.record(AuditRecord.of(userId, AuditAction.PRIVACY_CONSENT_GIVEN, "USER", userId)
@@ -114,10 +116,30 @@ public class PrivacyService {
 	@Transactional(readOnly = true)
 	public PrivacyConsentStatus statusOf(UUID userId) {
 		Integer version = currentVersion();
-		boolean agreed = version == null || Boolean.TRUE.equals(jdbc.queryForObject(
-				"SELECT EXISTS (SELECT 1 FROM privacy_consents WHERE user_id = ? AND notice_version = ?)", Boolean.class,
-				userId, version));
-		return new PrivacyConsentStatus(version, agreed);
+		if (version == null) {
+			return new PrivacyConsentStatus(null, true, null, null);
+		}
+		// The latest agreement decides: withdrawing it also covers notices published since.
+		return jdbc.query("""
+				SELECT notice_version, agreed_at, withdrawn_at FROM privacy_consents WHERE user_id = ?
+				ORDER BY notice_version DESC LIMIT 1""", (rs, i) -> {
+			Timestamp withdrawn = rs.getTimestamp("withdrawn_at");
+			boolean agreed = withdrawn == null && rs.getInt("notice_version") == version;
+			return new PrivacyConsentStatus(version, agreed, agreed ? rs.getTimestamp("agreed_at").toInstant() : null,
+					withdrawn == null ? null : withdrawn.toInstant());
+		}, userId).stream().findFirst().orElseGet(() -> new PrivacyConsentStatus(version, false, null, null));
+	}
+
+	/** Withdraws consent. It stops new investments at once; agreements already made carry on. */
+	@Transactional
+	public void withdraw(UUID userId) {
+		int withdrawn = jdbc.update("""
+				UPDATE privacy_consents SET withdrawn_at = ? WHERE user_id = ? AND withdrawn_at IS NULL""",
+				Timestamp.from(clock.instant()), userId);
+		if (withdrawn == 0) {
+			throw new BusinessException(ErrorCode.CONFLICT, "You have no consent to withdraw");
+		}
+		audit.record(AuditRecord.of(userId, AuditAction.PRIVACY_CONSENT_WITHDRAWN, "USER", userId));
 	}
 
 	private Integer currentVersion() {

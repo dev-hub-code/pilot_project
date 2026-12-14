@@ -3,7 +3,7 @@ package com.sealease.backend.privacy.controller;
 import com.sealease.backend.privacy.dto.PrivacyConsentRequest;
 import com.sealease.backend.privacy.dto.PrivacyConsentStatus;
 import com.sealease.backend.privacy.dto.PublicPrivacyNotice;
-import com.sealease.backend.privacy.service.ConsentSource;
+import com.sealease.backend.privacy.service.PrivacyRequestService;
 import com.sealease.backend.privacy.service.PrivacyService;
 import com.sealease.backend.security.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -17,9 +17,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class PrivacyController {
 
 	private final PrivacyService privacy;
+	private final PrivacyRequestService requests;
 
-	public PrivacyController(PrivacyService privacy) {
+	public PrivacyController(PrivacyService privacy, PrivacyRequestService requests) {
 		this.privacy = privacy;
+		this.requests = requests;
 	}
 
 	@GetMapping("/api/v1/public/privacy-notice")
@@ -34,7 +36,7 @@ public class PrivacyController {
 
 	@PostMapping("/api/v1/users/me/privacy-consent")
 	public PrivacyConsentStatus agree(AuthenticatedUser user, @Valid @RequestBody PrivacyConsentRequest request) {
-		privacy.agree(user.userId(), request.version(), ConsentSource.SIGNED_IN);
+		requests.agree(user.userId(), request.version());
 		return privacy.statusOf(user.userId());
 	}
 

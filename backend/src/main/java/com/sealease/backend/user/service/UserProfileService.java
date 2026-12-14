@@ -8,6 +8,7 @@ import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
 import com.sealease.backend.common.validation.PhoneNumbers;
+import com.sealease.backend.privacy.dto.Correction;
 import com.sealease.backend.user.dto.NotificationPreferencesRequest;
 import com.sealease.backend.user.dto.ProfileResponse;
 import com.sealease.backend.user.dto.UpdateProfileRequest;
@@ -139,6 +140,39 @@ public class UserProfileService {
 	}
 
 	/** The value to keep: the stored one once given (a different one is refused), otherwise the one sent. */
+	/**
+	 * Puts right a name, date of birth or nationality, which people cannot change themselves once given. For staff
+	 * answering a correction request, who compare it with the person's documents. Documents already issued keep the
+	 * details they were issued with.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void correctFixedDetails(UUID actorId, UUID userId, Correction correction) {
+		UserProfile profile = profiles.findByUserIdForUpdate(userId)
+			.orElseThrow(() -> new ResourceNotFoundException("User", userId));
+		if (correction.dateOfBirth() != null
+				&& correction.dateOfBirth().isAfter(LocalDate.now(clock.withZone(ZoneOffset.UTC)).minusYears(MINIMUM_AGE))) {
+			throw new BusinessException(ErrorCode.VALIDATION_FAILED, "The person must be at least " + MINIMUM_AGE + " years old");
+		}
+		User user = profile.getUser();
+		List<String> changed = new ArrayList<>();
+		if (correction.firstName() != null || correction.lastName() != null) {
+			user.correctName(Objects.requireNonNullElse(correction.firstName(), user.getFirstName()),
+					Objects.requireNonNullElse(correction.lastName(), user.getLastName()));
+			changed.add("name");
+		}
+		if (correction.dateOfBirth() != null) {
+			changed.add("dateOfBirth");
+		}
+		if (correction.nationality() != null) {
+			changed.add("nationality");
+		}
+		profile.correctIdentity(correction.dateOfBirth() == null ? profile.getDateOfBirth() : correction.dateOfBirth(),
+				correction.nationality() == null ? profile.getNationality() : correction.nationality());
+		profiles.saveAndFlush(profile);
+		audit.record(AuditRecord.of(actorId, AuditAction.FIXED_DETAILS_CORRECTED, "USER", userId)
+			.withNewValue(Map.of("changed", changed)));
+	}
+
 	private static <T> T fixedOnceGiven(T stored, T sent, String field) {
 		if (stored == null) {
 			return sent;

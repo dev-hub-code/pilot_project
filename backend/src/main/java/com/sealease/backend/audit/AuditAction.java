@@ -210,6 +210,17 @@ public enum AuditAction {
 	/** A new version of the privacy notice was published. */
 	PRIVACY_NOTICE_UPDATED,
 	/** A person agreed to the privacy notice (which version, and where). */
-	PRIVACY_CONSENT_GIVEN
+	PRIVACY_CONSENT_GIVEN,
+	PRIVACY_CONSENT_WITHDRAWN,
+	/** Requests about personal data: made, taken back, and answered by an employee. */
+	PRIVACY_REQUEST_CREATED,
+	PRIVACY_REQUEST_CANCELLED,
+	PRIVACY_REQUEST_CLOSED,
+	/** An employee corrected a name, date of birth or nationality (which of them, not the values). */
+	FIXED_DETAILS_CORRECTED,
+	/** A person downloaded everything held about them. */
+	PERSONAL_DATA_EXPORTED,
+	NOMINEE_CHANGED,
+	NOMINEE_VIEWED
 
 }

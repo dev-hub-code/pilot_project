@@ -91,6 +91,12 @@ public class User extends BaseEntity {
 		this.passwordChangedAt = now;
 	}
 
+	/** Corrects the name given at registration, which the person cannot change themselves. */
+	public void correctName(String firstName, String lastName) {
+		this.firstName = firstName;
+		this.lastName = lastName;
+	}
+
 	public void markEmailVerified(Instant now) {
 		if (emailVerifiedAt == null) {
 			emailVerifiedAt = now;
