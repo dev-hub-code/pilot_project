@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The camera's captures for document uploads (written by the camera app, read once, then deleted), and a downloaded
+     app update, handed to Android's installer. -->
+<paths>
+    <cache-path name="captures" path="captures/" />
+    <cache-path name="updates" path="updates/" />
+</paths>

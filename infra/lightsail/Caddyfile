@@ -6,8 +6,52 @@
 }
 
 www.sealease.in {
+	# The Android app, straight from disk (android/release.sh publishes it); everything else is the web app.
+	# Only the two published files, as the website's own route allows: never a half-uploaded ".….new" file or anything
+	# else put in the folder.
+	@unlisted {
+		path /downloads/*
+		not path /downloads/sealease.apk /downloads/android.json
+	}
+	handle @unlisted {
+		respond 404
+	}
+	handle /downloads/* {
+		root * /srv
+		@apk path /downloads/sealease.apk
+		header @apk Content-Type application/vnd.android.package-archive
+		header @apk Content-Disposition "attachment; filename=\"SeaLease.apk\""
+		header @apk Cache-Control "public, max-age=300"
+		# Read by installed apps to find updates: always the current one.
+		header /downloads/android.json Cache-Control no-cache
+		header X-Content-Type-Options nosniff
+		file_server
+	}
+	# Lets links in SeaLease emails open in the Android app: names the app and its signing key (also published by
+	# android/release.sh). Until there is one, Android opens those links in the browser.
+	handle /.well-known/assetlinks.json {
+		root * /srv/downloads
+		rewrite * /assetlinks.json
+		header Content-Type application/json
+		file_server
+	}
+	handle {
+		encode zstd gzip
+		reverse_proxy frontend:3000
+	}
+}
+
+# The API for the Android app, which calls it directly (the website goes through its own server instead). Only the
+# versioned API is public: health checks and anything else stay inside the server. Needs a DNS record for
+# api.sealease.in pointing at the static IP, like www.
+api.sealease.in {
 	encode zstd gzip
-	reverse_proxy frontend:3000
+	handle /api/v1/* {
+		reverse_proxy backend:8080
+	}
+	handle {
+		respond 404
+	}
 }
 
 sealease.in {

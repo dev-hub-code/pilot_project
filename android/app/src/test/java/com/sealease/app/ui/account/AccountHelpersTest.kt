@@ -1,0 +1,38 @@
+package com.sealease.app.ui.account
+
+import com.sealease.app.data.Address
+import com.sealease.app.data.Profile
+import com.sealease.app.ui.investor.walletLabel
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AccountHelpersTest {
+
+    @Test
+    fun `a stored phone number shows without its dial code`() {
+        assertEquals("9876543210", nationalNumber("+919876543210", "+91"))
+        assertEquals("", nationalNumber(null, "+91"))
+        assertEquals("447700900123", nationalNumber("+447700900123", "+91"))
+    }
+
+    @Test
+    fun `an Aadhaar number is grouped as on the card`() {
+        assertEquals("2345 6789 0124", formatAadhaar("234567890124"))
+        assertEquals("2345 67", formatAadhaar("234567"))
+    }
+
+    @Test
+    fun `personal details still needed match the backend's check`() {
+        val blank = Profile(id = "u", email = "a@b.c")
+        assertEquals(listOf("mobile phone", "date of birth", "nationality", "address"), blank.missingPersonalDetails)
+        val done = blank.copy(phone = "+919876543210", dateOfBirth = "1990-01-01", nationality = "IN",
+            address = Address("1 Street", null, "Mumbai", "Maharashtra", "400001", "IN"))
+        assertEquals(emptyList<String>(), done.missingPersonalDetails)
+    }
+
+    @Test
+    fun `wallets are named as on the website`() {
+        assertEquals("Returns wallet", walletLabel("RENT_BANK"))
+        assertEquals("Referral wallet", walletLabel("REFERRAL"))
+    }
+}
