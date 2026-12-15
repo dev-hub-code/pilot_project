@@ -3,6 +3,7 @@ package com.sealease.backend.privacy.controller;
 import java.util.List;
 import java.util.UUID;
 
+import com.sealease.backend.permission.PermissionCode;
 import com.sealease.backend.privacy.dto.AdminPrivacyRequest;
 import com.sealease.backend.privacy.dto.ClosePrivacyRequest;
 import com.sealease.backend.privacy.dto.Nominee;
@@ -12,6 +13,7 @@ import com.sealease.backend.privacy.retention.DataErasure;
 import com.sealease.backend.privacy.retention.RetentionStatus;
 import com.sealease.backend.privacy.service.PrivacyRequestService;
 import com.sealease.backend.security.AuthenticatedUser;
+import com.sealease.backend.user.service.UserAdministrationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -31,10 +33,18 @@ public class AdminPrivacyRequestController {
 
 	private final PrivacyRequestService requests;
 	private final DataErasure erasure;
+	private final UserAdministrationService administration;
 
-	public AdminPrivacyRequestController(PrivacyRequestService requests, DataErasure erasure) {
+	public AdminPrivacyRequestController(PrivacyRequestService requests, DataErasure erasure,
+			UserAdministrationService administration) {
 		this.requests = requests;
 		this.erasure = erasure;
+		this.administration = administration;
+	}
+
+	/** Not found for an account this viewer may not see: staff accounts need STAFF_ACCOUNT_VIEW. */
+	private void requireVisible(AuthenticatedUser viewer, UUID userId) {
+		administration.detail(userId, !viewer.hasPermission(PermissionCode.STAFF_ACCOUNT_VIEW.name()));
 	}
 
 	@GetMapping("/api/v1/admin/privacy-requests")
@@ -65,12 +75,14 @@ public class AdminPrivacyRequestController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public AccountDeletion recordDeletion(AuthenticatedUser actor, @PathVariable UUID userId,
 			@Valid @RequestBody RecordDeletionRequest request) {
+		// Employees' accounts are refused by the service itself, with its own message.
 		return requests.recordDeletion(actor.userId(), userId, request);
 	}
 
 	/** 204 when the person named no one. */
 	@GetMapping("/api/v1/admin/users/{userId}/nominee")
 	public ResponseEntity<Nominee> nominee(AuthenticatedUser actor, @PathVariable UUID userId) {
+		requireVisible(actor, userId);
 		return requests.viewNominee(actor.userId(), userId).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
 	}
 

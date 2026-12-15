@@ -207,6 +207,13 @@ class PrivacyRightsIntegrationTest {
 	}
 
 	@Test
+	void staffAccountsNomineesAreHiddenFromThoseWhoCannotSeeStaffAccounts() throws Exception {
+		Account admin = api.admin();
+		call(officer, get("/api/v1/admin/users/" + admin.id() + "/nominee")).andExpect(status().isNotFound());
+		assertThat(api.auditCount("NOMINEE_VIEWED", admin.id())).isZero();
+	}
+
+	@Test
 	void onlyPrivacyStaffAnswerAndNeverTheirOwnRequest() throws Exception {
 		UUID id = request(investor, "{\"type\":\"COMPLAINT\",\"details\":\"You emailed the wrong person\"}");
 		call(investor, get(ADMIN)).andExpect(status().isForbidden());

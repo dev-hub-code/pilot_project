@@ -173,6 +173,47 @@ class MfaIntegrationTest {
 		mvc.perform(reset(admin.id(), admin, "Lost phone")).andExpect(status().isForbidden());
 	}
 
+	@Test
+	void aSignInOpenWhenTheAccountIsSuspendedCannotBeFinished() throws Exception {
+		Account employee = enrolledStaff();
+		String token = challenge(employee);
+		// Suspended while the code step is open.
+		jdbc.update("update users set status = 'SUSPENDED' where id = ?", employee.id());
+
+		MvcResult result = api.mfaStep(token, TestAuthenticator.nextCode(employee.id()));
+		assertThat(result.getResponse().getStatus()).isEqualTo(401);
+		assertThat(result.getResponse().getContentAsString()).doesNotContain("accessToken");
+	}
+
+	@Test
+	void aSignInOpenWhenThePasswordChangesCannotBeFinished() throws Exception {
+		Account employee = enrolledStaff();
+		String token = challenge(employee);
+		jdbc.update("""
+				update users set password_changed_at = (select max(created_at) from mfa_challenges where user_id = ?)
+					+ interval '1 second' where id = ?""", employee.id(), employee.id());
+
+		MvcResult result = api.mfaStep(token, TestAuthenticator.nextCode(employee.id()));
+		assertThat(result.getResponse().getStatus()).isEqualTo(401);
+		assertThat(result.getResponse().getContentAsString()).doesNotContain("accessToken");
+	}
+
+	@Test
+	void someoneNoLongerStaffSignsInWithThePasswordAloneThoughTheirAuthenticatorIsKept() throws Exception {
+		Account former = enrolledStaff();
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+				.put("/api/v1/admin/users/{id}/roles", former.id())
+				.header(HttpHeaders.AUTHORIZATION, api.admin().bearer())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"roles\":[\"INVESTOR\"]}"))
+			.andExpect(status().isOk());
+
+		MvcResult result = api.passwordStep(former.email(), TestApi.PASSWORD);
+		assertThat(result.getResponse().getStatus()).isEqualTo(200);
+		assertThat(JsonPath.<String>read(result.getResponse().getContentAsString(), "$.accessToken")).isNotBlank();
+		assertThat(mfaEnabled(former.id())).as("asked for again if they become staff again").isTrue();
+	}
+
 	private org.springframework.test.web.servlet.RequestBuilder reset(UUID userId, Account actor, String reason) {
 		return post("/api/v1/admin/users/{id}/mfa/reset", userId).header(HttpHeaders.AUTHORIZATION, actor.bearer())
 			.contentType(MediaType.APPLICATION_JSON)
