@@ -5,6 +5,7 @@ import { Logo } from "@/components/brand/logo";
 import { LandingHeader } from "@/components/layout/landing-header";
 import { LandingMenu } from "@/components/layout/landing-menu";
 import { LandingNavLinks } from "@/components/layout/landing-nav-links";
+import { AndroidApp } from "@/features/landing/android-app";
 import { ContainerCategories } from "@/features/landing/containers";
 import { Contact, Footer } from "@/features/landing/contact-footer";
 import { DashboardPreview } from "@/features/landing/dashboard-preview";
@@ -17,6 +18,7 @@ import { BusinessOverview } from "@/features/landing/overview";
 import { planFacts } from "@/features/landing/plan-facts";
 import { PlansSection } from "@/features/landing/plans-section";
 import { WhySeaLease } from "@/features/landing/why-sealease";
+import { getAndroidRelease } from "@/lib/server/android-app";
 import { getPhoneCountries } from "@/lib/server/phone-countries";
 import { getPlatformStats } from "@/lib/server/platform-stats";
 import { getPrivacyNotice } from "@/lib/server/privacy-notice";
@@ -41,8 +43,10 @@ const NAV = [
 export default async function Home() {
   // Live data, never a build-time snapshot.
   await connection();
-  const [stats, phoneCountries, plans, rentCredit, privacy] = await Promise.all([getPlatformStats(), getPhoneCountries(),
-    getPublicPlans(), getRentCredit(), getPrivacyNotice()]);
+  const [stats, phoneCountries, plans, rentCredit, privacy, androidRelease] = await Promise.all([getPlatformStats(), getPhoneCountries(),
+    getPublicPlans(), getRentCredit(), getPrivacyNotice(), getAndroidRelease()]);
+  // The app's link joins the menu only while a release is published.
+  const nav = androidRelease ? [...NAV.slice(0, -2), { href: "#app", label: "App" }, ...NAV.slice(-2)] : NAV;
   const credit = creditLabel(rentCredit);
 
   return (
@@ -56,7 +60,7 @@ export default async function Home() {
         <LandingHeader>
           <Logo />
           <nav aria-label="Main" className="flex items-center gap-3 xl:flex-1 xl:justify-end xl:gap-6">
-            <LandingNavLinks links={NAV.filter((item) => item.href.startsWith("#"))} />
+            <LandingNavLinks links={nav.filter((item) => item.href.startsWith("#"))} />
             <Link href="/login"
               className="hidden whitespace-nowrap px-2 py-2 text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-brass focus-visible:outline-none xl:inline-flex">
               Sign In
@@ -66,7 +70,7 @@ export default async function Home() {
               Get Started
               <ArrowRight aria-hidden="true" className="-mr-1 size-4 transition-transform duration-300 group-hover:translate-x-0.5" />
             </Link>
-            <LandingMenu links={NAV} />
+            <LandingMenu links={nav} />
           </nav>
         </LandingHeader>
 
@@ -79,6 +83,7 @@ export default async function Home() {
           <DashboardPreview plans={plans} credit={credit} />
           <GlobalNetwork />
           <WhySeaLease />
+          {androidRelease && <AndroidApp release={androidRelease} />}
           <Faq />
           <Contact countries={phoneCountries} privacyVersion={privacy?.version ?? null} />
         </main>
