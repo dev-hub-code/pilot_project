@@ -4,6 +4,8 @@ import type { KycStatus } from "./user";
 export type PrivacyRequestType = "CORRECTION" | "DELETION" | "CONSENT_WITHDRAWAL" | "COMPLAINT";
 export type PrivacyRequestStatus = "OPEN" | "COMPLETED" | "DECLINED" | "CANCELLED";
 
+export type RequestChannel = "EMAIL" | "PHONE" | "LETTER" | "IN_PERSON";
+
 export interface Correction {
   firstName: string | null;
   lastName: string | null;
@@ -22,6 +24,8 @@ export interface PrivacyRequest {
   dueAt: string;
   closedAt: string | null;
   response: string | null;
+  /** How it reached us, when staff recorded it; null if made in the app. */
+  channel: RequestChannel | null;
 }
 
 export interface Nominee {
@@ -52,6 +56,8 @@ export interface AdminPrivacyRequest {
   current: Correction & { kycStatus: KycStatus | null };
   ties: { runningInvestments: number; withdrawalsInProgress: number; walletHasMoney: boolean };
   closedByName: string | null;
+  /** Set only when staff recorded it for the person. */
+  recorded: { byName: string; identityCheck: string | null } | null;
 }
 
 /** How long personal data is kept ("8 years"; null: never deleted), and how much is past that now. */

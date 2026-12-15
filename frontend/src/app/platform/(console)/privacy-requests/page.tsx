@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { PrivacyAnswerForm } from "@/features/admin/privacy-answer-form";
-import { REQUEST_LABEL, REQUEST_STATUS, correctionRows } from "@/features/privacy/labels";
+import { CHANNEL_LABEL, REQUEST_LABEL, REQUEST_STATUS, correctionRows } from "@/features/privacy/labels";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { AdminPrivacyRequest, RetentionStatus } from "@/types/privacy";
@@ -52,7 +52,7 @@ export default async function PrivacyRequestsPage({ searchParams }: PageProps<"/
 
       {items.length === 0 && (
         <EmptyState title={view.key === "open" ? "Nothing to answer" : "No closed requests"}
-          description="Investors send these from Settings, Privacy." />
+          description="Investors send these from Settings, Privacy. If someone asks for deletion by email, phone or letter, record it on their account page." />
       )}
 
       {items.map((item) => <RequestCard key={item.request.id} item={item} retention={retention} canOpenUser={canOpenUser} isSelf={item.userId === session.userId} />)}
@@ -121,6 +121,12 @@ function RequestCard({ item, retention, canOpenUser, isSelf }: {
             <p className="text-muted">Identity check: {humanize(current.kycStatus).toLowerCase()}. Compare with the Aadhaar and PAN before correcting.</p>
           )}
           {r.details && <p className="whitespace-pre-line wrap-anywhere">{r.details}</p>}
+          {r.channel && item.recorded && (
+            <p className="rounded-lg bg-background p-3 wrap-anywhere">
+              Asked {r.channel === "IN_PERSON" ? "" : "by "}{CHANNEL_LABEL[r.channel]}, recorded by {item.recorded.byName}.
+              {item.recorded.identityCheck && <span className="block text-muted">Identity check: {item.recorded.identityCheck}</span>}
+            </p>
+          )}
           {open && r.type !== "CORRECTION" && r.type !== "COMPLAINT" && (
             <ul className="list-disc space-y-0.5 pl-5 text-muted">
               <li>Running investments: {ties.runningInvestments}</li>

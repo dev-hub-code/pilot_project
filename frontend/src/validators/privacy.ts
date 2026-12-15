@@ -63,3 +63,10 @@ export const breachSchema = z.object({
   audience: z.enum(["EVERYONE", "ACCOUNTS", "CHOSEN"], "Choose who is affected"),
   chosenEmails: z.string().max(500_000),
 }).refine((b) => b.audience !== "CHOSEN" || b.chosenEmails.trim(), { path: ["chosenEmails"], message: "List the people affected" });
+
+/** A deletion request that reached staff outside the app. */
+export const recordDeletionSchema = z.object({
+  channel: z.enum(["EMAIL", "PHONE", "LETTER", "IN_PERSON"], "Choose how they asked"),
+  receivedOn: z.iso.date("Enter the day they asked"),
+  identityCheck: z.string().trim().min(1, "Say how you checked it was them").max(1000),
+});
