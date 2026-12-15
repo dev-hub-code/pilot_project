@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,8 +28,13 @@ import com.sealease.backend.privacy.dto.PrivacyOverview;
 import com.sealease.backend.privacy.dto.PrivacyRequestResponse;
 import com.sealease.backend.privacy.dto.PrivacyRequestStatus;
 import com.sealease.backend.privacy.dto.PrivacyRequestType;
+import com.sealease.backend.privacy.dto.RecordDeletionRequest;
+import com.sealease.backend.privacy.dto.RequestChannel;
 import com.sealease.backend.privacy.retention.AccountClosures;
+import com.sealease.backend.privacy.retention.AccountDeletion;
+import com.sealease.backend.user.dto.UserAccount;
 import com.sealease.backend.user.service.UserProfileService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +49,7 @@ public class PrivacyRequestService {
 	/** The longest the DPDP Rules, 2025 (rule 14) allow for answering. */
 	public static final Duration ANSWER_WITHIN = Duration.ofDays(90);
 
+	private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
 	private static final String ENTITY = "PRIVACY_REQUEST";
 	/** Where the person sees their requests. */
 	private static final String PAGE = "/settings/privacy";
@@ -51,6 +58,7 @@ public class PrivacyRequestService {
 			SELECT r.*, u.email, u.first_name AS now_first, u.last_name AS now_last, p.date_of_birth AS now_dob,
 			       p.nationality AS now_nationality, p.kyc_status,
 			       nullif(trim(concat_ws(' ', s.first_name, s.last_name)), '') AS closer,
+			       trim(concat_ws(' ', b.first_name, b.last_name)) AS recorder,
 			       (SELECT count(*) FROM holdings h WHERE h.user_id = r.user_id AND h.status <> 'MATURED') AS running,
 			       (SELECT count(*) FROM withdrawals w WHERE w.user_id = r.user_id
 			           AND w.closed_at IS NULL) AS withdrawing,
@@ -61,6 +69,7 @@ public class PrivacyRequestService {
 			JOIN users u ON u.id = r.user_id
 			LEFT JOIN user_profiles p ON p.user_id = r.user_id
 			LEFT JOIN users s ON s.id = r.closed_by
+			LEFT JOIN users b ON b.id = r.recorded_by
 			""";
 
 	private final JdbcTemplate jdbc;
@@ -69,10 +78,13 @@ public class PrivacyRequestService {
 	private final NotificationService notifications;
 	private final AuditService audit;
 	private final AccountClosures closures;
+	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	public PrivacyRequestService(JdbcTemplate jdbc, PrivacyService privacy, UserProfileService profiles,
-			NotificationService notifications, AuditService audit, AccountClosures closures, Clock clock) {
+			NotificationService notifications, AuditService audit, AccountClosures closures,
+			ApplicationEventPublisher events, Clock clock) {
+		this.events = events;
 		this.jdbc = jdbc;
 		this.privacy = privacy;
 		this.profiles = profiles;
@@ -178,6 +190,39 @@ public class PrivacyRequestService {
 				: "WHERE r.status <> 'OPEN' ORDER BY r.closed_at DESC, r.id LIMIT 100"), (rs, i) -> adminRequest(rs));
 	}
 
+	/**
+	 * Records a deletion request that reached us by email, phone, letter or in person; it is then answered like any other.
+	 * The time to answer runs from the day it reached us. The person is emailed, in case it was not them asking.
+	 */
+	@Transactional
+	public AccountDeletion recordDeletion(UUID actorId, UUID userId, RecordDeletionRequest request) {
+		if (actorId.equals(userId)) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Someone else must record a request about your account");
+		}
+		UserAccount account = closures.requireDeletable(userId);
+		Instant now = clock.instant();
+		LocalDate today = LocalDate.ofInstant(now, ZONE);
+		if (request.receivedOn().isAfter(today)) {
+			throw new BusinessException(ErrorCode.VALIDATION_FAILED, "The day they asked cannot be in the future");
+		}
+		Instant received = request.receivedOn().equals(today) ? now : request.receivedOn().atStartOfDay(ZONE).toInstant();
+		Instant due = received.plus(ANSWER_WITHIN);
+		UUID id = UUID.randomUUID();
+		int added = jdbc.update("""
+				INSERT INTO privacy_requests (id, user_id, request_type, status, created_at, due_at, recorded_by, channel, recorded_note)
+				VALUES (?, ?, 'DELETION', 'OPEN', ?, ?, ?, ?, ?)
+				ON CONFLICT (user_id, request_type) WHERE status = 'OPEN' DO NOTHING""", id, userId, Timestamp.from(received),
+				Timestamp.from(due), actorId, request.channel().name(), request.identityCheck().strip());
+		if (added == 0) {
+			throw new BusinessException(ErrorCode.CONFLICT, "They already have an open deletion request");
+		}
+		audit.record(AuditRecord.of(actorId, AuditAction.PRIVACY_REQUEST_CREATED, ENTITY, id).withNewValue(Map.of("type",
+				PrivacyRequestType.DELETION, "userId", userId.toString(), "channel", request.channel())));
+		events.publishEvent(new RecordedRequestMail.Recorded(account.email(), account.firstName(), request.receivedOn(),
+				LocalDate.ofInstant(due, ZONE)));
+		return closures.deletion(userId);
+	}
+
 	/** Someone's nominee, for staff whom the nominee contacts: every look is audited. */
 	@Transactional
 	public Optional<Nominee> viewNominee(UUID actorId, UUID userId) {
@@ -270,7 +315,8 @@ public class PrivacyRequestService {
 		return new PrivacyRequestResponse(rs.getObject("id", UUID.class), PrivacyRequestType.valueOf(rs.getString("request_type")),
 				PrivacyRequestStatus.valueOf(rs.getString("status")), rs.getString("details"), correction(rs),
 				rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("due_at").toInstant(),
-				closed == null ? null : closed.toInstant(), rs.getString("response"));
+				closed == null ? null : closed.toInstant(), rs.getString("response"),
+				rs.getString("channel") == null ? null : RequestChannel.valueOf(rs.getString("channel")));
 	}
 
 	private static AdminPrivacyRequest adminRequest(ResultSet rs) throws SQLException {
@@ -278,7 +324,8 @@ public class PrivacyRequestService {
 				new AdminPrivacyRequest.Current(rs.getString("now_first"), rs.getString("now_last"),
 						rs.getObject("now_dob", LocalDate.class), rs.getString("now_nationality"), rs.getString("kyc_status")),
 				new AdminPrivacyRequest.Ties(rs.getLong("running"), rs.getLong("withdrawing"), rs.getBoolean("has_money")),
-				rs.getString("closer"));
+				rs.getString("closer"), rs.getString("channel") == null ? null
+						: new AdminPrivacyRequest.Recorded(rs.getString("recorder"), rs.getString("recorded_note")));
 	}
 
 }

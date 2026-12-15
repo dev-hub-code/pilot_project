@@ -5,7 +5,7 @@ import { failureState } from "@/lib/server/action-errors";
 import { authFetch } from "@/lib/server/auth/session";
 import type { Nominee } from "@/types/privacy";
 import { type FormState, firstErrors } from "@/validators/form-state";
-import { answerSchema } from "@/validators/privacy";
+import { answerSchema, recordDeletionSchema } from "@/validators/privacy";
 
 /** Answers a privacy request; which button was pressed ("complete" or "decline") says how. */
 export async function answerPrivacyRequestAction(requestId: string, _p: FormState, formData: FormData): Promise<FormState> {
@@ -20,6 +20,21 @@ export async function answerPrivacyRequestAction(requestId: string, _p: FormStat
   }
   revalidatePath("/platform/privacy-requests");
   return { success: "Answered." };
+}
+
+/** Records a deletion request that came by email, phone, letter or in person. */
+export async function recordDeletionAction(userId: string, _p: FormState, formData: FormData): Promise<FormState> {
+  const input = Object.fromEntries(["channel", "receivedOn", "identityCheck"].map((name) => [name, String(formData.get(name) ?? "")]));
+  const parsed = recordDeletionSchema.safeParse(input);
+  if (!parsed.success) return { fieldErrors: firstErrors(parsed.error), values: input };
+  try {
+    await authFetch(`/api/v1/admin/users/${encodeURIComponent(userId)}/deletion-request`, { method: "POST", json: parsed.data });
+  } catch (error) {
+    return failureState(error, input);
+  }
+  revalidatePath(`/platform/users/${userId}`);
+  revalidatePath("/platform/privacy-requests");
+  return { success: "Recorded." };
 }
 
 export interface NomineeState {
