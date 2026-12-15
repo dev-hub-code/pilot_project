@@ -160,7 +160,7 @@ public class DataErasure {
 				"mfa_recovery_codes", "user_mfa", "notifications", "privacy_nominees")) {
 			jdbc.update("DELETE FROM " + table + " WHERE user_id = ?", userId);
 		}
-		jdbc.update("UPDATE privacy_requests SET details = NULL, response = NULL WHERE user_id = ?", userId);
+		jdbc.update("UPDATE privacy_requests SET details = NULL, response = NULL, recorded_note = NULL WHERE user_id = ?", userId);
 		jdbc.update("UPDATE privacy_breach_recipients SET email = ?, first_name = NULL WHERE user_id = ?", address, userId);
 		jdbc.update("UPDATE kb_article_feedback SET comment = NULL WHERE user_id = ?", userId);
 		jdbc.update("DELETE FROM outbox_events WHERE aggregate_type = 'USER' AND aggregate_id = ? AND published_at IS NOT NULL",

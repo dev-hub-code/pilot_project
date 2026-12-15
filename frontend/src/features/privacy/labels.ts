@@ -1,6 +1,6 @@
 import type { StatusTone } from "@/components/ui/status-badge";
 import { COUNTRY_OPTIONS } from "@/lib/countries";
-import type { Correction, PrivacyRequestStatus, PrivacyRequestType } from "@/types/privacy";
+import type { Correction, PrivacyRequestStatus, PrivacyRequestType, RequestChannel } from "@/types/privacy";
 import { formatDayMonthYear } from "@/utils/format";
 
 export const REQUEST_LABEL: Record<PrivacyRequestType, string> = {
@@ -27,3 +27,5 @@ export function correctionRows(values: Correction): { key: keyof Correction; lab
       value: COUNTRY_OPTIONS.find((c) => c.value === values.nationality)?.label ?? values.nationality },
   ];
 }
+
+export const CHANNEL_LABEL: Record<RequestChannel, string> = { EMAIL: "email", PHONE: "phone", LETTER: "letter", IN_PERSON: "in person" };

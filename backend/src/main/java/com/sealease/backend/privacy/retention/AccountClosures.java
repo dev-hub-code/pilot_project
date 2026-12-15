@@ -41,6 +41,11 @@ public class AccountClosures {
 	private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
 	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
 
+	private static final String STAFF = """
+			EXISTS (SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id
+			        JOIN permissions p ON p.id = rp.permission_id
+			        WHERE ur.user_id = u.id AND p.code <> 'INVESTOR_PORTAL')""";
+
 	/** Told to the person by email: their account is closed, so they can no longer read it on the site. */
 	record Closed(String email, String firstName, String answer, LocalDate profileErasedOn, LocalDate recordsErasedOn) {
 	}
@@ -91,16 +96,26 @@ public class AccountClosures {
 		return at == null ? null : at.toInstant();
 	}
 
+	/** The account, if its deletion can be asked for: refused for an employee's, and for one already closed for deletion. */
+	@Transactional(readOnly = true)
+	public UserAccount requireDeletable(UUID userId) {
+		UserAccount account = accounts.getAccount(userId);
+		if (holds(userId, STAFF)) {
+			throw refused("This is an employee's account. Suspend it when they leave");
+		}
+		if (holds(userId, "EXISTS (SELECT 1 FROM privacy_closures c WHERE c.user_id = u.id)")) {
+			throw refused("This account is already closed and its deletion scheduled");
+		}
+		return account;
+	}
+
 	/** @param answer what staff wrote to the person */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void close(UUID actorId, UUID userId, String answer) {
 		if (!retention.coversAccounts() || !retention.enabled()) {
 			throw refused("Automatic deletion is not switched on yet, so the data would never be deleted. Leave the request open, or decline it and say why the data must be kept");
 		}
-		if (holds(userId, """
-				EXISTS (SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id = ur.role_id
-				        JOIN permissions p ON p.id = rp.permission_id
-				        WHERE ur.user_id = u.id AND p.code <> 'INVESTOR_PORTAL')""")) {
+		if (holds(userId, STAFF)) {
 			throw refused("This is an employee's account. Remove their staff roles first");
 		}
 		if (holds(userId, AccountTies.ANY)) {

@@ -5,6 +5,7 @@ import type { AdminUserSummary } from "@/types/user";
 import { formatDate } from "@/utils/format";
 import { enableUserAction, reactivateUserAction, suspendUserAction } from "./actions";
 import { ReasonForm } from "./decision-forms";
+import { RecordDeletionForm } from "./record-deletion-form";
 
 interface AccountActionsProps {
   user: AdminUserSummary;
@@ -80,23 +81,45 @@ function DeleteCard({ user, deletion: d, canReopen, canAnswerRequests }: Omit<Ac
             submitLabel={d.closedAt ? "Cancel deletion and reopen" : "Reopen"}
             confirm={d.closedAt ? `Reopen ${user.email}? This cancels the deletion they asked for, so do it only if they want their account back.` : undefined} />
         ) : <p className="text-sm text-muted">Only staff who may reopen closed accounts can undo this.</p>}
+        {!d.closedAt && user.kind === "INVESTOR" && (
+          <div className="mt-5 space-y-3 border-t border-border pt-4">
+            <h3 className="text-sm font-medium">Delete account</h3>
+            <RequestState user={user} deletion={d} canAnswerRequests={canAnswerRequests} />
+          </div>
+        )}
       </Card>
     );
   }
   return (
     <Card title="Delete account" description="Permanent, and only when the person asks.">
-      {d.requestedAt ? (
-        <div className="space-y-4 text-sm">
-          <p>They asked on {formatDate(d.requestedAt)}. It must be answered by <strong>{formatDate(d.requestDueAt)}</strong>.</p>
-          {canAnswerRequests ? <LinkButton href="/platform/privacy-requests" variant="secondary">Answer the request</LinkButton>
-            : <p className="text-muted">Compliance answers it under Privacy Requests.</p>}
-        </div>
-      ) : (
-        <p className="text-sm text-muted">
-          They have not asked. {user.status === "SUSPENDED" ? "Once reactivated, they" : "They"} can ask under Settings, then Privacy.
-          {user.status === "ACTIVE" && " To only block the account, suspend it."}
-        </p>
-      )}
+      <RequestState user={user} deletion={d} canAnswerRequests={canAnswerRequests} />
     </Card>
+  );
+}
+
+/** Whether they asked for deletion, and a way to record it when they asked outside the app. */
+function RequestState({ user, deletion: d, canAnswerRequests }: Pick<AccountActionsProps, "user" | "deletion" | "canAnswerRequests">) {
+  if (d.requestedAt) {
+    return (
+      <div className="space-y-4 text-sm">
+        <p>They asked on {formatDate(d.requestedAt)}. It must be answered by <strong>{formatDate(d.requestDueAt)}</strong>.</p>
+        {canAnswerRequests ? <LinkButton href="/platform/privacy-requests" variant="secondary">Answer the request</LinkButton>
+          : <p className="text-muted">Compliance answers it under Privacy Requests.</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">
+        They have not asked. {user.status !== "ACTIVE" ? "They cannot sign in, so they cannot ask in the app." : "They can ask under Settings, then Privacy."}
+        {user.status === "ACTIVE" && " To only block the account, suspend it."}
+      </p>
+      {canAnswerRequests ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium text-brand">They asked another way? Record it</summary>
+          <div className="pt-4"><RecordDeletionForm userId={user.id} email={user.email} /></div>
+        </details>
+      ) : <p className="text-sm text-muted">If they ask by email, phone or letter, tell Compliance, who can record it.</p>}
+    </div>
   );
 }

@@ -5,7 +5,7 @@ import { buttonBase, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { CancelRequestForm, ComplaintForm, ConsentForm, CorrectionForm, DeletionForm, NomineeForm } from "@/features/privacy/rights-forms";
-import { REQUEST_LABEL, REQUEST_STATUS, correctionRows } from "@/features/privacy/labels";
+import { CHANNEL_LABEL, REQUEST_LABEL, REQUEST_STATUS, correctionRows } from "@/features/privacy/labels";
 import { authFetch } from "@/lib/server/auth/session";
 import type { PrivacyOverview, PrivacyRequestType } from "@/types/privacy";
 import { formatDate } from "@/utils/format";
@@ -38,6 +38,7 @@ export default async function PrivacySettingsPage() {
                     {correctionRows(r.correction).filter((c) => c.value).map((c) => `${c.label}: ${c.value}`).join(" · ")}
                   </p>
                 )}
+                {r.channel && <p className="text-muted">Recorded by our staff after you asked {r.channel === "IN_PERSON" ? "" : "by "}{CHANNEL_LABEL[r.channel]}.</p>}
                 {r.details && <p className="whitespace-pre-line text-muted wrap-anywhere">{r.details}</p>}
                 {r.response && <p className="rounded-lg bg-background p-3 whitespace-pre-line wrap-anywhere">{r.response}</p>}
                 {r.status === "OPEN" && r.type !== "CONSENT_WITHDRAWAL" && <CancelRequestForm requestId={r.id} />}

@@ -6,6 +6,8 @@ import java.util.UUID;
 import com.sealease.backend.privacy.dto.AdminPrivacyRequest;
 import com.sealease.backend.privacy.dto.ClosePrivacyRequest;
 import com.sealease.backend.privacy.dto.Nominee;
+import com.sealease.backend.privacy.dto.RecordDeletionRequest;
+import com.sealease.backend.privacy.retention.AccountDeletion;
 import com.sealease.backend.privacy.retention.DataErasure;
 import com.sealease.backend.privacy.retention.RetentionStatus;
 import com.sealease.backend.privacy.service.PrivacyRequestService;
@@ -56,6 +58,14 @@ public class AdminPrivacyRequestController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void decline(AuthenticatedUser actor, @PathVariable UUID requestId, @Valid @RequestBody ClosePrivacyRequest request) {
 		requests.decline(actor.userId(), requestId, request.response());
+	}
+
+	/** Records a deletion request that did not come through the app. */
+	@PostMapping("/api/v1/admin/users/{userId}/deletion-request")
+	@ResponseStatus(HttpStatus.CREATED)
+	public AccountDeletion recordDeletion(AuthenticatedUser actor, @PathVariable UUID userId,
+			@Valid @RequestBody RecordDeletionRequest request) {
+		return requests.recordDeletion(actor.userId(), userId, request);
 	}
 
 	/** 204 when the person named no one. */
