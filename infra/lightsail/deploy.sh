@@ -37,7 +37,7 @@ scp "${ssh_opts[@]}" "$src/$here/compose.yaml" "$src/$here/Caddyfile" "$src/$her
 grep -v '^#' .secrets/lightsail.env | remote 'umask 077; cat > /opt/sealease/backend.env'
 echo "TAG=$tag" | remote 'cat > /opt/sealease/.env'
 
-remote "cd /opt/sealease && mv lightsail-backup.env backup.env && chmod 600 backup.env && chmod 700 backup-db.sh archive-logs.sh \
+remote "cd /opt/sealease && mkdir -p downloads && mv lightsail-backup.env backup.env && chmod 600 backup.env && chmod 700 backup-db.sh archive-logs.sh \
   && sudo install -m 644 -o root -g root backup-db.cron /etc/cron.d/sealease-backup && rm backup-db.cron \
   && { sudo ./archive-logs.sh || echo 'Warning: could not archive the logs of the old containers; anything since the last hourly run is lost.' >&2; } \
   && docker compose up -d --remove-orphans --wait --wait-timeout 600 \

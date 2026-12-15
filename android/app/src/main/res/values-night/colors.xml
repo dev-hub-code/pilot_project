@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark mode: the window behind Compose matches the dark theme (ui/theme/Theme.kt), so nothing flashes light. -->
+<resources>
+    <color name="background">#0B1628</color>
+</resources>

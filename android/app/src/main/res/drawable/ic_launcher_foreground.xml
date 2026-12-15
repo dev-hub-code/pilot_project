@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Three stacked blocks, after the SeaLease logo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#8FC0FA" android:pathData="M34,36h40l-6,8h-40z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M30,50h44l-6,8h-44z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M26,64h48l-6,8h-48z" />
+</vector>

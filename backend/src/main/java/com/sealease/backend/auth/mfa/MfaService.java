@@ -14,6 +14,7 @@ import com.sealease.backend.common.exception.ResourceNotFoundException;
 import com.sealease.backend.permission.PermissionCode;
 import com.sealease.backend.role.service.UserRoleService;
 import com.sealease.backend.user.entity.User;
+import com.sealease.backend.user.entity.UserStatus;
 import com.sealease.backend.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -84,9 +85,13 @@ public class MfaService {
 		this.tx = new TransactionTemplate(transactionManager);
 	}
 
-	/** Staff must sign in with a code; so must anyone who has added an authenticator. */
+	/**
+	 * Staff sign in with a code. Only staff ever add an authenticator (at their first sign-in), and the investor sign-in
+	 * has no code step: someone whose staff roles were removed signs in with the password alone, as any investor does.
+	 * Their authenticator is kept and asked for again if they become staff again.
+	 */
 	public boolean isRequired(UUID userId) {
-		return isStaff(userId) || authenticators.existsById(userId);
+		return isStaff(userId);
 	}
 
 	/**
@@ -155,6 +160,13 @@ public class MfaService {
 			return new Outcome.Expired();
 		}
 		UUID userId = challenge.getUserId();
+		// The password step was right when the challenge opened, not necessarily now: an account suspended or
+		// closed since (which ends its sessions), or whose password changed, must not finish this sign-in.
+		User user = user(userId);
+		if (user.getStatus() != UserStatus.ACTIVE || user.getPasswordChangedAt().isAfter(challenge.getCreatedAt())) {
+			challenge.markUsed(now);
+			return new Outcome.Expired();
+		}
 		if (challenge.isEnrollment()) {
 			String secret = encryptor.decrypt(challenge.getPendingSecretEncrypted(), SECRET_CONTEXT);
 			OptionalLong step = Totp.matchingStep(secret, code, now, null);
