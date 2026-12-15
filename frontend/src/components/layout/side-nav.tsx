@@ -7,8 +7,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import type { MenuLink, MenuSection } from "@/components/layout/account-menu";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { collapsedToggled, selectSidebarCollapsed } from "@/store/sidebar-slice";
 
 const ICONS: Record<string, LucideIcon> = {
   badge: Award, bank: Banknote, book: BookOpen, building: Building2, card: CreditCard, chart: ChartColumn, check: Check,
@@ -22,35 +24,6 @@ function activeLink(sections: readonly MenuSection[], pathname: string): MenuLin
   return sections.flatMap((section) => section.links)
     .filter((link) => pathname === link.href || pathname.startsWith(`${link.href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0];
-}
-
-const KEY = "sidebar-collapsed";
-const CHANGED = "sidebar-collapsed-change";
-
-function readCollapsed(): boolean {
-  try {
-    return localStorage.getItem(KEY) === "1";
-  } catch {
-    return false; // Storage can be blocked; the panel then starts open.
-  }
-}
-
-function writeCollapsed(collapsed: boolean) {
-  try {
-    localStorage.setItem(KEY, collapsed ? "1" : "0");
-  } catch {
-    // The choice just lasts until the next page load.
-  }
-  window.dispatchEvent(new Event(CHANGED));
-}
-
-function subscribe(onChange: () => void) {
-  window.addEventListener(CHANGED, onChange);
-  window.addEventListener("storage", onChange);
-  return () => {
-    window.removeEventListener(CHANGED, onChange);
-    window.removeEventListener("storage", onChange);
-  };
 }
 
 /** The menu's groups and links. `rail` shows icons only; `roomy` gives links a touch-sized height. */
@@ -118,14 +91,15 @@ export function NavLinks({ sections, rail = false, roomy = false, onNavigate }: 
  * device; narrower screens open it from the header instead (see MobileNav).
  */
 export function SideNav({ sections }: { sections: readonly MenuSection[] }) {
-  const collapsed = useSyncExternalStore(subscribe, readCollapsed, () => false);
+  const collapsed = useAppSelector(selectSidebarCollapsed);
+  const dispatch = useAppDispatch();
   const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose;
   const label = collapsed ? "Expand menu" : "Collapse menu";
 
   return (
     <aside className={`sticky top-20 hidden h-[calc(100vh-5rem)] shrink-0 overflow-y-auto border-r border-border bg-surface transition-[width] lg:block print:hidden ${collapsed ? "w-16" : "w-64"}`}>
       <div className={`flex border-b border-border p-2 ${collapsed ? "justify-center" : "justify-end"}`}>
-        <button type="button" aria-label={label} aria-expanded={!collapsed} title={label} onClick={() => writeCollapsed(!collapsed)}
+        <button type="button" aria-label={label} aria-expanded={!collapsed} title={label} onClick={() => dispatch(collapsedToggled())}
           className="flex size-9 items-center justify-center rounded-lg text-muted hover:bg-background hover:text-foreground">
           <Toggle aria-hidden="true" className="size-5" />
         </button>
