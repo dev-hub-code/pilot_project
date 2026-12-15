@@ -13,6 +13,11 @@ const schema = z.object({
   JWT_AUDIENCE: z.string().min(1).default("sealease-api"),
   /** Secure cookies (HTTPS only). Defaults to on in production; only disable for local HTTP. */
   COOKIE_SECURE: z.stringbool().optional(),
+  /**
+   * Where the Android app's release is published (sealease.apk and android.json, written by android/release.sh).
+   * Unset: the homepage offers no app download.
+   */
+  ANDROID_DOWNLOADS_DIR: z.string().min(1).optional(),
 });
 
 export type ServerEnv = Omit<z.infer<typeof schema>, "COOKIE_SECURE"> & { COOKIE_SECURE: boolean };

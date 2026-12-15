@@ -58,8 +58,18 @@ resource "aws_s3_bucket" "backups" {
   bucket = local.backups_bucket
 }
 
-resource "aws_s3_bucket_lifecycle_configuration" "backups" {
+# Versioned too, because adding a file under an existing name replaces it: a leaked backup key could otherwise erase
+# the backups by writing over them. The replaced versions stay recoverable for 30 days.
+resource "aws_s3_bucket_versioning" "backups" {
   bucket = aws_s3_bucket.backups.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "backups" {
+  bucket     = aws_s3_bucket.backups.id
+  depends_on = [aws_s3_bucket_versioning.backups]
   rule {
     id     = "expire-old-dumps"
     status = "Enabled"
@@ -86,6 +96,18 @@ resource "aws_s3_bucket_lifecycle_configuration" "backups" {
     filter {}
     abort_incomplete_multipart_upload {
       days_after_initiation = 1
+    }
+  }
+  # Expired and overwritten files are kept as old versions for 30 days, then deleted (with their delete markers).
+  rule {
+    id     = "expire-old-versions"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+    expiration {
+      expired_object_delete_marker = true
     }
   }
 }

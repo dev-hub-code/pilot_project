@@ -83,6 +83,10 @@ public class MfaChallenge {
 		return pendingSecretEncrypted;
 	}
 
+	Instant getCreatedAt() {
+		return createdAt;
+	}
+
 	Instant getExpiresAt() {
 		return expiresAt;
 	}
