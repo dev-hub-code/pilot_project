@@ -64,6 +64,11 @@ public class DocumentService {
 		this.s3 = s3;
 	}
 
+	/** The bucket, or {@code null} when documents are kept in the database. */
+	S3DocumentStore s3() {
+		return s3;
+	}
+
 	@PreDestroy
 	void close() {
 		if (s3 != null) {
