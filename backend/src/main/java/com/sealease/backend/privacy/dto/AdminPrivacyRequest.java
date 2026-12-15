@@ -7,10 +7,15 @@ import java.util.UUID;
  * One request, as staff handle it.
  *
  * @param current the details on the account now, to compare a correction with
+ * @param recorded set only when staff recorded it
  * @param closedByName who answered; {@code null} while open or when the person took it back
  */
 public record AdminPrivacyRequest(PrivacyRequestResponse request, UUID userId, String email, Current current, Ties ties,
-		String closedByName) {
+		String closedByName, Recorded recorded) {
+
+	/** Who recorded it for the person, and how they checked who was asking. */
+	public record Recorded(String byName, String identityCheck) {
+	}
 
 	public record Current(String firstName, String lastName, LocalDate dateOfBirth, String nationality, String kycStatus) {
 	}
