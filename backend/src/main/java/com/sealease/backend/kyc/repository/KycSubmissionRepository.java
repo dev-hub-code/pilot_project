@@ -44,6 +44,11 @@ public interface KycSubmissionRepository extends JpaRepository<KycSubmission, UU
 	@Query("select s from KycSubmission s where s.userId = :userId and s.status = com.sealease.backend.kyc.entity.KycSubmissionStatus.DRAFT")
 	Optional<KycSubmission> findDraftForUpdate(@Param("userId") UUID userId);
 
+	/** The investor's submission under review, locked: a reviewer's decision and a replaced document take turns. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select s from KycSubmission s where s.userId = :userId and s.status = com.sealease.backend.kyc.entity.KycSubmissionStatus.PENDING")
+	Optional<KycSubmission> findPendingForUpdate(@Param("userId") UUID userId);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select s from KycSubmission s where s.id = :id")
 	Optional<KycSubmission> findByIdForUpdate(@Param("id") UUID id);

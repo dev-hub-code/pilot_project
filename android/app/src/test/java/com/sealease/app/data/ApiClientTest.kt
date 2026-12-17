@@ -101,10 +101,11 @@ class ApiClientTest {
     }
 
     @Test
-    fun `a KYC document goes as a JSON part with its number and the image`() = runBlocking {
+    fun `the Aadhaar card goes as a JSON part with its number and both sides`() = runBlocking {
         val api = SeaLeaseApi(client(MemoryTokenStore(Tokens("access-2", "refresh-2"))).apply { restore() })
 
-        val result = api.uploadKyc(KycDocumentKind.AADHAAR, "234567890124", UploadImage("aadhaar.jpg", "image/jpeg", byteArrayOf(1, 2, 3)))
+        val result = api.uploadKyc(KycDocumentKind.AADHAAR, "234567890124", listOf(
+            UploadImage("front.jpg", "image/jpeg", byteArrayOf(1, 2, 3)), UploadImage("back.png", "image/png", byteArrayOf(4, 5))))
 
         assertEquals("DRAFT", result.status)
         val request = server.takeRequest()
@@ -112,8 +113,10 @@ class ApiClientTest {
         val body = request.body!!.utf8()
         assertTrue(body.contains("name=\"submission\""))
         assertTrue(body.contains("""{"aadhaarNumber":"234567890124"}"""))
-        assertTrue(body.contains("name=\"aadhaarCard\"; filename=\"aadhaar.jpg\""))
+        assertTrue(body.contains("name=\"aadhaarFront\"; filename=\"front.jpg\""))
+        assertTrue(body.contains("name=\"aadhaarBack\"; filename=\"back.png\""))
         assertTrue(body.contains("Content-Type: image/jpeg"))
+        assertTrue(body.indexOf("aadhaarFront") < body.indexOf("aadhaarBack"))
     }
 
     @Test

@@ -12,8 +12,8 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ];
 
-/** Three files of up to 2 MB each (KYC documents or support attachments) plus multipart overhead; matches the backend. */
-const UPLOAD_LIMIT = "8mb";
+/** Four files of up to 2 MB each (Aadhaar front and back, PAN and signature) plus multipart overhead; matches the backend. */
+const UPLOAD_LIMIT = "10mb";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

@@ -17,10 +17,10 @@ const BUTTON: Record<KycDocument, string> = { AADHAAR: "Aadhaar", PAN: "PAN", SI
 
 /**
  * One identity document, Aadhaar or PAN with its number, or the signature. They can be uploaded at different times;
- * they go for review once all three are in. Name, date of birth and nationality are taken from the profile.
+ * they go for review once all three are in, and can be replaced ({@code underReview}) until they are decided. Name, date of birth and nationality are taken from the profile.
  */
-export function KycDocumentForm({ document, replacing }: { document: KycDocument; replacing?: boolean }) {
-  const [state, action] = useActionState<FormState, FormData>(submitKycDocumentAction.bind(null, document), {});
+export function KycDocumentForm({ document, replacing, underReview = false }: { document: KycDocument; replacing?: boolean; underReview?: boolean }) {
+  const [state, action] = useActionState<FormState, FormData>(submitKycDocumentAction.bind(null, document, underReview), {});
   const e = state.fieldErrors ?? {};
 
   return (
@@ -30,8 +30,10 @@ export function KycDocumentForm({ document, replacing }: { document: KycDocument
         <>
           <TextField label="Aadhaar number" name="aadhaarNumber" inputMode="numeric" autoComplete="off"
             placeholder="1234 5678 9012" maxLength={14} onChange={aadhaarInput} error={e.aadhaarNumber} />
-          <FileField label="Aadhaar card" name="aadhaarCard" accept={ACCEPTED_FILE_TYPES} required error={e.aadhaarCard}
-            hint={`One image with both sides. ${FILE_RULES}`} />
+          <FileField label="Aadhaar card, front" name="aadhaarFront" accept={ACCEPTED_FILE_TYPES} required error={e.aadhaarFront}
+            hint={`The side with your photo. ${FILE_RULES}`} />
+          <FileField label="Aadhaar card, back" name="aadhaarBack" accept={ACCEPTED_FILE_TYPES} required error={e.aadhaarBack}
+            hint={`The side with your address. ${FILE_RULES}`} />
         </>
       )}
       {document === "PAN" && (

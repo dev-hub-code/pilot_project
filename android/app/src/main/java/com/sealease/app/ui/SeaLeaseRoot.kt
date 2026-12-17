@@ -1,7 +1,9 @@
 package com.sealease.app.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -291,7 +293,9 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(padding)) {
+        // Edge to edge, the window is not resized for the keyboard: make room for it here, so the field being typed in
+        // scrolls into view above it. consumeWindowInsets keeps the bottom bar's height from being counted twice.
+        NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
             composable(Routes.HOME) {
                 if (user.isInvestor) InvestorHomeScreen(api, user, snackbar, HomeActions(
                     withdrawals = { nav.openTab(Routes.WITHDRAWALS) },
@@ -480,10 +484,22 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
 
 private fun androidx.navigation.NavBackStackEntry.id(): String = arguments?.getString("id").orEmpty()
 
-/** Switches tab the usual way: one copy of each tab, keeping each tab's place. */
+/**
+ * Switches tab the usual way: one copy of each tab, keeping each tab's place. Two exceptions. Account, opened from the
+ * top bar over any tab, belongs to none: it is closed, not kept as that tab's place. And Home always shows Home: popping
+ * up to Home with saveState files what was popped under Home too, so restoring Home's "place" brought back whatever had
+ * been open over it (Account, Orders) and the Home tab could never reach Home itself.
+ */
 private fun NavHostController.openTab(route: String) {
+    popBackStack(Routes.ACCOUNT, inclusive = true)
+    val home = graph.findStartDestination().id
+    if (route == Routes.HOME) {
+        // Keeps the place of the tab being left, as switching to any other tab does; nothing restores it for Home.
+        popBackStack(home, inclusive = false, saveState = true)
+        return
+    }
     navigate(route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
+        popUpTo(home) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }
