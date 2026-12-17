@@ -309,6 +309,136 @@ h1, h2, h3 {
   50% { transform: translateY(-8px); }
 }
 
+/*
+ * Logo intro (components/brand/logo-intro.tsx). Golden hour in the light theme, moonlight in the dark one. First only the
+ * sky; if nothing plays within 2.5s, it gives way to the page. Then the film, which says itself when to open, or the
+ * drawing, 3.55s in all: the vessel comes in under the clouds (to 1.3s), a crane lowers the logo's blocks onto it one by
+ * one (1s to 1.9s), the sun glints on them, they open into a cutout (to 2.35s), the cutout zooms past the screen's edges
+ * (to 3.15s), and the page fades in.
+ */
+.intro {
+  --sky-top: light-dark(#23479f, #050c1c);
+  --sky-mid: light-dark(#6d8fd6, #14284c);
+  --sky-low: light-dark(#ffcf9e, #35466f);
+  --sun: light-dark(#fff0c2, #c9d8f5);
+  --cloud: light-dark(#fff3e6, #7f9ac6);
+  --cloud-lit: light-dark(#ffffff, #a3b9de);
+  --cloud-mid: light-dark(#f3cdbd, #56719f);
+  --cloud-shade: light-dark(#a99cc9, #375081);
+  --sea-top: light-dark(#4a7fc0, #1a335c);
+  --sea-deep: light-dark(#0f2f6b, #050d1d);
+  --intro-fit: 1;
+  --intro-full: 28;
+  background: linear-gradient(var(--sky-top) 8%, var(--sky-mid) 40%, var(--sky-low) 66%);
+  animation: intro-end 0.4s ease-in-out 2.5s both;
+}
+.intro[data-stage="film"] {
+  animation: none;
+}
+.intro[data-stage="drawing"] {
+  animation: intro-drawing-end 0.4s ease-in-out 3.15s both;
+}
+.intro[data-stage="open"] {
+  animation: intro-open 0.45s ease-in-out both;
+}
+.intro-film {
+  opacity: 0;
+  transition: opacity 0.35s ease-out;
+}
+:is([data-stage="film"], [data-stage="open"]) > .intro-film {
+  opacity: 1;
+}
+/* Upright screens show only the middle of the drawing: the whole vessel is drawn smaller to fit. */
+@media (orientation: portrait) {
+  .intro {
+    --intro-fit: 0.62;
+    --intro-full: 45;
+  }
+}
+.intro-clouds {
+  animation: intro-fade-in 0.5s ease-out both, intro-clouds 3s cubic-bezier(0.2, 0.7, 0.4, 1) both;
+}
+.intro-sail {
+  animation: intro-sail 1.3s cubic-bezier(0.16, 0.6, 0.35, 1) both;
+}
+.intro-sea {
+  animation: intro-sea 3.2s linear both;
+}
+.intro-glitter {
+  animation: intro-glitter 0.55s ease-in-out infinite alternate;
+}
+.intro-glint {
+  animation: intro-glint 0.4s ease-in-out 1.85s both;
+}
+.intro-zoom {
+  transform-origin: calc(50% - 2.5vmax) calc(50% - 0.75vmax);
+  animation: intro-zoom 0.8s cubic-bezier(0.75, 0, 0.85, 0.3) 2.35s both;
+}
+.intro-cutout {
+  animation: intro-fade-in 0.05s linear 1.95s both;
+}
+.intro-blocks {
+  animation: intro-fade-in 0.2s ease-in-out 2.15s reverse both;
+}
+/* Bottom, middle, top: each block comes down on the crane's cables, which go back up without it. */
+.intro-load > * {
+  animation: intro-load 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) 1s both;
+}
+.intro-hoist > * {
+  animation: intro-load 0.42s cubic-bezier(0.2, 0.7, 0.3, 1) 1s backwards, intro-hoist 0.3s ease-in 1.42s forwards;
+}
+:is(.intro-load, .intro-hoist) > :nth-child(2) {
+  animation-delay: 1.24s, 1.66s;
+}
+:is(.intro-load, .intro-hoist) > :nth-child(3) {
+  animation-delay: 1.48s, 1.9s;
+}
+@keyframes intro-end {
+  to { opacity: 0; visibility: hidden; }
+}
+/* The same under other names: each stage starts its own clock. */
+@keyframes intro-drawing-end {
+  to { opacity: 0; visibility: hidden; }
+}
+@keyframes intro-open {
+  to { opacity: 0; visibility: hidden; }
+}
+@keyframes intro-clouds {
+  from { transform: translate(1.5vmax, 4vmax); }
+}
+@keyframes intro-sail {
+  from { transform: translateX(-90vmax); }
+}
+@keyframes intro-load {
+  from { transform: translateY(-170px); }
+}
+@keyframes intro-hoist {
+  to { transform: translateY(-170px); }
+}
+@keyframes intro-sea {
+  to { transform: translateX(-12vmax); }
+}
+@keyframes intro-glitter {
+  from { opacity: 0.6; }
+  to { opacity: 1; }
+}
+@keyframes intro-glint {
+  from { transform: translateX(-12px); }
+  to { transform: translateX(56px); }
+}
+@keyframes intro-zoom {
+  from { transform: scale(var(--intro-fit)); }
+  to { transform: scale(var(--intro-full)); }
+}
+@keyframes intro-fade-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro {
+    display: none;
+  }
+}
+
 /* The confirmation window (components/ui/confirm-dialog.tsx) rises in. */
 @keyframes confirm-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
