@@ -3,6 +3,7 @@ package com.sealease.app.ui.account
 import com.sealease.app.data.Address
 import com.sealease.app.data.Profile
 import com.sealease.app.ui.investor.walletLabel
+import androidx.compose.ui.text.AnnotatedString
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -19,6 +20,19 @@ class AccountHelpersTest {
     fun `an Aadhaar number is grouped as on the card`() {
         assertEquals("2345 6789 0124", formatAadhaar("234567890124"))
         assertEquals("2345 67", formatAadhaar("234567"))
+    }
+
+    @Test
+    fun `the Aadhaar field keeps the cursor on the right digit across the spaces`() {
+        val shown = AadhaarGrouping.filter(AnnotatedString("234567890124"))
+        assertEquals("2345 6789 0124", shown.text.text)
+        val map = shown.offsetMapping
+        assertEquals(listOf(0, 1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14), (0..12).map(map::originalToTransformed))
+        (0..12).forEach { assertEquals(it, map.transformedToOriginal(map.originalToTransformed(it))) }
+        assertEquals(4, map.transformedToOriginal(5)) // a tap just after a space
+        val partial = AadhaarGrouping.filter(AnnotatedString("23456"))
+        assertEquals("2345 6", partial.text.text)
+        assertEquals(6, partial.offsetMapping.originalToTransformed(5))
     }
 
     @Test
