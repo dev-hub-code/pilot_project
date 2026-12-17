@@ -76,7 +76,7 @@ android {
             buildConfigField("String", "API_URL", "\"${apiUrl("Release")}\"")
             buildConfigField("String", "UPDATE_URL", "\"${updateUrl("https://www.sealease.in/downloads/android.json")}\"")
             signingConfig = signingConfigs.findByName("release")
-            manifestPlaceholders["networkSecurityConfig"] = "@xml/network_security_config"
+            manifestPlaceholders["networkSecurityConfig"] = "@xml/network_security_config_debug"
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
