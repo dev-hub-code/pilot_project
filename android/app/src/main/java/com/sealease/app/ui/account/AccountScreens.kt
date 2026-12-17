@@ -460,7 +460,7 @@ internal object AadhaarGrouping : VisualTransformation {
 
 /**
  * Identity verification: Aadhaar with its number, PAN with its number, and a signature, uploaded together or at
- * different times; reviewed once all three are in. As the web's /profile/verification.
+ * different times; reviewed once all three are in, and replaceable until we decide. As the web's /profile/verification.
  */
 @Composable
 fun VerificationScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openPersonal: () -> Unit, next: () -> Unit) {
@@ -476,9 +476,13 @@ fun VerificationScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openPerson
         val latest = view.submission
         val draft = latest?.takeIf { it.status == "DRAFT" }
         val reviewed = latest?.takeIf { it.status != "DRAFT" }
-        val canUpload = latest == null || latest.status == "REJECTED" || draft != null
-        val hasSignature = draft?.documents?.any { it.purpose == "KYC_SIGNATURE" } == true
-        val stillNeeded = listOfNotNull("Aadhaar".takeIf { draft?.aadhaarNumber == null }, "PAN".takeIf { draft?.panNumber == null },
+        // Until we decide, a wrong document can still be replaced; not in older submissions with a single identity document.
+        val correctable = latest?.takeIf { it.status == "PENDING" && it.aadhaarNumber != null && it.panNumber != null }
+        val canUpload = latest == null || latest.status == "REJECTED" || draft != null || correctable != null
+        val held = draft ?: correctable
+        val hasSignature = correctable != null || draft?.documents?.any { it.purpose == "KYC_SIGNATURE" } == true
+        val hasAadhaar = correctable != null || hasAadhaarCard(draft)
+        val stillNeeded = listOfNotNull("Aadhaar".takeIf { !hasAadhaar }, "PAN".takeIf { draft?.panNumber == null },
             "signature".takeIf { !hasSignature })
         val missing = view.profile.missingPersonalDetails
 
@@ -511,7 +515,7 @@ fun VerificationScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openPerson
             }
         }
         if (!canUpload) return@LoadedList
-        if (missing.isNotEmpty()) {
+        if (missing.isNotEmpty() && correctable == null) {
             item {
                 SectionCard(if (reviewed != null) "Upload again" else "Verify your identity") {
                     Notice(Tone.WARNING, "First complete your personal details. Still needed: ${missing.joinToString(", ")}.")
@@ -520,7 +524,12 @@ fun VerificationScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openPerson
             }
             return@LoadedList
         }
-        item {
+        if (correctable != null) item {
+            SectionCard("Need to correct something?") {
+                Hint("You can replace a document until we finish checking it. If we had already started, we check it again with the new one.")
+                Hint("Name, date of birth or nationality wrong? Ask us to correct it from your personal details.")
+            }
+        } else item {
             SectionCard(if (reviewed != null) "Upload again" else "Verify your identity") {
                 Hint("Required by regulation before you can invest or withdraw. Upload your Aadhaar, PAN and signature together or one at a time: we review them once all three are in.")
                 Field("Name", view.profile.fullName)
@@ -532,23 +541,25 @@ fun VerificationScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openPerson
                 Hint("We use these documents only to verify your identity. They are stored encrypted and only visible to our verification team.")
             }
         }
-        val upload = { kind: KycDocumentKind, number: String?, image: PickedImage, onError: (ApiException) -> Unit ->
-            loader.act(null, { api.uploadKyc(kind, number, image.upload) }, onDone = { result ->
-                scopeMessage(loader, result, kind)
+        val upload = { kind: KycDocumentKind, number: String?, images: List<PickedImage>, onError: (ApiException) -> Unit ->
+            loader.act(null, { api.uploadKyc(kind, number, images.map { it.upload }) }, onDone = { result ->
+                if (correctable != null) loader.message = "${kind.label.replaceFirstChar { it.uppercase() }} replaced. We will check the new one."
+                else scopeMessage(loader, result, kind)
                 if (result.status == "PENDING") submittedForReview = true
             }, onError = onError)
         }
         item {
-            DocumentCard(KycDocumentKind.AADHAAR, "Aadhaar card", "One image showing both sides",
-                uploaded = draft?.aadhaarNumber?.let { "Aadhaar ${formatAadhaar(it)}" }, busy = loader.busy, upload = upload)
+            DocumentCard(KycDocumentKind.AADHAAR, "Aadhaar card", "Two photos: the front and the back",
+                uploaded = held?.aadhaarNumber?.takeIf { hasAadhaar }?.let { "Aadhaar ${formatAadhaar(it)}" },
+                version = documentIds(held, "KYC_AADHAAR_FRONT", "KYC_AADHAAR_BACK"), busy = loader.busy, upload = upload)
         }
         item {
             DocumentCard(KycDocumentKind.PAN, "PAN card", "Your PAN, e.g. ABCDE1234F, and the card",
-                uploaded = draft?.panNumber?.let { "PAN $it" }, busy = loader.busy, upload = upload)
+                uploaded = held?.panNumber?.let { "PAN $it" }, version = documentIds(held, "KYC_PAN_CARD"), busy = loader.busy, upload = upload)
         }
         item {
             DocumentCard(KycDocumentKind.SIGNATURE, "Signature", "Sign on plain white paper, then photograph or scan it",
-                uploaded = "Signature image".takeIf { hasSignature }, busy = loader.busy, upload = upload)
+                uploaded = "Signature image".takeIf { hasSignature }, version = documentIds(held, "KYC_SIGNATURE"), busy = loader.busy, upload = upload)
         }
     }
 }
@@ -560,28 +571,46 @@ private fun scopeMessage(loader: com.sealease.app.ui.common.Loader<*>, result: K
         return
     }
     val has = result.documents.map { it.purpose }.toSet()
-    val still = listOfNotNull("Aadhaar".takeIf { "KYC_AADHAAR_CARD" !in has }, "PAN".takeIf { "KYC_PAN_CARD" !in has },
+    val still = listOfNotNull("Aadhaar".takeIf { !hasAadhaarCard(result) }, "PAN".takeIf { "KYC_PAN_CARD" !in has },
         "signature".takeIf { "KYC_SIGNATURE" !in has }).joinToString(" and ")
     loader.message = "${kind.label.replaceFirstChar { it.uppercase() }} saved." + if (still.isNotEmpty()) " Upload your $still too: we review them once all are in." else ""
 }
 
+/**
+ * Whether a draft's Aadhaar card is in: its number and both sides. A draft started when the card was one image still
+ * needs the two sides. As the web's hasAadhaarCard.
+ */
+internal fun hasAadhaarCard(s: KycSubmission?): Boolean {
+    val has = s?.documents?.map { it.purpose }?.toSet() ?: return false
+    return s.aadhaarNumber != null && "KYC_AADHAAR_FRONT" in has && "KYC_AADHAAR_BACK" in has
+}
+
+/** Which images a submission holds for one document: they change when it is replaced. */
+private fun documentIds(s: KycSubmission?, vararg purposes: String): String =
+    s?.documents.orEmpty().filter { it.purpose in purposes }.map { it.id }.sorted().joinToString()
+
 private val AADHAAR = Regex("^\\d{12}$")
 private val PAN = Regex("^[A-Z]{5}\\d{4}[A-Z]$")
 
-/** One document: its number (Aadhaar, PAN) and image; once uploaded, it can be replaced until all three are in. */
+/**
+ * One document: its number (Aadhaar, PAN) and images; once uploaded, it can be replaced until we decide. [version]
+ * changes when it has been uploaded, which closes and empties the form.
+ */
 @Composable
 private fun DocumentCard(
     kind: KycDocumentKind,
     title: String,
     hint: String,
     uploaded: String?,
+    version: String,
     busy: Boolean,
-    upload: (KycDocumentKind, String?, PickedImage, (ApiException) -> Unit) -> Unit,
+    upload: (KycDocumentKind, String?, List<PickedImage>, (ApiException) -> Unit) -> Unit,
 ) {
-    var replacing by rememberSaveable { mutableStateOf(false) }
-    var number by remember { mutableStateOf("") }
-    var image by remember { mutableStateOf<PickedImage?>(null) }
-    var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var replacing by rememberSaveable(version) { mutableStateOf(false) }
+    var number by remember(version) { mutableStateOf("") }
+    // One image per part: the Aadhaar card's front and back, or the one image of the others.
+    var images by remember(version) { mutableStateOf<Map<String, PickedImage>>(emptyMap()) }
+    var errors by remember(version) { mutableStateOf<Map<String, String>>(emptyMap()) }
     SectionCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -592,6 +621,7 @@ private fun DocumentCard(
             TextButton(onClick = { replacing = true }) { Text("Upload a different one") }
             return@SectionCard
         }
+        if (uploaded != null) TextButton(onClick = { replacing = false }, enabled = !busy) { Text("Keep the current one") }
         when (kind) {
             KycDocumentKind.AADHAAR -> OutlinedTextField(
                 value = number,
@@ -617,20 +647,23 @@ private fun DocumentCard(
             )
             KycDocumentKind.SIGNATURE -> {}
         }
-        ImageField(title, image, errors[kind.filePart], onPicked = { image = it; errors = errors - kind.filePart },
-            onError = { errors = errors + (kind.filePart to it) })
+        kind.parts.forEach { part ->
+            ImageField(part.label, images[part.field], errors[part.field],
+                onPicked = { picked -> images = if (picked == null) images - part.field else images + (part.field to picked); errors = errors - part.field },
+                onError = { errors = errors + (part.field to it) })
+        }
         Button(
             onClick = {
                 val problems = buildMap {
                     if (kind == KycDocumentKind.AADHAAR && !AADHAAR.matches(number)) put("aadhaarNumber", "An Aadhaar number has exactly 12 digits")
                     if (kind == KycDocumentKind.PAN && !PAN.matches(number)) put("panNumber", "Enter your PAN, e.g. ABCDE1234F")
-                    if (image == null) put(kind.filePart, "Choose or take a photo of your ${kind.label}")
+                    kind.parts.filter { it.field !in images }.forEach { put(it.field, it.missing) }
                 }
                 errors = problems
-                val chosen = image ?: return@Button
                 if (problems.isEmpty()) {
-                    upload(kind, number.takeIf { kind != KycDocumentKind.SIGNATURE }, chosen) { e ->
-                        errors = e.fieldErrors.mapKeys { (k, _) -> k.removePrefix("submission.") }.ifEmpty { mapOf(kind.filePart to e.message.orEmpty()) }
+                    upload(kind, number.takeIf { kind != KycDocumentKind.SIGNATURE }, kind.parts.map { images.getValue(it.field) }) { e ->
+                        errors = e.fieldErrors.mapKeys { (k, _) -> k.removePrefix("submission.") }
+                            .ifEmpty { mapOf(kind.parts.last().field to e.message.orEmpty()) }
                     }
                 }
             },

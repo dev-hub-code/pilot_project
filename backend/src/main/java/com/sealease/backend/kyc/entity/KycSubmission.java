@@ -13,7 +13,8 @@ import java.util.UUID;
 
 /**
  * One identity-verification attempt: the Aadhaar and PAN, which may be uploaded at different times. Until both are
- * in it is a DRAFT; then it is PENDING review. A rejected submission is kept; the user starts a new one, so the full
+ * in it is a DRAFT; then it is PENDING review, and its documents can still be replaced until it is decided. A rejected
+ * submission is kept; the user starts a new one, so the full
  * verification history stays reconstructable.
  */
 @Entity
@@ -110,17 +111,17 @@ public class KycSubmission extends BaseEntity {
 		return s;
 	}
 
-	/** Adds (or, in a draft, replaces) the Aadhaar number: encrypted, its last 4 digits, and its fingerprint. */
+	/** Adds (or, until the submission is decided, replaces) the Aadhaar number: encrypted, its last 4 digits, and its fingerprint. */
 	public void setAadhaar(String encrypted, String last4, String fingerprint) {
-		requireDraft();
+		requireUndecided();
 		this.aadhaarNumberEncrypted = encrypted;
 		this.aadhaarNumberLast4 = last4;
 		this.aadhaarFingerprint = fingerprint;
 	}
 
-	/** Adds (or, in a draft, replaces) the PAN. */
+	/** Adds (or, until the submission is decided, replaces) the PAN. */
 	public void setPan(String encrypted, String last4, String fingerprint) {
-		requireDraft();
+		requireUndecided();
 		this.panNumberEncrypted = encrypted;
 		this.panNumberLast4 = last4;
 		this.panFingerprint = fingerprint;
@@ -142,6 +143,12 @@ public class KycSubmission extends BaseEntity {
 		}
 		this.status = KycSubmissionStatus.PENDING;
 		this.submittedAt = now;
+	}
+
+	private void requireUndecided() {
+		if (status != KycSubmissionStatus.DRAFT && status != KycSubmissionStatus.PENDING) {
+			throw new IllegalStateException("Submission " + getId() + " is " + status);
+		}
 	}
 
 	private void requireDraft() {

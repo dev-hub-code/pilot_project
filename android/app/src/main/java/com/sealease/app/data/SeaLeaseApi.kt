@@ -264,10 +264,11 @@ class SeaLeaseApi(private val client: ApiClient) {
     suspend fun myKyc(): KycSubmission? = client.get("/api/v1/users/me/kyc")
 
     /**
-     * Uploads one document: Aadhaar with its number, PAN with its number, or the signature. They go for review once
-     * all three are in.
+     * Uploads one document: Aadhaar with its number (its front and back, in that order), PAN with its number, or the
+     * signature; [images] go in [KycDocumentKind.parts] in order. They go for review once all three are in.
      */
-    suspend fun uploadKyc(document: KycDocumentKind, number: String?, image: UploadImage): KycSubmission {
+    suspend fun uploadKyc(document: KycDocumentKind, number: String?, images: List<UploadImage>): KycSubmission {
+        require(images.size == document.parts.size) { "${document.label} takes ${document.parts.size} image(s)" }
         val details = when (document) {
             KycDocumentKind.AADHAAR -> ApiJson.encodeToString(KycNumbers.serializer(), KycNumbers(aadhaarNumber = number))
             KycDocumentKind.PAN -> ApiJson.encodeToString(KycNumbers.serializer(), KycNumbers(panNumber = number))
@@ -275,8 +276,7 @@ class SeaLeaseApi(private val client: ApiClient) {
         }
         return client.postMultipart("/api/v1/users/me/kyc", listOf(
             Part.Json("submission", details),
-            Part.File(document.filePart, image.fileName, image.mimeType, image.bytes),
-        ))
+        ) + document.parts.zip(images) { part, image -> Part.File(part.field, image.fileName, image.mimeType, image.bytes) })
     }
 
     // ---------- Bank accounts ----------
@@ -403,9 +403,17 @@ enum class WithdrawalStep(val path: String) { TAKE("review"), RELEASE("review/re
 
 enum class WithdrawalDecision(val path: String) { REJECT("reject"), HOLD("hold"), REQUEST_INFO("request-info") }
 
-/** The three documents of identity verification, and the multipart field each file goes in. */
-enum class KycDocumentKind(val filePart: String, val label: String) {
-    AADHAAR("aadhaarCard", "Aadhaar"), PAN("panCard", "PAN"), SIGNATURE("signature", "signature")
+/** One image of a document: the multipart field it goes in, its label, and what to ask for when it is missing. */
+data class KycPart(val field: String, val label: String, val missing: String)
+
+/** The three documents of identity verification, and their images: the Aadhaar card has two, its front and back. */
+enum class KycDocumentKind(val label: String, val parts: List<KycPart>) {
+    AADHAAR("Aadhaar", listOf(
+        KycPart("aadhaarFront", "Aadhaar card, front", "Choose or take a photo of the front of your Aadhaar card"),
+        KycPart("aadhaarBack", "Aadhaar card, back", "Choose or take a photo of the back of your Aadhaar card"),
+    )),
+    PAN("PAN", listOf(KycPart("panCard", "PAN card", "Choose or take a photo of your PAN card"))),
+    SIGNATURE("signature", listOf(KycPart("signature", "Signature", "Choose or take a photo of your signature"))),
 }
 
 @kotlinx.serialization.Serializable

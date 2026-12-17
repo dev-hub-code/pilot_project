@@ -46,7 +46,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Identity verification: investors submit identity details and evidence; reviewers holding
@@ -63,6 +65,9 @@ public class KycService {
 	static final String AADHAAR_FINGERPRINT_CONTEXT = "kyc_submission.aadhaar_fingerprint";
 	static final String PAN_FINGERPRINT_CONTEXT = "kyc_submission.pan_fingerprint";
 	private static final int MINIMUM_AGE = 18;
+	/** What a submission holds before it goes for review, besides the two numbers. */
+	private static final List<DocumentPurpose> COMPLETE = List.of(DocumentPurpose.KYC_AADHAAR_FRONT,
+			DocumentPurpose.KYC_AADHAAR_BACK, DocumentPurpose.KYC_PAN_CARD, DocumentPurpose.KYC_SIGNATURE);
 	private static final Logger log = LoggerFactory.getLogger(KycService.class);
 
 	private final KycSubmissionRepository submissions;
@@ -98,22 +103,20 @@ public class KycService {
 	}
 
 	/**
-	 * Uploads the Aadhaar card and the PAN card, each with its number, and the signature, in any combination. They may
-	 * come at different times: the first starts a draft, and the submission goes for review once it holds all three. While a draft, a document uploaded
-	 * again replaces the earlier one.
+	 * Uploads the Aadhaar card (front and back) and the PAN card, each with its number, and the signature, in any
+	 * combination. They may come at different times: the first starts a draft, and the submission goes for review once it
+	 * holds all three. Until it is decided, a document uploaded again replaces the earlier one; if a reviewer had already
+	 * taken the review, it goes back to the queue, so that nobody decides on documents they have not seen.
 	 */
 	@Transactional
 	public KycSubmissionResponse submit(UUID userId, KycSubmissionRequest request, KycFiles files) {
 		submissionsPerUser.acquire(userId.toString());
 		accounts.requireEmailVerified(userId);
 		KycStatus current = profiles.kycStatusOf(userId);
-		if (current == KycStatus.PENDING) {
-			throw new BusinessException(ErrorCode.CONFLICT, "A verification is already under review");
-		}
 		if (current == KycStatus.APPROVED) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Your identity is already verified");
 		}
-		boolean withAadhaar = given(request.aadhaarNumber(), files.aadhaarCard(), "Aadhaar number", "Aadhaar card");
+		boolean withAadhaar = givenAadhaar(request.aadhaarNumber(), files);
 		boolean withPan = given(request.panNumber(), files.panCard(), "PAN", "PAN card");
 		boolean withSignature = present(files.signature());
 		if (!withAadhaar && !withPan && !withSignature) {
@@ -155,14 +158,16 @@ public class KycService {
 			}
 		}
 
+		boolean underReview = current == KycStatus.PENDING;
 		// A new draft is saved once it holds its first document.
-		KycSubmission submission = submissions.findDraftForUpdate(userId).orElseGet(() -> KycSubmission.draft(userId,
+		KycSubmission submission = underReview ? correctable(userId) : submissions.findDraftForUpdate(userId).orElseGet(() -> KycSubmission.draft(userId,
 				profile.firstName(), profile.lastName(), profile.dateOfBirth(), profile.nationality(), clock.instant()));
 		Map<DocumentPurpose, MultipartFile> uploaded = new LinkedHashMap<>();
 		if (aadhaar != null) {
 			submission.setAadhaar(encryptor.encrypt(aadhaar, AADHAAR_NUMBER_CONTEXT), FieldEncryptor.lastChars(aadhaar, 4),
 					aadhaarFingerprint(aadhaar));
-			uploaded.put(DocumentPurpose.KYC_AADHAAR_CARD, files.aadhaarCard());
+			uploaded.put(DocumentPurpose.KYC_AADHAAR_FRONT, files.aadhaarFront());
+			uploaded.put(DocumentPurpose.KYC_AADHAAR_BACK, files.aadhaarBack());
 		}
 		if (pan != null) {
 			submission.setPan(encryptor.encrypt(pan, PAN_NUMBER_CONTEXT), FieldEncryptor.lastChars(pan, 4), panFingerprint(pan));
@@ -171,35 +176,88 @@ public class KycService {
 		if (withSignature) {
 			uploaded.put(DocumentPurpose.KYC_SIGNATURE, files.signature());
 		}
-		submissions.saveAndFlush(submission);
+		UUID reviewer = underReview ? submission.getAssignedTo() : null;
+		if (reviewer != null) {
+			submission.unassign();
+		}
+		saveNumbers(submission);
+		if (aadhaar != null) {
+			// A draft started when the card was one image: the two sides take its place.
+			kycDocuments.deleteFromSubmission(submission.getId(), DocumentPurpose.KYC_AADHAAR_CARD);
+		}
 		uploaded.forEach((purpose, file) -> {
 			kycDocuments.deleteFromSubmission(submission.getId(), purpose);
 			UUID documentId = documents.store(userId, purpose, file);
 			kycDocuments.save(new KycDocument(new KycDocumentId(submission.getId(), documentId), purpose));
 		});
 		audit.record(AuditRecord.of(userId, AuditAction.KYC_DOCUMENT_UPLOADED, "KYC_SUBMISSION", submission.getId())
-			.withNewValue(Map.of("documents", uploaded.keySet())));
+			.withNewValue(Map.of("documents", uploaded.keySet(), "underReview", underReview)));
+		if (underReview) {
+			if (reviewer != null) {
+				audit.record(AuditRecord.of(userId, AuditAction.KYC_UNASSIGNED, "KYC_SUBMISSION", submission.getId())
+					.withNewValue(Map.of("userId", userId.toString(), "reviewer", reviewer.toString(), "reason", "DOCUMENT_REPLACED")));
+				notifications.notify(reviewer, "KYC_CHANGED", "An identity review you had taken has changed",
+						profile.firstName() + " " + profile.lastName()
+								+ " replaced a document, so the review went back to the queue. Assign it to yourself again to check the new one.",
+						"/platform/kyc/" + submission.getId());
+			}
+			return response(submission).forOwner();
+		}
 
-		boolean hasSignature = kycDocuments.findByIdSubmissionId(submission.getId()).stream()
-			.anyMatch(d -> d.getPurpose() == DocumentPurpose.KYC_SIGNATURE);
-		if (submission.hasAadhaar() && submission.hasPan() && hasSignature) {
+		Set<DocumentPurpose> held = kycDocuments.findByIdSubmissionId(submission.getId()).stream()
+			.map(KycDocument::getPurpose)
+			.collect(Collectors.toSet());
+		// A draft whose Aadhaar card is still the one image from before needs both sides before it goes for review.
+		if (submission.hasAadhaar() && submission.hasPan() && held.containsAll(COMPLETE)) {
 			submission.submitForReview(clock.instant());
-			try {
-				submissions.flush();
-			}
-			catch (DataIntegrityViolationException ex) {
-				// Another account's submission took one of the numbers since they were checked.
-				throw new BusinessException(ErrorCode.CONFLICT,
-						"This Aadhaar number or PAN is already registered with another account. Contact support if it is yours.");
-			}
+			saveNumbers(submission);
 			profiles.markKycStatus(userId, KycStatus.PENDING);
 			followUps.documentsSubmitted(userId);
 			audit.record(AuditRecord.of(userId, AuditAction.KYC_SUBMITTED, "KYC_SUBMISSION", submission.getId())
-				.withNewValue(Map.of("documents", List.of(DocumentPurpose.KYC_AADHAAR_CARD, DocumentPurpose.KYC_PAN_CARD,
-						DocumentPurpose.KYC_SIGNATURE))));
+				.withNewValue(Map.of("documents", COMPLETE)));
 		}
 		submissions.flush();
 		return response(submission).forOwner();
+	}
+
+	/** The investor's submission under review, locked, for replacing a document in it. */
+	private KycSubmission correctable(UUID userId) {
+		KycSubmission submission = submissions.findPendingForUpdate(userId)
+			.orElseThrow(() -> new BusinessException(ErrorCode.CONFLICT,
+					"Your verification has just been decided. Reload the page to see the result."));
+		if (submission.getDocumentType() != null) {
+			// Made before Aadhaar and PAN, with a single identity document: there is nothing these could replace.
+			throw new BusinessException(ErrorCode.CONFLICT, "A verification is already under review");
+		}
+		return submission;
+	}
+
+	private void saveNumbers(KycSubmission submission) {
+		try {
+			submissions.saveAndFlush(submission);
+		}
+		catch (DataIntegrityViolationException ex) {
+			if (submission.getStatus() == KycSubmissionStatus.DRAFT) {
+				throw ex;
+			}
+			// Another account's submission took one of the numbers since they were checked.
+			throw new BusinessException(ErrorCode.CONFLICT,
+					"This Aadhaar number or PAN is already registered with another account. Contact support if it is yours.");
+		}
+	}
+
+	/** Whether the Aadhaar card is being uploaded now: its number and both sides come together, or none of them. */
+	private static boolean givenAadhaar(String number, KycFiles files) {
+		boolean hasNumber = number != null && !number.isBlank();
+		boolean hasFront = present(files.aadhaarFront());
+		boolean hasBack = present(files.aadhaarBack());
+		if (hasNumber && hasFront && hasBack || !hasNumber && !hasFront && !hasBack) {
+			return hasNumber;
+		}
+		throw new BusinessException(ErrorCode.VALIDATION_FAILED, !hasNumber
+				? "Enter your Aadhaar number with the Aadhaar card"
+				: !hasFront && !hasBack ? "Upload the front and back of your Aadhaar card with the Aadhaar number"
+				: "Upload both sides of your Aadhaar card: " + (hasFront ? "the back" : "the front") + " is missing");
 	}
 
 	/** Whether a document is being uploaded now: its number and its file come together, or neither. */
@@ -333,7 +391,7 @@ public class KycService {
 		KycSubmission submission = pending(reviewerId, submissionId);
 		if (!submission.isAssignedTo(reviewerId)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, submission.getAssignedTo() == null
-					? "Assign this review to yourself before deciding it"
+					? "Assign this review to yourself before deciding it. If it was already yours, the investor has replaced a document since: reload to see it"
 					: "This review is assigned to " + assignee(submission).name());
 		}
 		return submission;

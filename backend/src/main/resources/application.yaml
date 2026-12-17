@@ -101,9 +101,9 @@ spring:
 
   servlet:
     multipart:
-      # At most 3 files per request (Aadhaar, PAN and signature, or support attachments) of app.documents.max-file-size.
+      # At most 4 files per request (Aadhaar front and back, PAN and signature; or 3 support attachments) of app.documents.max-file-size.
       max-file-size: 2MB
-      max-request-size: 8MB
+      max-request-size: 10MB
 
 server:
   port: ${SERVER_PORT:8080}

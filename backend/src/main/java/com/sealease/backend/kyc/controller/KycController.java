@@ -34,17 +34,18 @@ public class KycController {
 	}
 
 	/**
-	 * Multipart: a JSON part {@code submission} plus file parts {@code aadhaarCard} (both sides in one file),
-	 * {@code panCard} and {@code signature}.
+	 * Multipart: a JSON part {@code submission} plus file parts {@code aadhaarFront} and {@code aadhaarBack} (the two
+	 * sides of the Aadhaar card, always together), {@code panCard} and {@code signature}.
 	 */
 	@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	@ResponseStatus(HttpStatus.CREATED)
 	public KycSubmissionResponse submit(AuthenticatedUser user,
 			@Valid @RequestPart("submission") KycSubmissionRequest submission,
-			@RequestPart(value = "aadhaarCard", required = false) MultipartFile aadhaarCard,
+			@RequestPart(value = "aadhaarFront", required = false) MultipartFile aadhaarFront,
+			@RequestPart(value = "aadhaarBack", required = false) MultipartFile aadhaarBack,
 			@RequestPart(value = "panCard", required = false) MultipartFile panCard,
 			@RequestPart(value = "signature", required = false) MultipartFile signature) {
-		return kyc.submit(user.userId(), submission, new KycFiles(aadhaarCard, panCard, signature));
+		return kyc.submit(user.userId(), submission, new KycFiles(aadhaarFront, aadhaarBack, panCard, signature));
 	}
 
 }
