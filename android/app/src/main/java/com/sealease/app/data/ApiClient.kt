@@ -191,13 +191,6 @@ class ApiClient(
     suspend inline fun <reified B, reified T> postPublic(path: String, body: B): T =
         send("POST", path, body, serializer<B>(), serializer<T>(), public = true)
 
-    /** A multipart form of plain fields, as the support endpoints take (replies may also carry files). */
-    suspend inline fun <reified T> postForm(path: String, fields: Map<String, String>): T {
-        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
-        fields.forEach { (name, value) -> form.addFormDataPart(name, value) }
-        return execute(request("POST", path, emptyMap(), form.build(), public = false), serializer<T>())
-    }
-
     suspend fun <B, T> send(
         method: String,
         path: String,

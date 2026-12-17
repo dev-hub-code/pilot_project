@@ -17,6 +17,8 @@ object IncomingLinks {
         data class VerifyEmail(val token: String?, val email: String?) : Link
         data class ResetPassword(val email: String?) : Link
         data class Register(val referralCode: String?) : Link
+        /** A tapped phone notification: the alert, and the website page it points at. */
+        data class Alert(val id: String, val link: String?) : Link
     }
 
     private val _pending = MutableStateFlow<Link?>(null)
@@ -24,6 +26,10 @@ object IncomingLinks {
 
     fun receive(uri: Uri?) {
         parse(uri?.path, uri?.let { u -> { name: String -> u.getQueryParameter(name) } })?.let { _pending.value = it }
+    }
+
+    fun receiveAlert(id: String, link: String?) {
+        _pending.value = Link.Alert(id, link)
     }
 
     /** The link, once a screen has acted on it. */

@@ -29,6 +29,9 @@ fun formatMoney(money: Money?): String {
     return runCatching { format.format(BigDecimal(money.amount)) }.getOrDefault("${money.currency} ${money.amount}")
 }
 
+/** "₹25,00,000": without the paise when there are none, for the dashboard's large figures. */
+fun formatRupees(money: Money): String = formatMoney(money).removeSuffix(".00")
+
 /** Several currencies on one line; zero in rupees when there is nothing. */
 fun formatMoney(amounts: List<Money>): String =
     if (amounts.isEmpty()) formatMoney(Money("0", "INR")) else amounts.joinToString(" + ") { formatMoney(it) }
@@ -68,11 +71,10 @@ fun humanize(code: String?): String =
     code.orEmpty().lowercase().replace('_', ' ').replaceFirstChar { it.titlecase(IN) }
 
 /** Withdrawal status wording, from frontend features/withdrawals/labels.ts. */
-fun withdrawalStatusLabel(status: String, investor: Boolean, infoRequested: Boolean = false): String {
-    if (investor && status == "ON_HOLD" && infoRequested) return "Information needed"
-    if (investor && status == "PENDING_APPROVAL") return "Under review"
+fun withdrawalStatusLabel(status: String, infoRequested: Boolean = false): String {
+    if (status == "ON_HOLD" && infoRequested) return "Information needed"
     return when (status) {
-        "PENDING_APPROVAL" -> "Awaiting second approval"
+        "PENDING_APPROVAL" -> "Under review"
         "BATCHED" -> "Payment initiated"
         "PROCESSING" -> "Payment pending"
         "FAILED" -> "Payment failed"
@@ -87,8 +89,8 @@ fun toneFor(status: String): Tone = when (status) {
     "APPROVED", "PAID", "ACTIVE", "VERIFIED", "RESOLVED", "CLOSED", "MATURED", "COMPLETED", "CONFIRMED", "SUCCEEDED",
     "OPEN" -> Tone.SUCCESS
     "UNDER_REVIEW", "ON_HOLD", "PENDING_APPROVAL", "PROCESSING", "PENDING", "WAITING_ON_CUSTOMER",
-    "WAITING_ON_INTERNAL", "IN_PROGRESS", "AT_RISK", "PENDING_PAYMENT", "AWAITING_ACCEPTANCE" -> Tone.WARNING
-    "FAILED", "REJECTED", "ESCALATED", "BREACHED", "URGENT", "REFUND_REQUIRED" -> Tone.DANGER
+    "WAITING_ON_INTERNAL", "IN_PROGRESS", "PENDING_PAYMENT", "AWAITING_ACCEPTANCE" -> Tone.WARNING
+    "FAILED", "REJECTED", "ESCALATED", "REFUND_REQUIRED" -> Tone.DANGER
     else -> Tone.NEUTRAL
 }
 

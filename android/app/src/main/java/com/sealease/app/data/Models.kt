@@ -42,12 +42,9 @@ data class ApiErrorBody(
 data class LoginRequest(val email: String, val password: String)
 
 @Serializable
-data class MfaVerifyRequest(val mfaToken: String, val code: String)
-
-@Serializable
 data class RefreshTokenRequest(val refreshToken: String)
 
-/** The answer to a sign-in: tokens (200), or a two-step challenge (202). Both shapes in one, told apart by mfaRequired. */
+/** The answer to a sign-in: tokens, or (a staff account, which needs a second step) mfaRequired and no tokens. */
 @Serializable
 data class LoginResponse(
     // Tokens
@@ -55,16 +52,8 @@ data class LoginResponse(
     val accessTokenExpiresAt: String? = null,
     val refreshToken: String? = null,
     val refreshTokenExpiresAt: String? = null,
-    /** Only after a two-step sign-in that set it up: one-time codes for when the phone is lost. */
-    val recoveryCodes: List<String>? = null,
-    // Two-step challenge
+    /** A staff account: they sign in on the website only. */
     val mfaRequired: Boolean = false,
-    val mfaToken: String? = null,
-    val expiresAt: String? = null,
-    /** First two-step sign-in: the account must add SeaLease to an authenticator app with this secret first. */
-    val enrollmentRequired: Boolean = false,
-    val secret: String? = null,
-    val otpauthUri: String? = null,
     // Registration that must confirm its email address first: no tokens yet.
     val emailVerificationRequired: Boolean = false,
     val email: String? = null,
@@ -247,23 +236,8 @@ data class CurrentUser(
     val displayName: String
         get() = listOfNotNull(firstName, lastName).joinToString(" ").trim().ifEmpty { email }
 
-    /** Investors hold the investor portal; staff never do. Mirrors frontend lib/permissions.ts. */
-    val isInvestor: Boolean get() = Permissions.INVESTOR_PORTAL in permissions
-    val isStaff: Boolean get() = permissions.any { it != Permissions.INVESTOR_PORTAL }
-
-    fun can(permission: String) = permission in permissions
-}
-
-/** Permission codes the app reacts to. The backend checks the real permission on every call. */
-object Permissions {
-    const val INVESTOR_PORTAL = "INVESTOR_PORTAL"
-    const val KYC_REVIEW = "KYC_REVIEW"
-    const val WITHDRAWAL_VIEW = "WITHDRAWAL_VIEW"
-    const val WITHDRAWAL_APPROVE = "WITHDRAWAL_APPROVE"
-    const val WITHDRAWAL_REJECT = "WITHDRAWAL_REJECT"
-    const val SUPPORT_TICKET_VIEW = "SUPPORT_TICKET_VIEW"
-    const val SUPPORT_TICKET_MANAGE = "SUPPORT_TICKET_MANAGE"
-    const val FINANCE_TICKET_HANDLE = "FINANCE_TICKET_HANDLE"
+    /** Only investors use the app; staff, who never hold this permission, work on the website. */
+    val isInvestor: Boolean get() = "INVESTOR_PORTAL" in permissions
 }
 
 // ---------- Investor ----------
@@ -395,6 +369,10 @@ data class EarningsSummary(
     val nextCreditAt: String? = null,
 )
 
+/** The returns of one calendar month ("yyyy-MM", UTC): credited so far, and still to come. */
+@Serializable
+data class PayoutMonth(val month: String, val rentPaid: Money, val capitalPaid: Money, val rentScheduled: Money, val capitalScheduled: Money)
+
 @Serializable
 data class Withdrawal(
     val id: String,
@@ -419,10 +397,6 @@ data class Withdrawal(
     val createdAt: String,
     val closedAt: String? = null,
     val statusChangedAt: String? = null,
-    // Staff views only
-    val reviewerId: String? = null,
-    val investorCode: String? = null,
-    val investorName: String? = null,
 ) {
     /** The investor may still cancel it, until it is approved. Mirrors CANCELLABLE in frontend features/withdrawals/labels.ts. */
     val cancellable: Boolean get() = status in setOf("SUBMITTED", "UNDER_REVIEW", "ON_HOLD", "PENDING_APPROVAL")
@@ -846,13 +820,7 @@ data class AppNotification(
 @Serializable
 data class UnreadCount(val unread: Int = 0)
 
-// ---------- Staff ----------
-
-@Serializable
-data class ReasonRequest(val reason: String)
-
-@Serializable
-data class Assignee(val id: String, val name: String, val assignedAt: String? = null)
+// ---------- Identity verification (KYC) ----------
 
 @Serializable
 data class KycSubmission(
@@ -871,7 +839,6 @@ data class KycSubmission(
     val submittedAt: String? = null,
     val reviewedAt: String? = null,
     val rejectionReason: String? = null,
-    val assignee: Assignee? = null,
     val documents: List<KycDocument> = emptyList(),
 ) {
     val name: String get() = "$legalFirstName $legalLastName".trim()
@@ -880,46 +847,7 @@ data class KycSubmission(
 @Serializable
 data class KycDocument(val id: String, val purpose: String)
 
-@Serializable
-data class UserAccount(
-    val id: String,
-    val email: String,
-    val firstName: String? = null,
-    val lastName: String? = null,
-    val status: String? = null,
-)
-
-@Serializable
-data class KycReviewDetail(val submission: KycSubmission, val account: UserAccount)
-
-@Serializable
-data class WithdrawalFigure(val count: Int = 0, val amount: Money? = null)
-
-@Serializable
-data class WithdrawalDashboard(
-    val submitted: WithdrawalFigure = WithdrawalFigure(),
-    val underReview: WithdrawalFigure = WithdrawalFigure(),
-    val onHold: WithdrawalFigure = WithdrawalFigure(),
-    val pendingSecondApproval: WithdrawalFigure = WithdrawalFigure(),
-    val approved: WithdrawalFigure = WithdrawalFigure(),
-    val failed: WithdrawalFigure = WithdrawalFigure(),
-    val paidToday: WithdrawalFigure = WithdrawalFigure(),
-)
-
-@Serializable
-data class WithdrawalInvestor(val userCode: String? = null, val name: String, val email: String? = null, val kycStatus: String? = null)
-
-@Serializable
-data class WithdrawalNote(val id: String, val authorName: String? = null, val body: String, val createdAt: String)
-
-@Serializable
-data class WithdrawalAdminDetail(
-    val withdrawal: Withdrawal,
-    val investor: WithdrawalInvestor,
-    val walletNow: Money? = null,
-    val timeline: List<WithdrawalEvent> = emptyList(),
-    val notes: List<WithdrawalNote> = emptyList(),
-)
+// ---------- Support requests ----------
 
 @Serializable
 data class Ticket(
@@ -928,15 +856,8 @@ data class Ticket(
     val subject: String,
     val category: String? = null,
     val status: String,
-    val priority: String? = null,
-    val requesterName: String? = null,
-    val assigneeId: String? = null,
-    val assigneeName: String? = null,
-    val slaState: String? = null,
-    val overdue: Boolean = false,
     val lastMessageAt: String? = null,
     val createdAt: String,
-    // Customer views
     val firstRespondedAt: String? = null,
     val subcategoryName: String? = null,
     val relatedType: String? = null,
@@ -954,7 +875,6 @@ data class Ticket(
 data class TicketMessage(
     val id: String,
     val fromStaff: Boolean = false,
-    val internal: Boolean = false,
     val authorName: String? = null,
     val body: String,
     val createdAt: String,
@@ -963,9 +883,3 @@ data class TicketMessage(
 
 @Serializable
 data class TicketDetail(val ticket: Ticket, val messages: List<TicketMessage> = emptyList(), val events: List<TicketEvent> = emptyList())
-
-@Serializable
-data class AssignTicketRequest(val assigneeId: String?)
-
-@Serializable
-data class StatusRequest(val status: String)

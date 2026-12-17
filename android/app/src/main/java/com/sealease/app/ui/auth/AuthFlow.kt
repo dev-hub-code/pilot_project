@@ -80,6 +80,7 @@ fun AuthFlow(api: SeaLeaseApi, session: Session, notice: String?) {
 
 private fun NavHostController.open(link: IncomingLinks.Link) {
     val route = when (link) {
+        is IncomingLinks.Link.Alert -> return // Signed out since: nothing to open before signing in.
         is IncomingLinks.Link.Invitation -> "invitation/${enc(link.token)}"
         is IncomingLinks.Link.VerifyEmail -> "verify-email?email=${enc(link.email)}&token=${enc(link.token)}"
         is IncomingLinks.Link.ResetPassword -> "reset-password?email=${enc(link.email)}"
