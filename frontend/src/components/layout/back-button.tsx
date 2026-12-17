@@ -55,7 +55,7 @@ const PAGES = [
   "/dashboard", "/invest", "/invest/[id]", "/orders", "/orders/[id]", "/orders/[id]/invoice",
   "/portfolio", "/earnings", "/statements", "/referrals", "/withdrawals", "/support", "/support/new", "/support/[id]",
   "/notifications", "/profile", "/profile/bank-accounts", "/profile/verification", "/settings",
-  "/settings/notifications", "/settings/password", "/settings/privacy",
+  "/settings/notifications", "/settings/security", "/settings/privacy",
 ].map((page) => new RegExp(`^${page.replaceAll("[id]", "[^/]+")}$`));
 
 /** The nearest page above a path: "/portfolio/1/agreement" → "/portfolio", "/support/1" → "/support". */
@@ -75,7 +75,7 @@ const NAMES: [RegExp, string][] = [
   [/^\/support\/new$/, "new ticket"], [/^\/support\/[^/]+$/, "ticket"], [/^\/portfolio\/[^/]+\/agreement$/, "agreement"],
   [/^\/referrals\/levels\/([^/]+)$/, "level $1"], [/^\/referrals\/members\/[^/]+$/, "member"],
   [/^\/profile\/bank-accounts$/, "Bank accounts"], [/^\/profile\/verification$/, "Verification"],
-  [/^\/settings\/notifications$/, "Notification settings"], [/^\/settings\/password$/, "Password"],
+  [/^\/settings\/notifications$/, "Notification settings"], [/^\/settings\/security$/, "Security"],
 ];
 const words = (segment: string) => segment.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase());
 

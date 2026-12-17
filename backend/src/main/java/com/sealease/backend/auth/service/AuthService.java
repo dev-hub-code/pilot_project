@@ -9,6 +9,8 @@ import com.sealease.backend.auth.dto.AuthTokensResponse;
 import com.sealease.backend.auth.dto.ChangePasswordRequest;
 import com.sealease.backend.auth.dto.CurrentUserResponse;
 import com.sealease.backend.auth.dto.LoginRequest;
+import com.sealease.backend.auth.dto.MfaChallengeResponse;
+import com.sealease.backend.auth.dto.MfaRecoveryCodesResponse;
 import com.sealease.backend.auth.dto.MfaSignInResponse;
 import com.sealease.backend.auth.dto.MfaVerifyRequest;
 import com.sealease.backend.auth.dto.RegisterRequest;
@@ -76,6 +78,8 @@ public class AuthService {
 	private final FixedWindowRateLimiter registerPerIp;
 	private final FixedWindowRateLimiter refreshPerIp;
 	private final FixedWindowRateLimiter passwordChangePerUser;
+	private final FixedWindowRateLimiter mfaChangePerUser;
+	private final FixedWindowRateLimiter mfaResetPerIp;
 
 	public AuthService(UserAccountService accounts, EmailVerificationService emailVerification, UserRoleService userRoles,
 			ReferralService referrals, SessionService sessions, AccessTokenService accessTokens, AuditService audit,
@@ -102,6 +106,9 @@ public class AuthService {
 		this.registerPerIp = limiter(limits.registerPerIp(), clock);
 		this.refreshPerIp = limiter(limits.refreshPerIp(), clock);
 		this.passwordChangePerUser = limiter(limits.passwordChangePerUser(), clock);
+		// Two-step sign-in changes are as sensitive as the password's, so the same limits apply to each.
+		this.mfaChangePerUser = limiter(limits.passwordChangePerUser(), clock);
+		this.mfaResetPerIp = limiter(limits.passwordResetPerIp(), clock);
 	}
 
 	/**
@@ -200,12 +207,49 @@ public class AuthService {
 	public MfaSignInResponse completeMfa(MfaVerifyRequest request, ClientInfo client) {
 		loginPerIp.acquire(keyOf(client));
 		MfaService.Verified verified = mfa.verify(request.mfaToken(), request.code());
-		loginPerEmail.reset(EmailNormalizer.normalize(accounts.getAccount(verified.userId()).email()));
-		AuthTokensResponse tokens = tx.execute(status -> {
-			int ended = sessions.revokeAll(verified.userId(), SessionRevocationReason.SIGNED_IN_ELSEWHERE);
-			return openSession(verified.userId(), client, ended);
+		return MfaSignInResponse.of(finishSecondStep(verified.userId(), client), verified.recoveryCodes());
+	}
+
+	private AuthTokensResponse finishSecondStep(UUID userId, ClientInfo client) {
+		loginPerEmail.reset(EmailNormalizer.normalize(accounts.getAccount(userId).email()));
+		return tx.execute(status -> {
+			int ended = sessions.revokeAll(userId, SessionRevocationReason.SIGNED_IN_ELSEWHERE);
+			return openSession(userId, client, ended);
 		});
-		return MfaSignInResponse.of(tokens, verified.recoveryCodes());
+	}
+
+	/** At the second step of a sign-in: emails an investor who lost their authenticator a code to turn it off with. */
+	public void requestMfaReset(String mfaToken, ClientInfo client) {
+		mfaResetPerIp.acquire(keyOf(client));
+		mfa.requestEmailReset(mfaToken);
+	}
+
+	/** Turns two-step sign-in off with the emailed code, and signs in. */
+	public AuthTokensResponse completeMfaReset(MfaVerifyRequest request, ClientInfo client) {
+		loginPerIp.acquire(keyOf(client));
+		return finishSecondStep(mfa.resetWithEmailCode(request.mfaToken(), request.code()), client);
+	}
+
+	/**
+	 * An investor starts turning two-step sign-in on, confirmed with their password. Their email address must be
+	 * confirmed: it is the way back in without the phone.
+	 */
+	public MfaChallengeResponse beginMfaEnrollment(AuthenticatedUser user, String password) {
+		mfaChangePerUser.acquire(user.userId().toString());
+		accounts.requireEmailVerified(user.userId());
+		accounts.confirmPassword(user.userId(), password);
+		return mfa.beginEnrollment(user.userId());
+	}
+
+	public MfaRecoveryCodesResponse confirmMfaEnrollment(AuthenticatedUser user, MfaVerifyRequest request) {
+		return new MfaRecoveryCodesResponse(mfa.confirmEnrollment(user.userId(), request.mfaToken(), request.code()));
+	}
+
+	/** An investor turns two-step sign-in off, confirmed with their password. */
+	public void disableMfa(AuthenticatedUser user, String password) {
+		mfaChangePerUser.acquire(user.userId().toString());
+		accounts.confirmPassword(user.userId(), password);
+		mfa.disable(user.userId());
 	}
 
 	public AuthTokensResponse refresh(String refreshToken, ClientInfo client) {

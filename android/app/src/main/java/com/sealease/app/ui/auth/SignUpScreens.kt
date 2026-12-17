@@ -85,6 +85,8 @@ internal fun authMessage(e: ApiException): String? = when (e.error?.code) {
     "EMAIL_ALREADY_REGISTERED" -> "An account with this email already exists."
     "TOO_MANY_REQUESTS" -> "Too many attempts. Please wait a moment and try again."
     "EMAIL_NOT_VERIFIED" -> e.message
+    "MFA_CODE_INVALID" -> "That code is not right. Enter the newest code from your authenticator app."
+    "MFA_CHALLENGE_EXPIRED" -> "This sign-in expired or had too many wrong codes. Please sign in again."
     else -> null
 }
 

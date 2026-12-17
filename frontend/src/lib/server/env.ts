@@ -15,7 +15,7 @@ const schema = z.object({
   COOKIE_SECURE: z.stringbool().optional(),
   /**
    * Where the Android app's release is published (sealease.apk and android.json, written by android/release.sh).
-   * Unset: the homepage offers no app download.
+   * Unset: the homepage and investor dashboard offer no app download.
    */
   ANDROID_DOWNLOADS_DIR: z.string().min(1).optional(),
 });

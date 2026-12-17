@@ -11,7 +11,8 @@ import java.util.UUID;
 
 /**
  * The second step of a sign-in, issued once the password was right. Only a hash of its token is stored. When the
- * account has no authenticator yet it carries the new, encrypted secret the user is adding to their app.
+ * account has no authenticator yet it carries the new, encrypted secret the user is adding to their app; an investor
+ * turning two-step sign-in on in their settings gets one of these too, which confirms the app but never signs in.
  */
 @Entity
 @Table(name = "mfa_challenges")
@@ -36,7 +37,7 @@ public class MfaChallenge {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
-	@Column(name = "expires_at", nullable = false, updatable = false)
+	@Column(name = "expires_at", nullable = false)
 	private Instant expiresAt;
 
 	@Column(name = "used_at")
@@ -59,6 +60,13 @@ public class MfaChallenge {
 
 	boolean isEnrollment() {
 		return pendingSecretEncrypted != null;
+	}
+
+	/** Gives an emailed code time to arrive and be entered; never shortens the step. */
+	void extendTo(Instant until) {
+		if (until.isAfter(expiresAt)) {
+			expiresAt = until;
+		}
 	}
 
 	void markUsed(Instant now) {

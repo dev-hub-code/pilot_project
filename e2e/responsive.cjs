@@ -20,7 +20,7 @@ const fill = (route) => route.replace(/\{(\w+)\}/g, (_, k) => ids[k] ?? "MISSING
 const PUBLIC = ["/", "/plans", "/terms", "/credits", "/login", "/register", "/forgot-password", "/reset-password", "/verify-email"];
 const INVESTOR = ["/dashboard", "/earnings", "/invest", "/invest/{plan}", "/notifications", "/orders", "/orders/{order}",
   "/orders/{order}/invoice", "/portfolio", "/portfolio/{holding}/agreement", "/profile", "/profile/bank-accounts", "/profile/email",
-  "/profile/verification", "/referrals", "/referrals/levels/1", "/settings", "/settings/notifications", "/settings/password",
+  "/profile/verification", "/referrals", "/referrals/levels/1", "/settings", "/settings/notifications", "/settings/security",
   "/statements", "/support", "/support/new", "/support/{ticket}", "/withdrawals"];
 const ADMIN = ["/admin", "/admin/agreement", "/admin/approvals", "/admin/audit", "/admin/demo-accounts", "/admin/departments",
   "/admin/departments/{department}", "/admin/downlines", "/admin/finance-tasks", "/admin/leads", "/admin/leads/{lead}", "/admin/leads/new",

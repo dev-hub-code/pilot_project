@@ -48,7 +48,7 @@ fun AuthFlow(api: SeaLeaseApi, session: Session, notice: String?) {
 
     NavHost(nav, startDestination = AuthRoutes.SIGN_IN) {
         composable(AuthRoutes.SIGN_IN) {
-            SignInScreen(session, notice, SignInLinks(
+            SignInScreen(api, session, notice, SignInLinks(
                 forgot = { done = null; nav.navigate(AuthRoutes.FORGOT) },
                 register = { done = null; nav.navigate("register?ref=") },
                 invitation = { done = null; nav.navigate(AuthRoutes.PASTE_INVITATION) },

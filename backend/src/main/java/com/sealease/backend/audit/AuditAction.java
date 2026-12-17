@@ -199,8 +199,12 @@ public enum AuditAction {
 	MFA_VERIFICATION_FAILED,
 	/** A sign-in used a one-time recovery code instead of the authenticator. */
 	MFA_RECOVERY_CODE_USED,
-	/** An administrator removed an account's authenticator; it must set one up again at next sign-in. */
+	/** An administrator removed an account's authenticator; staff must set one up again at next sign-in. */
 	MFA_RESET,
+	/** An investor who cannot use their authenticator was emailed a code to turn two-step sign-in off. */
+	MFA_RESET_REQUESTED,
+	/** An investor turned two-step sign-in off (with which kind of code). */
+	MFA_DISABLED,
 
 	REPORT_GENERATED,
 	AUDIT_LOG_EXPORTED,

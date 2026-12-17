@@ -7,6 +7,7 @@ import { LinkButton } from "@/components/ui/link-button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toneFor } from "@/components/ui/status-tones";
 import { ArrowDownToLine, BadgeCheck, ChartColumn, Coins, LifeBuoy, Network, Package, ShieldCheck, UserRound } from "lucide-react";
+import { AppDownload } from "@/features/dashboard/app-download";
 import { DashboardHero, type HeroAction } from "@/features/dashboard/dashboard-hero";
 import { monthColumns, monthKey } from "@/features/dashboard/months";
 import { Shortcuts, type StatTile, StatTiles } from "@/features/dashboard/stat-tiles";
@@ -18,6 +19,7 @@ import { VerifyEmailDialog } from "@/features/auth/verify-email-dialog";
 import { nextCreditNote } from "@/features/earnings/labels";
 import { CURRENCY } from "@/lib/currency";
 import { Permission, hasPermission } from "@/lib/permissions";
+import { getAndroidRelease } from "@/lib/server/android-app";
 import { cookieNames } from "@/lib/server/auth/cookies";
 import { authFetch, requireSession } from "@/lib/server/auth/session";
 import { onboardingHref } from "@/lib/server/onboarding";
@@ -74,6 +76,7 @@ export default async function DashboardPage() {
       authFetch<ReferralOverview>("/api/v1/referrals/me").catch(() => null),
     ])
     : [null, null, null, null, null];
+  const androidRelease = investor ? await getAndroidRelease() : null;
   // Only online investors request withdrawals; network investors are paid when our team makes one.
   const canWithdraw = referrals?.scheme === "ONLINE";
   // Online investors can also put their returns and referral commission into a new plan (paid from the balance).
@@ -133,6 +136,8 @@ export default async function DashboardPage() {
           { href: "/support", label: "Support", detail: "We're here to help", icon: LifeBuoy },
         ]} />
       )}
+
+      {androidRelease && <AppDownload release={androidRelease} />}
 
       {earnings && (
         <>
