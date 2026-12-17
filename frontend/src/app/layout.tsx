@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Inter, Jost, Plus_Jakarta_Sans } from "next/font/google";
 import { cookies, headers } from "next/headers";
+import { LogoIntro } from "@/components/brand/logo-intro";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import "./globals.css";
 
@@ -34,7 +35,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       data-theme={theme === "system" ? undefined : theme}
       className={`${body.variable} ${display.variable} ${wordmark.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <LogoIntro />
+        {children}
+      </body>
     </html>
   );
 }
