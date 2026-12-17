@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The logo's three blocks for the status bar, which draws the shape in one colour. -->
+<!-- The SeaLease mark for the status bar, which draws the shape in one colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="54" android:viewportHeight="54">
-    <group android:translateX="-23" android:translateY="-27">
-        <path android:fillColor="#FFFFFF" android:pathData="M34,36h40l-6,8h-40z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M30,50h44l-6,8h-44z" />
-        <path android:fillColor="#FFFFFF" android:pathData="M26,64h48l-6,8h-48z" />
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <group android:scaleX="0.58" android:scaleY="0.58" android:translateX="0.4" android:translateY="-1.2">
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="M2,29l5.5,-3.5h24l-5.5,3.5z" />
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.78" android:pathData="M26,29l5.5,-3.5v8l-5.5,3.5z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M2,29h24v8h-24z" />
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="M5,20.5l5.5,-3.5h24l-5.5,3.5z" />
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.78" android:pathData="M29,20.5l5.5,-3.5v8l-5.5,3.5z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M5,20.5h24v8h-24z" />
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.55" android:pathData="M8,12l5.5,-3.5h24l-5.5,3.5z" />
+        <path android:fillColor="#FFFFFF" android:fillAlpha="0.78" android:pathData="M32,12l5.5,-3.5v8l-5.5,3.5z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M8,12h24v8h-24z" />
     </group>
 </vector>
