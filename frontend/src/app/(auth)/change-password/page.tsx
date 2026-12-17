@@ -9,7 +9,7 @@ export default async function ChangePasswordPage() {
   const session = await requireSession();
   const temporary = session.passwordChangeRequired;
   // A voluntary change lives in Settings; this page is for replacing a temporary password.
-  if (!temporary) redirect("/settings/password");
+  if (!temporary) redirect("/settings/security");
   return (
     <div className="space-y-6">
       <div className="space-y-2">

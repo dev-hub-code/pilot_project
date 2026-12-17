@@ -45,6 +45,10 @@ class ApiClientTest {
                     refreshAnswer()
                 }
                 "/api/v1/auth/login" -> loginAnswer()
+                "/api/v1/auth/mfa/verify", "/api/v1/auth/mfa/reset/confirm" ->
+                    if (request.body!!.utf8() == """{"mfaToken":"m1","code":"123456"}""") json(200, """{"accessToken":"access-1","refreshToken":"refresh-1","recoveryCodes":null}""")
+                    else json(401, """{"status":401,"code":"MFA_CODE_INVALID","message":"That code is not right; try again"}""")
+                "/api/v1/auth/mfa/reset/request" -> MockResponse.Builder().code(202).build()
                 "/api/v1/auth/me" -> json(200, """{"id":"u-1","email":"a@example.test","permissions":["$permissions"]}""")
                 "/api/v1/auth/logout" -> MockResponse.Builder().code(204).build()
                 "/api/v1/notifications/unread-count" ->
@@ -273,6 +277,40 @@ class ApiClientTest {
 
         assertEquals("u-1", (session.state.value as SessionState.SignedIn).user.id)
         assertEquals(Tokens("access-1", "refresh-1"), store.load())
+    }
+
+    @Test
+    fun `an investor with two-step sign-in needs a code after the password`() = runBlocking {
+        val store = MemoryTokenStore()
+        val client = client(store)
+        val session = Session(SeaLeaseApi(client), client)
+        loginAnswer = { json(202, """{"mfaRequired":true,"mfaToken":"m1","enrollmentRequired":false,"emailReset":true}""") }
+
+        val token = session.signIn("investor@example.test", "pw")
+
+        assertEquals("m1", token)
+        assertFalse(session.state.value is SessionState.SignedIn)
+        assertNull(store.load())
+        val wrong = runCatching { session.completeMfa(token!!, "000000") }.exceptionOrNull() as ApiException
+        assertEquals("MFA_CODE_INVALID", wrong.error?.code)
+        assertNull(store.load())
+
+        session.completeMfa(token!!, " 123456 ")
+        assertTrue(session.state.value is SessionState.SignedIn)
+        assertEquals(Tokens("access-1", "refresh-1"), store.load())
+    }
+
+    @Test
+    fun `an investor without their phone signs in with the emailed code`() = runBlocking {
+        val store = MemoryTokenStore()
+        val client = client(store)
+        val api = SeaLeaseApi(client)
+        val session = Session(api, client)
+
+        api.requestMfaReset("m1")
+        session.resetMfa("m1", "123456")
+
+        assertTrue(session.state.value is SessionState.SignedIn)
     }
 
     @Test

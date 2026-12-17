@@ -2,18 +2,19 @@
 
 import { KeepValues } from "@/components/ui/keep-values";
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { Check, Copy, KeyRound, ShieldCheck } from "lucide-react";
+import { useActionState } from "react";
+import { KeyRound, MailCheck, ShieldCheck } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
-import { copyText } from "@/utils/clipboard";
-import { type LoginState, loginAction, mfaVerifyAction } from "./actions";
+import { Notice } from "@/components/ui/notice";
+import { type LoginState, loginAction, mfaStepAction } from "./actions";
+import { AuthenticatorKey, RecoveryCodes } from "./mfa-setup";
 
 /**
  * The sign-in form, shared by the investor and staff sign-in pages. Anything that differs comes from the page (rendered
- * on the server), so this script holds nothing about either page that the other could show. Staff sign in in two
- * steps: the password, then a code from their authenticator app (added at their first sign-in).
+ * on the server), so this script holds nothing about either page that the other could show. Staff, and investors who
+ * turned it on, sign in in two steps: the password, then a code from their authenticator app.
  */
 export function LoginForm({ next, portal, emailLabel = "Email", footer }: {
   next?: string;
@@ -69,7 +70,7 @@ export function LoginForm({ next, portal, emailLabel = "Email", footer }: {
 
 /** The code step: adding the authenticator app first when the account has none, then the 6-digit code. */
 function MfaStep({ initial, next, portal }: { initial: LoginState; next?: string; portal?: string }) {
-  const [state, formAction, pending] = useActionState<LoginState, FormData>(mfaVerifyAction, initial);
+  const [state, formAction, pending] = useActionState<LoginState, FormData>(mfaStepAction, initial);
 
   if (state.recoveryCodes) {
     return <RecoveryCodes codes={state.recoveryCodes} continueTo={state.continueTo ?? "/platform"} />;
@@ -84,7 +85,8 @@ function MfaStep({ initial, next, portal }: { initial: LoginState; next?: string
     );
   }
 
-  const { enrollment, secret, qrSvg } = state.mfa;
+  const { enrollment, secret, qrSvg, emailReset, emailSent } = state.mfa;
+  if (emailSent) return <EmailedCodeStep state={state} formAction={formAction} pending={pending} />;
   return (
     <form action={formAction} className="space-y-5" noValidate>
       {next && <input type="hidden" name="next" value={next} />}
@@ -105,15 +107,7 @@ function MfaStep({ initial, next, portal }: { initial: LoginState; next?: string
               </p>
             </div>
           </div>
-          {qrSvg && (
-            <div
-              role="img"
-              aria-label="QR code to add SeaLease to your authenticator app"
-              className="mx-auto w-52 rounded-xl border border-border bg-white p-2 [&>svg]:h-auto [&>svg]:w-full"
-              dangerouslySetInnerHTML={{ __html: qrSvg }}
-            />
-          )}
-          {secret && <SetupKey secret={secret} />}
+          <AuthenticatorKey qrSvg={qrSvg} secret={secret} account="your work email" />
         </div>
       ) : (
         <div className="flex items-start gap-3">
@@ -139,72 +133,60 @@ function MfaStep({ initial, next, portal }: { initial: LoginState; next?: string
       />
       {!enrollment && (
         <p className="-mt-2 text-xs text-muted">
-          No phone? Enter one of your recovery codes instead. Lost both? Ask an administrator to reset your two-step sign-in.
+          No phone? Enter one of your recovery codes instead.
+          {!emailReset && " Lost both? Ask an administrator to reset your two-step sign-in."}
         </p>
       )}
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? "Checking…" : enrollment ? "Turn on and sign in" : "Verify"}
       </Button>
+      {emailReset && (
+        <div className="space-y-2 border-t border-border pt-4 text-center">
+          <p className="text-xs text-muted">Lost your phone and your recovery codes?</p>
+          <Button type="submit" name="step" value="send-email" variant="secondary" className="w-full" disabled={pending}>
+            Email me a reset code
+          </Button>
+        </div>
+      )}
     </form>
   );
 }
 
-/** The secret as text, for apps that cannot scan (typed in as a "setup key"). */
-function SetupKey({ secret }: { secret: string }) {
-  const [copied, setCopied] = useState(false);
-  const grouped = secret.match(/.{1,4}/g)?.join(" ") ?? secret;
+/** An investor who cannot use their app: the code emailed to them turns two-step sign-in off and signs them in. */
+function EmailedCodeStep({ state, formAction, pending }: {
+  state: LoginState;
+  formAction: (formData: FormData) => void;
+  pending: boolean;
+}) {
   return (
-    <details className="rounded-xl border border-border px-4 py-3 text-sm">
-      <summary className="cursor-pointer text-muted">Can&apos;t scan? Enter a setup key instead</summary>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 font-mono text-sm tracking-wider break-all select-all">{grouped}</code>
-        <Button type="button" variant="secondary" className="gap-2" onClick={async () => {
-          if (await copyText(secret)) setCopied(true);
-        }}>
-          {copied ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
-          {copied ? "Copied" : "Copy"}
-        </Button>
+    <form action={formAction} className="space-y-5" noValidate>
+      {state.error && <Alert>{state.error}</Alert>}
+      {state.success && <Notice tone="success">{state.success}</Notice>}
+      <div className="flex items-start gap-3">
+        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gold/10 text-gold-text">
+          <MailCheck className="size-5" />
+        </span>
+        <div className="space-y-1 text-sm">
+          <p className="font-semibold">Reset two-step sign-in</p>
+          <p className="text-muted">
+            Enter the 6-digit code we emailed{state.values?.email ? ` to ${state.values.email}` : " you"}. Two-step sign-in is
+            then turned off and you are signed in; you can set it up again straight away.
+          </p>
+        </div>
       </div>
-      <p className="mt-2 text-xs text-muted">Choose a time-based key. Account: your work email.</p>
-    </details>
-  );
-}
-
-/** The recovery codes of a newly added authenticator, shown once. The session is already open. */
-function RecoveryCodes({ codes, continueTo }: { codes: string[]; continueTo: string }) {
-  const [copied, setCopied] = useState(false);
-  const [saved, setSaved] = useState(false);
-  return (
-    <div className="space-y-5">
-      <div className="space-y-1 text-sm">
-        <p className="font-semibold">Two-step sign-in is on. Save your recovery codes</p>
-        <p className="text-muted">
-          If you lose your phone, each of these codes signs you in once instead of the app. Keep them somewhere safe,
-          such as a password manager. They are shown only now.
-        </p>
-      </div>
-      <ul className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-surface p-4 font-mono text-sm">
-        {codes.map((code) => <li key={code} className="select-all">{code}</li>)}
-      </ul>
-      <Button type="button" variant="secondary" className="w-full gap-2" onClick={async () => {
-        if (await copyText(codes.join("\n"))) setCopied(true);
-      }}>
-        {copied ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
-        {copied ? "Copied" : "Copy all codes"}
+      <TextField key="email-code" label="Code from the email" name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus
+        required maxLength={6} placeholder="6-digit code" error={state.fieldErrors?.code} />
+      <Button type="submit" name="step" value="reset" className="w-full" disabled={pending}>
+        {pending ? "Checking…" : "Reset and sign in"}
       </Button>
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-0.5" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
-        I have saved my recovery codes
-      </label>
-      {/* A full navigation, so the console loads with the new session's cookies. */}
-      <a
-        href={continueTo}
-        aria-disabled={!saved}
-        onClick={(e) => { if (!saved) e.preventDefault(); }}
-        className={`inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-ink px-4 text-sm font-medium text-on-ink transition-opacity dark:bg-gold dark:text-on-gold ${saved ? "hover:opacity-90" : "pointer-events-none opacity-50"}`}
-      >
-        Continue
-      </a>
-    </div>
+      <div className="flex flex-wrap justify-between gap-2 text-sm">
+        <button type="submit" name="step" value="send-email" disabled={pending} className="text-muted underline underline-offset-4 hover:text-foreground">
+          Send a new code
+        </button>
+        <button type="submit" name="step" value="use-app" disabled={pending} className="text-muted underline underline-offset-4 hover:text-foreground">
+          Use my app instead
+        </button>
+      </div>
+    </form>
   );
 }

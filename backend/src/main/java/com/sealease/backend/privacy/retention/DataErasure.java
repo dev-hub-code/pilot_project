@@ -157,7 +157,7 @@ public class DataErasure {
 				GONE, GONE, userId);
 		jdbc.update("DELETE FROM refresh_tokens WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id = ?)", userId);
 		for (String table : List.of("auth_sessions", "email_verification_tokens", "password_reset_codes", "mfa_challenges",
-				"mfa_recovery_codes", "user_mfa", "notifications", "privacy_nominees")) {
+				"mfa_recovery_codes", "mfa_email_codes", "user_mfa", "notifications", "privacy_nominees")) {
 			jdbc.update("DELETE FROM " + table + " WHERE user_id = ?", userId);
 		}
 		jdbc.update("UPDATE privacy_requests SET details = NULL, response = NULL, recorded_note = NULL WHERE user_id = ?", userId);

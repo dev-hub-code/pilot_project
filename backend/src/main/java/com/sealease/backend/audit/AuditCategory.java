@@ -16,7 +16,7 @@ public enum AuditCategory {
 			AuditAction.LOGIN_FAILED, AuditAction.ACCOUNT_LOCKED, AuditAction.LOGOUT, AuditAction.LOGOUT_ALL,
 			AuditAction.TOKEN_REFRESH_REUSE_DETECTED, AuditAction.PASSWORD_CHANGE,
 			AuditAction.TEMPORARY_PASSWORD_ISSUED, AuditAction.MFA_ENROLLED, AuditAction.MFA_VERIFICATION_FAILED,
-			AuditAction.MFA_RECOVERY_CODE_USED)),
+			AuditAction.MFA_RECOVERY_CODE_USED, AuditAction.MFA_RESET_REQUESTED, AuditAction.MFA_DISABLED)),
 
 	/** Who may do what: roles, staff accounts, suspensions. */
 	ACCESS_CONTROL(EnumSet.of(AuditAction.ROLE_CREATED, AuditAction.ROLE_UPDATED, AuditAction.ROLE_DELETED,

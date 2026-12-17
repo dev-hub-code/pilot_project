@@ -1,11 +1,7 @@
 import { Bell, Download, ShieldCheck, Smartphone } from "lucide-react";
 import type { AndroidRelease } from "@/lib/server/android-app";
-import { formatDate } from "@/utils/format";
+import { formatDate, formatFileSize } from "@/utils/format";
 import { CtaLink, IconTile, Section, SectionHeader, glass } from "./landing-ui";
-
-function formatSize(bytes: number): string {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
 
 /** Installing an app from a website, as Android asks for it the first time. */
 const STEPS = [
@@ -32,7 +28,7 @@ export function AndroidApp({ release }: { release: AndroidRelease }) {
               <Download aria-hidden="true" className="size-4" /> Download for Android
             </CtaLink>
             <p className="text-sm text-muted">
-              Version {release.versionName} · {formatSize(release.sizeBytes)} · {formatDate(release.publishedAt)}
+              Version {release.versionName} · {formatFileSize(release.sizeBytes)} · {formatDate(release.publishedAt)}
               <br />
               Android 8 or later. iPhone: use the website.
             </p>
