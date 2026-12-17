@@ -17,7 +17,9 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.razorpay.PaymentData
 import com.razorpay.PaymentResultWithDataListener
+import com.sealease.app.alerts.PhoneAlerts
 import com.sealease.app.data.IncomingLinks
+import com.sealease.app.data.SessionState
 import com.sealease.app.payments.GatewayCheckout
 import com.sealease.app.ui.SeaLeaseRoot
 import com.sealease.app.updates.UpdateGate
@@ -34,7 +36,9 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
         enableEdgeToEdge()
         val app = application as SeaLeaseApp
         // Opened from a link in an email (invitation, confirmation, password reset); not again after a rotation.
-        if (savedInstanceState == null) IncomingLinks.receive(intent?.data)
+        if (savedInstanceState == null) intent?.let(::receive)
+        // Android may have started the app earlier, offline, to look for alerts: connect now that it is opened.
+        if (app.session.state.value == SessionState.Unreachable) lifecycleScope.launch { app.session.restore() }
         setContent {
             SeaLeaseTheme {
                 // The theme's background (and text colour) behind every screen, the signed-out ones included: without it
@@ -61,7 +65,13 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    /** A link in an email, or a tapped phone notification. */
+    private fun receive(intent: Intent) {
         IncomingLinks.receive(intent.data)
+        intent.getStringExtra(PhoneAlerts.EXTRA_ID)?.let { IncomingLinks.receiveAlert(it, intent.getStringExtra(PhoneAlerts.EXTRA_LINK)) }
     }
 
     override fun onPaymentSuccess(razorpayPaymentId: String?, data: PaymentData?) = GatewayCheckout.onSuccess(data)

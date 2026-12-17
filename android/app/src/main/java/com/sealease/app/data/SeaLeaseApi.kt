@@ -8,9 +8,6 @@ class SeaLeaseApi(private val client: ApiClient) {
     suspend fun login(email: String, password: String): LoginResponse =
         client.postPublic("/api/v1/auth/login", LoginRequest(email.trim(), password))
 
-    suspend fun verifyMfa(mfaToken: String, code: String): LoginResponse =
-        client.postPublic("/api/v1/auth/mfa/verify", MfaVerifyRequest(mfaToken, code.filterNot(Char::isWhitespace)))
-
     suspend fun me(): CurrentUser = client.get("/api/v1/auth/me")
 
     // ---------------------------------------------------------------------------------------------- sign-up, passwords
@@ -145,6 +142,10 @@ class SeaLeaseApi(private val client: ApiClient) {
     suspend fun portfolio(): Portfolio = client.get("/api/v1/portfolio")
 
     suspend fun earnings(): EarningsSummary = client.get("/api/v1/earnings/summary")
+
+    /** Returns by month, from and to "yyyy-MM" (both included, 36 months at most); months without any are left out. */
+    suspend fun payoutMonths(from: String, to: String): List<PayoutMonth> =
+        client.get("/api/v1/earnings/monthly", mapOf("from" to from, "to" to to))
 
     /** How often returns are credited; null when it cannot be had, so wording falls back to "regularly". */
     suspend fun rentCredit(): RentCredit? = runCatching { client.getPublic<RentCredit>("/api/v1/public/rent-credit") }.getOrNull()
@@ -320,7 +321,7 @@ class SeaLeaseApi(private val client: ApiClient) {
     suspend fun choosePayoutMode(mode: String): ReferralPayoutMode =
         client.put("/api/v1/withdrawals/referral-mode", ReferralPayoutModeRequest(mode))
 
-    // ---------- Notifications (everyone) ----------
+    // ---------- Notifications ----------
 
     suspend fun notifications(page: Int = 0): PageResponse<AppNotification> =
         client.get("/api/v1/notifications", mapOf("page" to "$page", "size" to "20"))
@@ -331,77 +332,9 @@ class SeaLeaseApi(private val client: ApiClient) {
 
     suspend fun markAllRead(): UnreadCount = client.post("/api/v1/notifications/read-all")
 
-    // ---------- Staff: KYC (KYC_REVIEW) ----------
-
-    suspend fun kycQueue(status: String = "PENDING", page: Int = 0): PageResponse<KycSubmission> =
-        client.get("/api/v1/admin/kyc", mapOf("status" to status, "page" to "$page", "size" to "25"))
-
-    suspend fun kycDetail(id: String): KycReviewDetail = client.get("/api/v1/admin/kyc/${seg(id)}")
-
-    suspend fun kycDocument(submissionId: String, documentId: String): Pair<String, ByteArray> =
-        client.download("/api/v1/admin/kyc/${seg(submissionId)}/documents/${seg(documentId)}")
-
-    suspend fun kycAssign(id: String): KycSubmission = client.post("/api/v1/admin/kyc/${seg(id)}/assign")
-
-    suspend fun kycUnassign(id: String): KycSubmission = client.post("/api/v1/admin/kyc/${seg(id)}/unassign")
-
-    suspend fun kycApprove(id: String): KycSubmission = client.post("/api/v1/admin/kyc/${seg(id)}/approve")
-
-    suspend fun kycReject(id: String, reason: String): KycSubmission =
-        client.post("/api/v1/admin/kyc/${seg(id)}/reject", ReasonRequest(reason.trim()))
-
-    // ---------- Staff: withdrawals (WITHDRAWAL_VIEW, _APPROVE, _REJECT) ----------
-
-    suspend fun withdrawalDashboard(): WithdrawalDashboard = client.get("/api/v1/admin/withdrawals/dashboard")
-
-    /** Oldest first for the work queues, as the web console sorts them. */
-    suspend fun withdrawalQueue(status: String?, mine: Boolean = false, page: Int = 0): PageResponse<Withdrawal> =
-        client.get(
-            "/api/v1/admin/withdrawals",
-            mapOf(
-                "status" to status, "mine" to mine.takeIf { it }?.toString(),
-                "page" to "$page", "size" to "25", "sort" to "statusChangedAt,asc",
-            ),
-        )
-
-    suspend fun withdrawalDetail(id: String): WithdrawalAdminDetail = client.get("/api/v1/admin/withdrawals/${seg(id)}")
-
-    /** Steps with no input: "review" (take it), "review/release" (give it back), "approve", "resume". */
-    suspend fun withdrawalStep(id: String, step: WithdrawalStep): Withdrawal =
-        client.post("/api/v1/admin/withdrawals/${seg(id)}/${step.path}")
-
-    /** Decisions with a reason the investor sees: "reject", "hold", "request-info". */
-    suspend fun withdrawalDecision(id: String, decision: WithdrawalDecision, reason: String): Withdrawal =
-        client.post("/api/v1/admin/withdrawals/${seg(id)}/${decision.path}", ReasonRequest(reason.trim()))
-
-    // ---------- Staff: support (SUPPORT_TICKET_VIEW or FINANCE_TICKET_HANDLE) ----------
-
-    /** view: open, unassigned, at-risk, breached, escalated, waiting; assignee "me" for the agent's own. */
-    suspend fun ticketQueue(view: String?, assignee: String? = null, page: Int = 0): PageResponse<Ticket> =
-        client.get(
-            "/api/v1/admin/support/tickets",
-            mapOf("view" to view, "assignee" to assignee, "page" to "$page", "size" to "25"),
-        )
-
-    suspend fun ticket(id: String): TicketDetail = client.get("/api/v1/admin/support/tickets/${seg(id)}")
-
-    /** A reply the customer sees and is told about, or an internal note only staff see. */
-    suspend fun replyTicket(id: String, body: String, internal: Boolean): TicketDetail =
-        client.postForm("/api/v1/admin/support/tickets/${seg(id)}/messages", mapOf("body" to body.trim(), "internal" to "$internal"))
-
-    suspend fun assignTicket(id: String, assigneeId: String?): TicketDetail =
-        client.post("/api/v1/admin/support/tickets/${seg(id)}/assign", AssignTicketRequest(assigneeId))
-
-    suspend fun setTicketStatus(id: String, status: String): TicketDetail =
-        client.post("/api/v1/admin/support/tickets/${seg(id)}/status", StatusRequest(status))
-
     /** Ids come from the backend, but never trust them into a path unescaped. */
     private fun seg(id: String) = java.net.URLEncoder.encode(id, Charsets.UTF_8.name()).replace("+", "%20")
 }
-
-enum class WithdrawalStep(val path: String) { TAKE("review"), RELEASE("review/release"), APPROVE("approve"), RESUME("resume") }
-
-enum class WithdrawalDecision(val path: String) { REJECT("reject"), HOLD("hold"), REQUEST_INFO("request-info") }
 
 /** One image of a document: the multipart field it goes in, its label, and what to ask for when it is missing. */
 data class KycPart(val field: String, val label: String, val missing: String)

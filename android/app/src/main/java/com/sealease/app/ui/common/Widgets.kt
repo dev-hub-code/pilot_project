@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.sealease.app.ui.theme.Light
 import kotlinx.coroutines.launch
 
 /** A coloured note, like the web app's Notice. */
@@ -40,7 +41,10 @@ import kotlinx.coroutines.launch
 fun Notice(tone: Tone, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val (background, foreground) = toneColors(tone)
     Surface(color = background, contentColor = foreground, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+        // Coloured notices stay light in dark mode, so their buttons and links need the light colours to be readable.
+        MaterialTheme(if (tone == Tone.NEUTRAL) MaterialTheme.colorScheme else Light) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+        }
     }
 }
 
