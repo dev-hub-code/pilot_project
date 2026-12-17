@@ -661,6 +661,8 @@ fun BankAccountsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openVerifi
         }
     }
     var removing by remember { mutableStateOf<BankAccount?>(null) }
+    // With an account already there, the form stays closed behind a button: most people add only one.
+    var adding by rememberSaveable { mutableStateOf(false) }
     LoadedList(loader, snackbar) { view ->
         val accounts = view.accounts
         val kycStatus = view.profile.kycStatus
@@ -704,11 +706,18 @@ fun BankAccountsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openVerifi
             }
         }
         item {
+            if (accounts.isNotEmpty() && !adding) {
+                OutlinedButton(onClick = { adding = true }, enabled = !loader.busy, modifier = Modifier.fillMaxWidth()) { Text("Add new bank account") }
+                return@item
+            }
             SectionCard("Add a bank account") {
                 if (identitySubmitted(kycStatus)) {
                     AddBankAccountForm(api, view.profile.fullName, loader.busy) { request, proofType, proof, onDone, onError ->
                         loader.act("Bank account added. It will be verified by our finance team.",
-                            { api.addBankAccount(request, proofType, proof.upload) }, onDone = { onDone() }, onError = onError)
+                            { api.addBankAccount(request, proofType, proof.upload) }, onDone = { onDone(); adding = false }, onError = onError)
+                    }
+                    if (accounts.isNotEmpty()) {
+                        TextButton(onClick = { adding = false }, enabled = !loader.busy, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
                     }
                 } else {
                     Notice(Tone.WARNING, "First verify your identity. Your bank account is checked against your verified name.")
