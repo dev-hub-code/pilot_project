@@ -109,7 +109,7 @@ data class MfaVerifyRequest(val mfaToken: String, val code: String)
 data class MfaTokenRequest(val mfaToken: String)
 
 @Serializable
-data class MfaEnrollRequest(val password: String)
+data class MfaPasswordRequest(val password: String)
 
 /** A new secret to add to an authenticator app; two-step sign-in is on once a code from it is confirmed. */
 @Serializable
@@ -117,9 +117,6 @@ data class MfaSetup(val mfaToken: String, val secret: String, val otpauthUri: St
 
 @Serializable
 data class MfaRecoveryCodes(val recoveryCodes: List<String> = emptyList())
-
-@Serializable
-data class MfaDisableRequest(val password: String, val code: String)
 
 @Serializable
 data class EmailRequest(val email: String)

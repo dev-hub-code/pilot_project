@@ -98,7 +98,7 @@ class MfaEmailCodes {
 		BrandedEmail message = BrandedEmail.builder(code + " is your SeaLease two-step sign-in reset code", appUrl)
 			.preheader("Your reset code is " + code + ". It works for " + minutes + " minutes.")
 			.greeting(firstName)
-			.paragraph("You asked to turn off two-step sign-in because you can't use your authenticator app. Enter this"
+			.paragraph("You asked to reset two-step sign-in because you can't use your authenticator app. Enter this"
 					+ " code where you asked for it:")
 			.code(code)
 			.paragraph("The code works for " + minutes + " minutes. Your authenticator app and recovery codes for SeaLease"

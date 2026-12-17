@@ -40,7 +40,7 @@ import java.util.UUID;
  * Multi-factor sign-in with an authenticator app (TOTP). Every staff account must use it: once the password is right,
  * sign-in only finishes with a code from the app, and a staff member without one sets it up there and then. For investors
  * it is optional: they turn it on and off in their settings. Each account also gets one-time recovery codes for when the
- * phone is not at hand. Someone who lost both: an investor turns it off with a code emailed to them, after their
+ * phone is not at hand. Someone who lost both: an investor resets it with a code emailed to them, after their
  * password; for staff an administrator holding {@code USER_MFA_RESET} removes the authenticator.
  *
  * <p>Transactions are explicit: a wrong code must commit its failed attempt (and audit record) and then fail.
@@ -168,48 +168,18 @@ public class MfaService {
 		};
 	}
 
-	/** Emails a signed-in investor who lost their authenticator a code to turn two-step sign-in off with. */
-	public void emailCode(UUID userId) {
+	/**
+	 * A signed-in investor turns two-step sign-in off. No code is asked for: they gave one when they signed in. The caller
+	 * has checked the password, so a phone or browser left open is not enough.
+	 */
+	public void disable(UUID userId) {
 		tx.executeWithoutResult(status -> {
 			requireOptional(userId);
-			if (!authenticators.existsById(userId)) {
-				throw alreadyOff();
+			if (authenticators.findForUpdate(userId).isEmpty()) {
+				throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Two-step sign-in is already off");
 			}
-			sendEmailCode(user(userId));
+			turnOff(userId, "PASSWORD", clock.instant());
 		});
-	}
-
-	/**
-	 * An investor turns two-step sign-in off, with a code from the authenticator, a recovery code or an emailed code. The
-	 * caller has checked the password and limits how often this is tried.
-	 */
-	public void disable(UUID userId, String code) {
-		boolean right = Boolean.TRUE.equals(tx.execute(status -> {
-			requireOptional(userId);
-			UserMfa authenticator = authenticators.findForUpdate(userId).orElseThrow(MfaService::alreadyOff);
-			String entered = normalize(code);
-			Instant now = clock.instant();
-			String method;
-			if (matchingStep(authenticator, entered, now).isPresent()) {
-				method = "AUTHENTICATOR";
-			}
-			else if (recoveryCodes.findUnused(userId, recoveryHash(entered)).isPresent()) {
-				method = "RECOVERY_CODE";
-			}
-			else if (emailCodes.check(userId, entered) == MfaEmailCodes.Check.RIGHT) {
-				method = "EMAIL";
-			}
-			else {
-				audit.record(AuditRecord.of(userId, AuditAction.MFA_VERIFICATION_FAILED, ENTITY_USER, userId)
-					.withNewValue(Map.of("purpose", "turning two-step sign-in off")));
-				return false;
-			}
-			turnOff(userId, method, now);
-			return true;
-		}));
-		if (!right) {
-			throw new BusinessException(ErrorCode.INVALID_VERIFICATION_CODE, "That code is not right or has expired");
-		}
 	}
 
 	/**
@@ -224,7 +194,9 @@ public class MfaService {
 				return false;
 			}
 			requireOptional(challenge.getUserId());
-			sendEmailCode(user(challenge.getUserId()));
+			User user = user(challenge.getUserId());
+			emailCodes.send(user);
+			audit.record(AuditRecord.of(user.getId(), AuditAction.MFA_RESET_REQUESTED, ENTITY_USER, user.getId()));
 			challenge.extendTo(now.plus(emailCodes.ttl()));
 			return true;
 		}));
@@ -280,11 +252,6 @@ public class MfaService {
 				&& authenticators.existsById(challenge.getUserId()) ? challenge : null;
 	}
 
-	private void sendEmailCode(User user) {
-		emailCodes.send(user);
-		audit.record(AuditRecord.of(user.getId(), AuditAction.MFA_RESET_REQUESTED, ENTITY_USER, user.getId()));
-	}
-
 	private void turnOff(UUID userId, String method, Instant now) {
 		removeAuthenticator(user(userId), now);
 		audit.record(AuditRecord.of(userId, AuditAction.MFA_DISABLED, ENTITY_USER, userId)
@@ -305,10 +272,6 @@ public class MfaService {
 			throw new BusinessException(ErrorCode.FORBIDDEN,
 					"Two-step sign-in is required for staff accounts; an administrator can reset it");
 		}
-	}
-
-	private static BusinessException alreadyOff() {
-		return new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Two-step sign-in is already off");
 	}
 
 	private static BusinessException signInExpired() {

@@ -89,25 +89,24 @@ class InvestorMfaIntegrationTest {
 	}
 
 	@Test
-	void turningItOffTakesThePasswordAndACode() throws Exception {
+	void aSignedInInvestorTurnsItOffWithTheirPassword() throws Exception {
 		Account investor = withMfa();
-		disable(investor, "Wrong-Pass-1", TestAuthenticator.nextCode(investor.id())).andExpect(status().isBadRequest());
-		disable(investor, TestApi.PASSWORD, "000000").andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("INVALID_VERIFICATION_CODE"));
-		assertThat(api.passwordStep(investor.email(), TestApi.PASSWORD).getResponse().getStatus()).isEqualTo(202);
+		disable(investor, "Wrong-Pass-1").andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("The password is incorrect"));
+		assertThat(jdbc.queryForObject("select mfa_enabled from users where id = ?", Boolean.class, investor.id())).isTrue();
 
-		disable(investor, TestApi.PASSWORD, TestAuthenticator.nextCode(investor.id())).andExpect(status().isNoContent());
+		disable(investor, TestApi.PASSWORD).andExpect(status().isNoContent());
 		assertThat(api.auditCount("MFA_DISABLED", investor.id())).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select count(*) from mfa_recovery_codes where user_id = ?", Integer.class,
+				investor.id())).isZero();
+		disable(investor, TestApi.PASSWORD).andExpect(status().isUnprocessableContent());
 		assertThat(api.passwordStep(investor.email(), TestApi.PASSWORD).getResponse().getStatus()).isEqualTo(200);
 	}
 
 	@Test
-	void aSignedInInvestorWithoutTheirPhoneTurnsItOffWithAnEmailedCode() throws Exception {
-		Account investor = withMfa();
-		call(investor, "email-code", "").andExpect(status().isAccepted());
-		disable(investor, TestApi.PASSWORD, emailedCode(investor)).andExpect(status().isNoContent());
-		call(investor, "email-code", "").andExpect(status().isUnprocessableContent());
-		assertThat(api.passwordStep(investor.email(), TestApi.PASSWORD).getResponse().getStatus()).isEqualTo(200);
+	void turningItOffNeedsASession() throws Exception {
+		mvc.perform(post("/api/v1/auth/mfa/disable").contentType(MediaType.APPLICATION_JSON)
+			.content("{\"password\":\"" + TestApi.PASSWORD + "\"}")).andExpect(status().isUnauthorized());
 	}
 
 	@Test
@@ -157,8 +156,7 @@ class InvestorMfaIntegrationTest {
 	@Test
 	void staffCannotTurnItOffOrResetItByEmail() throws Exception {
 		Account employee = api.staff("SUPPORT");
-		call(employee, "email-code", "").andExpect(status().isForbidden());
-		disable(employee, TestApi.PASSWORD, TestAuthenticator.nextCode(employee.id())).andExpect(status().isForbidden());
+		disable(employee, TestApi.PASSWORD).andExpect(status().isForbidden());
 		call(employee, "enroll", "{\"password\":\"" + TestApi.PASSWORD + "\"}").andExpect(status().isForbidden());
 		String body = api.passwordStep(employee.email(), TestApi.PASSWORD).getResponse().getContentAsString();
 		assertThat(JsonPath.<Boolean>read(body, "$.emailReset")).isFalse();
@@ -194,8 +192,8 @@ class InvestorMfaIntegrationTest {
 		return call(account, "enroll/confirm", "{\"mfaToken\":\"" + token + "\",\"code\":\"" + code + "\"}");
 	}
 
-	private ResultActions disable(Account account, String password, String code) throws Exception {
-		return call(account, "disable", "{\"password\":\"" + password + "\",\"code\":\"" + code + "\"}");
+	private ResultActions disable(Account account, String password) throws Exception {
+		return call(account, "disable", "{\"password\":\"" + password + "\"}");
 	}
 
 	private ResultActions call(Account account, String path, String json) throws Exception {

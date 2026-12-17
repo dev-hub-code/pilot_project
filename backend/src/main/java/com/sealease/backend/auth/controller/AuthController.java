@@ -9,8 +9,7 @@ import com.sealease.backend.auth.dto.ForgotPasswordRequest;
 import com.sealease.backend.auth.dto.CurrentUserResponse;
 import com.sealease.backend.auth.dto.LoginRequest;
 import com.sealease.backend.auth.dto.MfaChallengeResponse;
-import com.sealease.backend.auth.dto.MfaDisableRequest;
-import com.sealease.backend.auth.dto.MfaEnrollRequest;
+import com.sealease.backend.auth.dto.MfaPasswordRequest;
 import com.sealease.backend.auth.dto.MfaRecoveryCodesResponse;
 import com.sealease.backend.auth.dto.MfaResetCodeRequest;
 import com.sealease.backend.auth.dto.MfaSignInResponse;
@@ -135,7 +134,7 @@ public class AuthController {
 	/** An investor starts turning two-step sign-in on: the secret to add to their authenticator app. */
 	@PostMapping("/mfa/enroll")
 	public ResponseEntity<MfaChallengeResponse> enrollMfa(AuthenticatedUser user,
-			@Valid @RequestBody MfaEnrollRequest request) {
+			@Valid @RequestBody MfaPasswordRequest request) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
 			.body(authService.beginMfaEnrollment(user, request.password()));
 	}
@@ -148,17 +147,11 @@ public class AuthController {
 			.body(authService.confirmMfaEnrollment(user, request));
 	}
 
-	/** Emails a signed-in investor who lost their authenticator a code to turn two-step sign-in off with. */
-	@PostMapping("/mfa/email-code")
-	@ResponseStatus(HttpStatus.ACCEPTED)
-	public void emailMfaCode(AuthenticatedUser user) {
-		authService.emailMfaCode(user);
-	}
-
+	/** A signed-in investor turns two-step sign-in off. */
 	@PostMapping("/mfa/disable")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void disableMfa(AuthenticatedUser user, @Valid @RequestBody MfaDisableRequest request) {
-		authService.disableMfa(user, request);
+	public void disableMfa(AuthenticatedUser user, @Valid @RequestBody MfaPasswordRequest request) {
+		authService.disableMfa(user, request.password());
 	}
 
 	/** The signed-in user's own multi-factor sign-in: on or off, and recovery codes left. */

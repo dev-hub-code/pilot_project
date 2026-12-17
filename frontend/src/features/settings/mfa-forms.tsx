@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormFeedback } from "@/components/ui/form-feedback";
 import { TextField } from "@/components/ui/text-field";
 import { AuthenticatorKey, RecoveryCodes } from "@/features/auth/mfa-setup";
 import type { FormState } from "@/validators/form-state";
-import { type MfaSetupState, mfaSetupAction, mfaTurnOffAction } from "./mfa-actions";
+import { type MfaSetupState, mfaDisableAction, mfaSetupAction } from "./mfa-actions";
 
 /** Turns two-step sign-in on, in steps: the password, the app's first code, and the recovery codes. */
 export function MfaTurnOn() {
@@ -47,25 +47,30 @@ export function MfaTurnOn() {
   );
 }
 
-/** Turns it off with the password and a code: the app's, a recovery code, or one emailed to someone without their phone. */
-export function MfaTurnOff() {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(mfaTurnOffAction, {});
-  const errors = state.fieldErrors ?? {};
+/** Disable, then the password to confirm: a browser left open is not enough to turn it off. */
+export function MfaDisable() {
+  const [asking, setAsking] = useState(false);
   return (
-    <form action={formAction} className="space-y-4 border-t border-border pt-5" noValidate>
-      <div className="space-y-1">
-        <h3 className="font-semibold">Turn off or move to a new phone</h3>
-        <p className="text-muted">
-          Enter your password and a code from your app, or one of your recovery codes. To move to a new phone, turn it off
-          and set it up again.
-        </p>
-      </div>
+    <div className="space-y-4 border-t border-border pt-5">
+      <p className="text-muted">New phone? Disable two-step sign-in here, then set it up again with the new one.</p>
+      {asking
+        ? <DisableForm cancel={() => setAsking(false)} />
+        : <Button type="button" variant="danger" onClick={() => setAsking(true)}>Disable</Button>}
+    </div>
+  );
+}
+
+/** Its own component, so that cancelling also clears an earlier wrong-password error. */
+function DisableForm({ cancel }: { cancel: () => void }) {
+  const [state, formAction, pending] = useActionState<FormState, FormData>(mfaDisableAction, {});
+  return (
+    <form action={formAction} className="space-y-4" noValidate>
       <FormFeedback state={state} />
-      <TextField label="Password" name="password" type="password" autoComplete="current-password" required error={errors.password} />
-      <TextField label="Code" name="code" autoComplete="one-time-code" required maxLength={20} error={errors.code} />
+      <TextField label="Enter your password to disable it" name="password" type="password" autoComplete="current-password"
+        autoFocus required error={state.fieldErrors?.password} />
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="danger" disabled={pending}>{pending ? "Please wait…" : "Turn off"}</Button>
-        <Button type="submit" name="step" value="send-email" variant="secondary" disabled={pending}>Lost your phone? Email me a code</Button>
+        <Button type="submit" variant="danger" disabled={pending}>{pending ? "Disabling…" : "Disable"}</Button>
+        <Button type="button" variant="quiet" disabled={pending} onClick={cancel}>Cancel</Button>
       </div>
     </form>
   );

@@ -3,30 +3,42 @@ package com.sealease.app.ui.account
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.sealease.app.data.ApiException
 import com.sealease.app.data.MfaSetup
 import com.sealease.app.data.MfaStatus
 import com.sealease.app.data.SeaLeaseApi
+import com.sealease.app.data.Session
+import com.sealease.app.ui.auth.ChangePasswordForm
 import com.sealease.app.ui.common.CopyField
 import com.sealease.app.ui.common.FormField
 import com.sealease.app.ui.common.Hint
@@ -36,10 +48,13 @@ import com.sealease.app.ui.common.SectionCard
 import com.sealease.app.ui.common.formatDate
 import com.sealease.app.ui.common.rememberLoader
 
-/** Two-step sign-in, as the website's Settings › Security: optional, turned on and off here. */
+/** As the website's Settings › Security: the password, and two-step sign-in (optional, turned on and off here). */
 @Composable
-fun SecurityScreen(api: SeaLeaseApi, snackbar: SnackbarHostState) {
-    val loader = rememberLoader("security") { api.mfaStatus() }
+fun SecurityScreen(api: SeaLeaseApi, session: Session, snackbar: SnackbarHostState) {
+    val loader = rememberLoader("security") {
+        // Null on a server that does not have two-step sign-in yet: the password can still be changed.
+        try { api.mfaStatus() } catch (e: ApiException) { if (e.status == 404) null else throw e }
+    }
     var setup by remember { mutableStateOf<MfaSetup?>(null) }
     // Kept over a rotation: they are shown only once.
     var recoveryCodes by rememberSaveable { mutableStateOf<String?>(null) }
@@ -49,35 +64,85 @@ fun SecurityScreen(api: SeaLeaseApi, snackbar: SnackbarHostState) {
             val pending = setup
             when {
                 codes != null -> RecoveryCodes(codes) { recoveryCodes = null; loader.refresh() }
-                status.enabled -> TurnOff(status, loader, api)
-                pending != null -> Confirm(pending, loader, api, cancel = { setup = null }) { setup = null; recoveryCodes = it }
-                else -> TurnOn(loader, api) { setup = it }
+                pending != null && status?.enabled == false -> Confirm(pending, loader, api, cancel = { setup = null }) { setup = null; recoveryCodes = it }
+                // One item, so that scrolling never takes a form away while it is being saved.
+                else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PasswordCard(api, session) { loader.message = "Password changed. You were signed out on your other devices." }
+                    if (status != null) TwoStepCard(status, loader, api) { setup = it }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TurnOn(loader: Loader<MfaStatus>, api: SeaLeaseApi, started: (MfaSetup) -> Unit) {
-    val password = rememberTextFieldState()
-    var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    SectionCard("Two-step sign-in is off") {
-        Hint("Optional, and recommended: with a code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy), someone who learns your password still can't sign in. Enter your password to set it up.")
-        PasswordField(password, errors["password"])
-        errors[""]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(
-            onClick = {
-                errors = emptyMap()
-                loader.act(null, { api.startMfaSetup(password.text.toString()) }, onDone = started, onError = { errors = mfaErrors(it) }, reload = false)
-            },
-            enabled = !loader.busy && password.text.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (loader.busy) "Checking…" else "Set up two-step sign-in") }
+private fun PasswordCard(api: SeaLeaseApi, session: Session, changed: () -> Unit) {
+    var changes by remember { mutableIntStateOf(0) }
+    SectionCard("Change your password") {
+        // A new form after each change: what was typed is cleared.
+        key(changes) { ChangePasswordForm(api, session, forced = false, done = { changes++; changed() }) }
     }
 }
 
+/** The switch, on or off. Turning it either way asks for the password first. */
 @Composable
-private fun Confirm(setup: MfaSetup, loader: Loader<MfaStatus>, api: SeaLeaseApi, cancel: () -> Unit, done: (String) -> Unit) {
+private fun TwoStepCard(status: MfaStatus, loader: Loader<*>, api: SeaLeaseApi, started: (MfaSetup) -> Unit) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    SectionCard {
+        Row(
+            Modifier.fillMaxWidth().toggleable(status.enabled, enabled = !loader.busy, role = Role.Switch) { asking = true },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Two-step sign-in", fontWeight = FontWeight.Medium)
+                Hint(if (status.enabled) "On" else "Off")
+            }
+            Switch(checked = status.enabled, onCheckedChange = null, enabled = !loader.busy)
+        }
+        if (status.enabled) {
+            Hint(listOfNotNull(status.enrolledAt?.let { "Turned on ${formatDate(it)}" }, "${status.recoveryCodesLeft} of 10 recovery codes left").joinToString(" · "))
+            Hint("New phone? Turn it off, then on again with the new one.")
+        } else {
+            Hint("Optional, and recommended: with a code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy), someone who learns your password still can't sign in.")
+        }
+    }
+    if (asking) PasswordDialog(status.enabled, loader, api, dismiss = { asking = false }, started)
+}
+
+@Composable
+private fun PasswordDialog(enabled: Boolean, loader: Loader<*>, api: SeaLeaseApi, dismiss: () -> Unit, started: (MfaSetup) -> Unit) {
+    val password = rememberTextFieldState()
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!loader.busy) dismiss() },
+        title = { Text(if (enabled) "Turn off two-step sign-in?" else "Turn on two-step sign-in") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (enabled) "You will sign in with your password alone. Enter your password to confirm." else "Enter your password to set it up.")
+                OutlinedSecureTextField(
+                    state = password, label = { Text("Password") }, isError = error != null,
+                    supportingText = error?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    error = null
+                    val failed: (ApiException) -> Unit = { error = mfaErrors(it).values.joinToString("\n") }
+                    val typed = password.text.toString()
+                    if (enabled) loader.act("Two-step sign-in is off.", { api.disableMfa(typed) }, onDone = { dismiss() }, onError = failed)
+                    else loader.act(null, { api.startMfaSetup(typed) }, onDone = { dismiss(); started(it) }, onError = failed, reload = false)
+                },
+                enabled = !loader.busy && password.text.isNotEmpty(),
+            ) { Text(if (loader.busy) "Please wait…" else if (enabled) "Turn off" else "Continue") }
+        },
+        dismissButton = { TextButton(onClick = dismiss, enabled = !loader.busy) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun Confirm(setup: MfaSetup, loader: Loader<*>, api: SeaLeaseApi, cancel: () -> Unit, done: (String) -> Unit) {
     val context = LocalContext.current
     var code by remember { mutableStateOf("") }
     var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -118,45 +183,6 @@ private fun RecoveryCodes(codes: String, saved: () -> Unit) {
         CopyField("Recovery codes", codes)
         Button(onClick = saved, modifier = Modifier.fillMaxWidth()) { Text("I have saved them") }
     }
-}
-
-@Composable
-private fun TurnOff(status: MfaStatus, loader: Loader<MfaStatus>, api: SeaLeaseApi) {
-    val password = rememberTextFieldState()
-    var code by remember { mutableStateOf("") }
-    var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    SectionCard("Two-step sign-in is on") {
-        Hint(listOfNotNull(status.enrolledAt?.let { "Turned on ${formatDate(it)}" }, "${status.recoveryCodesLeft} of 10 recovery codes left").joinToString(" · "))
-        Hint("To turn it off, or to move to a new phone and set it up again, enter your password and a code from your app or one of your recovery codes.")
-        PasswordField(password, errors["password"])
-        FormField(code, { code = it.take(20) }, "Code", error = errors["code"], keyboard = KeyboardType.Ascii)
-        errors[""]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(
-            onClick = {
-                errors = emptyMap()
-                loader.act("Two-step sign-in is off.", { api.disableMfa(password.text.toString(), code) },
-                    onDone = { password.clearText(); code = "" }, onError = { errors = mfaErrors(it) })
-            },
-            enabled = !loader.busy && password.text.isNotEmpty() && code.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (loader.busy) "Please wait…" else "Turn off") }
-        OutlinedButton(
-            onClick = {
-                errors = emptyMap()
-                loader.act("A code is on its way to your email.", { api.emailMfaCode() }, onError = { errors = mfaErrors(it) }, reload = false)
-            },
-            enabled = !loader.busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Lost your phone? Email me a code") }
-    }
-}
-
-@Composable
-private fun PasswordField(state: TextFieldState, error: String?) {
-    OutlinedSecureTextField(
-        state = state, label = { Text("Password") }, isError = error != null,
-        supportingText = error?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 /** Where a failure is shown: under the password, under the code, or ("") below both. */

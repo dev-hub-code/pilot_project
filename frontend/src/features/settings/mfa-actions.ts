@@ -48,23 +48,12 @@ async function confirmSetup(setup: NonNullable<MfaSetupState["setup"]>, formData
   }
 }
 
-/** Turns it off, or (step "send-email") emails a code to do so for someone without their phone. */
-export async function mfaTurnOffAction(_previous: FormState, formData: FormData): Promise<FormState> {
-  if (formData.get("step") === "send-email") {
-    try {
-      await authFetch<void>("/api/v1/auth/mfa/email-code", { method: "POST" });
-      return { success: "A code is on its way to your email. Enter it below with your password. Check your spam folder too." };
-    } catch (error) {
-      return describe(error);
-    }
-  }
+/** A signed-in investor turns it off, confirmed with their password. */
+export async function mfaDisableAction(_previous: FormState, formData: FormData): Promise<FormState> {
   const password = String(formData.get("password") ?? "");
-  const code = String(formData.get("code") ?? "").trim();
-  if (!password || !code) {
-    return { fieldErrors: { ...(password ? {} : { password: "Enter your password" }), ...(code ? {} : { code: "Enter a code" }) } };
-  }
+  if (!password) return { fieldErrors: { password: "Enter your password" } };
   try {
-    await authFetch<void>("/api/v1/auth/mfa/disable", { method: "POST", json: { password, code } });
+    await authFetch<void>("/api/v1/auth/mfa/disable", { method: "POST", json: { password } });
   } catch (error) {
     return describe(error);
   }

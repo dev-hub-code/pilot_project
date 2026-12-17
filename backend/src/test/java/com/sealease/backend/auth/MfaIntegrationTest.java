@@ -212,8 +212,7 @@ class MfaIntegrationTest {
 		Account investor = api.login(former.email(), TestApi.PASSWORD);
 		mvc.perform(post("/api/v1/auth/mfa/disable").header(HttpHeaders.AUTHORIZATION, investor.bearer())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"password\":\"" + TestApi.PASSWORD + "\",\"code\":\"" + TestAuthenticator.nextCode(former.id())
-						+ "\"}"))
+				.content("{\"password\":\"" + TestApi.PASSWORD + "\"}"))
 			.andExpect(status().isNoContent());
 		assertThat(api.passwordStep(former.email(), TestApi.PASSWORD).getResponse().getStatus()).isEqualTo(200);
 	}

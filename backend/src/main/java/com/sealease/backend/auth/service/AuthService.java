@@ -10,7 +10,6 @@ import com.sealease.backend.auth.dto.ChangePasswordRequest;
 import com.sealease.backend.auth.dto.CurrentUserResponse;
 import com.sealease.backend.auth.dto.LoginRequest;
 import com.sealease.backend.auth.dto.MfaChallengeResponse;
-import com.sealease.backend.auth.dto.MfaDisableRequest;
 import com.sealease.backend.auth.dto.MfaRecoveryCodesResponse;
 import com.sealease.backend.auth.dto.MfaSignInResponse;
 import com.sealease.backend.auth.dto.MfaVerifyRequest;
@@ -246,15 +245,11 @@ public class AuthService {
 		return new MfaRecoveryCodesResponse(mfa.confirmEnrollment(user.userId(), request.mfaToken(), request.code()));
 	}
 
-	public void emailMfaCode(AuthenticatedUser user) {
-		mfa.emailCode(user.userId());
-	}
-
-	/** An investor turns two-step sign-in off, with their password and a code. */
-	public void disableMfa(AuthenticatedUser user, MfaDisableRequest request) {
+	/** An investor turns two-step sign-in off, confirmed with their password. */
+	public void disableMfa(AuthenticatedUser user, String password) {
 		mfaChangePerUser.acquire(user.userId().toString());
-		accounts.confirmPassword(user.userId(), request.password());
-		mfa.disable(user.userId(), request.code());
+		accounts.confirmPassword(user.userId(), password);
+		mfa.disable(user.userId());
 	}
 
 	public AuthTokensResponse refresh(String refreshToken, ClientInfo client) {

@@ -100,7 +100,6 @@ class AccountActions(
     val referrals: () -> Unit,
     val support: () -> Unit,
     val notifications: () -> Unit,
-    val password: () -> Unit,
     val security: () -> Unit,
     val privacy: () -> Unit,
     val signOut: () -> Unit,
@@ -209,8 +208,7 @@ fun AccountScreen(api: SeaLeaseApi, user: CurrentUser, snackbar: SnackbarHostSta
                 listOf(
                     Triple("Help & support", "Help articles, and questions to our support team", open.support),
                     Triple("Notifications", "Email and SMS alerts", open.notifications),
-                    Triple("Password", "Change your password", open.password),
-                    Triple("Security", "Two-step sign-in", open.security),
+                    Triple("Security", "Password and two-step sign-in", open.security),
                     Triple("Privacy", "Your data, nominee, consent and requests", open.privacy),
                 ).forEachIndexed { i, (title, hint, onClick) ->
                     if (i > 0) HorizontalDivider()

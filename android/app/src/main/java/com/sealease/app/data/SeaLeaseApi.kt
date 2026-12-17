@@ -27,18 +27,14 @@ class SeaLeaseApi(private val client: ApiClient) {
 
     suspend fun mfaStatus(): MfaStatus = client.get("/api/v1/auth/mfa")
 
-    suspend fun startMfaSetup(password: String): MfaSetup = client.post("/api/v1/auth/mfa/enroll", MfaEnrollRequest(password))
+    suspend fun startMfaSetup(password: String): MfaSetup = client.post("/api/v1/auth/mfa/enroll", MfaPasswordRequest(password))
 
     suspend fun confirmMfaSetup(token: String, code: String): MfaRecoveryCodes =
         client.post("/api/v1/auth/mfa/enroll/confirm", MfaVerifyRequest(token, code.trim()))
 
-    /** Emails the signed-in investor a code to turn two-step sign-in off with. */
-    suspend fun emailMfaCode() {
-        client.post<Unit>("/api/v1/auth/mfa/email-code")
-    }
-
-    suspend fun disableMfa(password: String, code: String) {
-        client.post<MfaDisableRequest, Unit>("/api/v1/auth/mfa/disable", MfaDisableRequest(password, code.trim()))
+    /** Turns two-step sign-in off, confirmed with the password. */
+    suspend fun disableMfa(password: String) {
+        client.post<MfaPasswordRequest, Unit>("/api/v1/auth/mfa/disable", MfaPasswordRequest(password))
     }
 
     // ---------------------------------------------------------------------------------------------- sign-up, passwords
