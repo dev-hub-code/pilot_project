@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Three stacked blocks, after the SeaLease logo. -->
+<!-- The SeaLease mark, with the shapes and light colours of the website's logo (frontend components/brand/logo.tsx; in the
+     app, ui/common/Logo.kt). Sized to stay inside the circle that every launcher keeps. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#8FC0FA" android:pathData="M34,36h40l-6,8h-40z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M30,50h44l-6,8h-44z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M26,64h48l-6,8h-48z" />
+    <group android:scaleX="1.35" android:scaleY="1.35" android:translateX="27" android:translateY="23.3">
+        <path android:fillColor="#0B2A55" android:fillAlpha="0.55" android:pathData="M2,29l5.5,-3.5h24l-5.5,3.5z" />
+        <path android:fillColor="#0B2A55" android:fillAlpha="0.78" android:pathData="M26,29l5.5,-3.5v8l-5.5,3.5z" />
+        <path android:fillColor="#0B2A55" android:pathData="M2,29h24v8h-24z" />
+        <path android:fillColor="#0B2A55" android:fillAlpha="0.55" android:pathData="M5,20.5l5.5,-3.5h24l-5.5,3.5z" />
+        <path android:fillColor="#0B2A55" android:fillAlpha="0.78" android:pathData="M29,20.5l5.5,-3.5v8l-5.5,3.5z" />
+        <path android:fillColor="#0B2A55" android:pathData="M5,20.5h24v8h-24z" />
+        <path android:fillColor="#1F62C9" android:fillAlpha="0.55" android:pathData="M8,12l5.5,-3.5h24l-5.5,3.5z" />
+        <path android:fillColor="#1F62C9" android:fillAlpha="0.78" android:pathData="M32,12l5.5,-3.5v8l-5.5,3.5z" />
+        <path android:fillColor="#1F62C9" android:pathData="M8,12h24v8h-24z" />
+    </group>
 </vector>
