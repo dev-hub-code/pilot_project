@@ -338,7 +338,7 @@ from a secret manager; keep `COOKIE_SECURE` on.
 |-----------------------------------------------------|-------------------------|--------------------------------------|
 | `GET/PUT /api/v1/users/me`                          | authenticated           | Own profile (tax id masked)          |
 | `PUT /api/v1/users/me/tax`                          | authenticated           | Tax residency + tax id (encrypted)   |
-| `GET/POST /api/v1/users/me/kyc`                     | authenticated           | Latest KYC / upload Aadhaar or PAN (multipart; review starts once both are in) |
+| `GET/POST /api/v1/users/me/kyc`                     | authenticated           | Latest KYC / upload Aadhaar (front and back), PAN or signature (multipart; review starts once all are in; each can be replaced until it is decided, which returns a review already taken to the queue) |
 | `GET/POST /api/v1/users/me/bank-accounts`           | `INVESTOR_PORTAL`       | List / add payout account            |
 | `DELETE /…/bank-accounts/{id}`, `PUT /…/{id}/primary` | `INVESTOR_PORTAL`     | Remove / choose primary              |
 | `GET /api/v1/admin/users[/{id}]`                    | `USER_VIEW`             | Directory search, detail             |

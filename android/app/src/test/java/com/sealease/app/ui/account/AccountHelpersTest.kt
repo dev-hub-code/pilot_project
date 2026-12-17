@@ -1,10 +1,14 @@
 package com.sealease.app.ui.account
 
 import com.sealease.app.data.Address
+import com.sealease.app.data.KycDocument
+import com.sealease.app.data.KycSubmission
 import com.sealease.app.data.Profile
 import com.sealease.app.ui.investor.walletLabel
 import androidx.compose.ui.text.AnnotatedString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccountHelpersTest {
@@ -20,6 +24,17 @@ class AccountHelpersTest {
     fun `an Aadhaar number is grouped as on the card`() {
         assertEquals("2345 6789 0124", formatAadhaar("234567890124"))
         assertEquals("2345 67", formatAadhaar("234567"))
+    }
+
+    @Test
+    fun `the Aadhaar card is in only with its number and both sides`() {
+        fun draft(number: String?, vararg purposes: String) = KycSubmission("k", "u", "DRAFT", "A", "B", aadhaarNumber = number,
+            documents = purposes.mapIndexed { i, p -> KycDocument("d$i", p) })
+        assertTrue(hasAadhaarCard(draft("234567890124", "KYC_AADHAAR_FRONT", "KYC_AADHAAR_BACK", "KYC_PAN_CARD")))
+        assertFalse(hasAadhaarCard(draft("234567890124", "KYC_AADHAAR_CARD"))) // one image, from before
+        assertFalse(hasAadhaarCard(draft("234567890124", "KYC_AADHAAR_FRONT")))
+        assertFalse(hasAadhaarCard(draft(null, "KYC_SIGNATURE")))
+        assertFalse(hasAadhaarCard(null))
     }
 
     @Test
