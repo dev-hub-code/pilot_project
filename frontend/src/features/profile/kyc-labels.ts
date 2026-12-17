@@ -13,6 +13,15 @@ export const KYC_DOCUMENT_LABEL: Record<DocumentPurpose, string> = {
   KYC_PROOF_OF_ADDRESS: "Proof of address",
 };
 
+/**
+ * Whether a draft's Aadhaar card is in: its number and both sides. A draft started when the card was one image still
+ * needs the two sides.
+ */
+export function hasAadhaarCard(s: Pick<KycSubmission, "aadhaarNumber" | "documents"> | null | undefined): boolean {
+  const has = new Set(s?.documents.map((d) => d.purpose));
+  return Boolean(s?.aadhaarNumber) && has.has("KYC_AADHAAR_FRONT") && has.has("KYC_AADHAAR_BACK");
+}
+
 /** Personal details still to fill in before identity verification; mirrors the backend's check. */
 export function missingPersonalDetails(profile: Profile): string[] {
   const blank = (value: string | null | undefined) => !value || !value.trim();

@@ -6,6 +6,7 @@ const ACTION: Record<string, string> = {
   LEASE_STARTED: "View portfolio",
   KYC_APPROVED: "View verification",
   KYC_REJECTED: "Fix and resubmit",
+  KYC_CHANGED: "Review again",
   BANK_ACCOUNT_VERIFIED: "View bank accounts",
   BANK_ACCOUNT_REJECTED: "Add the account again",
   TICKET_REPLY: "View ticket",
