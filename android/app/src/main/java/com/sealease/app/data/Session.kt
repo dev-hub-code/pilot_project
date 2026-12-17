@@ -10,10 +10,6 @@ sealed interface SessionState {
     /** A saved session, but the server could not be reached to check it. */
     data object Unreachable : SessionState
     data class SignedOut(val notice: String? = null) : SessionState
-    /** Signed in with a password; the account needs a code from an authenticator app (staff always do). */
-    data class NeedsCode(val challenge: LoginResponse, val email: String) : SessionState
-    /** Just set up two-step sign-in: the one-time recovery codes are shown once before going on. */
-    data class ShowRecoveryCodes(val codes: List<String>, val user: CurrentUser) : SessionState
     data class SignedIn(val user: CurrentUser) : SessionState
 }
 
@@ -31,7 +27,9 @@ class Session(private val api: SeaLeaseApi, private val client: ApiClient) {
             return
         }
         _state.value = try {
-            SessionState.SignedIn(api.me())
+            val user = api.me()
+            // A staff session saved by an earlier version of the app, which staff could use.
+            if (user.isInvestor) SessionState.SignedIn(user) else SessionState.SignedOut().also { client.endSession() }
         } catch (e: ApiException) {
             when {
                 // Offline or the server is down: keep the saved session and offer to try again.
@@ -54,22 +52,9 @@ class Session(private val api: SeaLeaseApi, private val client: ApiClient) {
 
     suspend fun signIn(email: String, password: String) {
         val answer = api.login(email, password)
-        if (answer.mfaRequired) {
-            _state.value = SessionState.NeedsCode(answer, email.trim())
-        } else {
-            finish(answer)
-        }
-    }
-
-    suspend fun verifyCode(code: String) {
-        val challenge = (_state.value as? SessionState.NeedsCode)?.challenge ?: return
-        finish(api.verifyMfa(challenge.mfaToken.orEmpty(), code))
-    }
-
-    /** After the recovery codes have been seen. */
-    fun continueToApp() {
-        val shown = _state.value as? SessionState.ShowRecoveryCodes ?: return
-        _state.value = SessionState.SignedIn(shown.user)
+        // Only staff accounts have a second step; no session was opened.
+        if (answer.mfaRequired) throw refused()
+        finish(answer)
     }
 
     /**
@@ -100,10 +85,6 @@ class Session(private val api: SeaLeaseApi, private val client: ApiClient) {
         }
     }
 
-    fun backToSignIn() {
-        _state.value = SessionState.SignedOut()
-    }
-
     suspend fun signOut(notice: String? = null) {
         client.endSession()
         _state.value = SessionState.SignedOut(notice)
@@ -120,10 +101,13 @@ class Session(private val api: SeaLeaseApi, private val client: ApiClient) {
         if (access == null || refresh == null) throw ApiException(500)
         client.startSession(Tokens(access, refresh))
         val user = api.me()
-        _state.value = if (!tokens.recoveryCodes.isNullOrEmpty()) {
-            SessionState.ShowRecoveryCodes(tokens.recoveryCodes, user)
-        } else {
-            SessionState.SignedIn(user)
+        if (!user.isInvestor) {
+            client.endSession()
+            throw refused()
         }
+        _state.value = SessionState.SignedIn(user)
     }
+
+    /** Staff sign in on the website only. As its investor sign-in does, answer as for a wrong password: it reveals nothing about staff. */
+    private fun refused() = ApiException(401, ApiErrorBody(401, "INVALID_CREDENTIALS"))
 }

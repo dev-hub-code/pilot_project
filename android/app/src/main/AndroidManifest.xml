@@ -6,6 +6,11 @@
          and to confirm each update). An app-store build would leave updates to the store and drop this. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Phone notifications for new alerts while the app is closed, and (when the investor agrees) checking for them
+         on time although the phone saves battery. An app-store build would drop the second. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- No backup: the encrypted sign-in tokens are bound to this device's keystore and are useless elsewhere. -->
     <application
         android:name=".SeaLeaseApp"

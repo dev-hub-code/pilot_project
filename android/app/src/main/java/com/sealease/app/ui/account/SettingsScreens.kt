@@ -37,6 +37,7 @@ import com.sealease.app.data.CreatePrivacyRequest
 import com.sealease.app.data.Nominee
 import com.sealease.app.data.PrivacyOverview
 import com.sealease.app.data.PrivacyRequest
+import com.sealease.app.alerts.PhoneAlertsNotice
 import com.sealease.app.data.SeaLeaseApi
 import com.sealease.app.data.Session
 import com.sealease.app.ui.auth.ChangePasswordForm
@@ -67,13 +68,14 @@ import kotlinx.coroutines.withContext
 fun NotificationSettingsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState) {
     val loader = rememberLoader("notification-settings") { api.profile() }
     LoadedList(loader, snackbar) { profile ->
+        item { PhoneAlertsNotice() }
         item {
             SectionCard("Tell me about investments, earnings and withdrawals by") {
                 var email by rememberSaveable { mutableStateOf(profile.emailNotifications) }
                 var sms by rememberSaveable { mutableStateOf(profile.smsNotifications) }
                 Toggle("Email", "Payment confirmations, monthly payouts, withdrawals and support replies.", email) { email = it }
                 Toggle("SMS", "Short alerts to the phone number on your profile.", sms) { sms = it }
-                Hint("In-app notifications (Alerts) are always on.")
+                Hint("Alerts in the app are always on. When the app is closed, your phone looks for new ones about every 15 minutes and rings.")
                 Button(
                     onClick = { loader.act("Notification preferences saved.", { api.saveNotificationPreferences(email, sms) }) },
                     enabled = !loader.busy && (email != profile.emailNotifications || sms != profile.smsNotifications),

@@ -78,6 +78,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** The website, for links others open: a referral sign-up link works in any browser. */
 const val SITE_URL = "https://www.sealease.in"
@@ -211,7 +212,7 @@ private fun LeaseCard(lease: LeaseRent) {
         }
         LinearProgressIndicator(progress = { (percent / 100).toFloat() }, modifier = Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Hint("${percent.toInt()}% of the term")
+            Hint("${percent.roundToInt()}% of the term")
             Hint("of ${formatMoney(lease.totalRent)}")
         }
     }

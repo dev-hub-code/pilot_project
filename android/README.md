@@ -1,15 +1,15 @@
 # SeaLease Android app
 
-One native app (Kotlin, Jetpack Compose) for investors and staff: what you see depends on who signs in, as on the web.
+The investors' app (native: Kotlin, Jetpack Compose). Staff work on the website only: the app refuses a staff account as
+it would a wrong password, as the website's investor sign-in does.
 
-| Who | Tabs |
-|-----|------|
-| Investor | Home (wallet, returns, investments, orders to pay, agreements to accept), Invest (plans, live quote, place an order), Portfolio (investments, term progress, accept and download agreements), Orders (pay, cancel, invoice), Withdrawals (wallets, request with a quote and password, cancel, answer a reviewer, receipt, payout choice), Alerts; Account (top bar: email confirmation, personal details, identity verification with Aadhaar/PAN/signature photos, bank accounts); Earnings (wallet, returns by investment), Statements (any period; view the PDF, save the CSV), Referrals (share link, levels, monthly commission); Help & support (articles, requests with photos, replies, reopen, close, rating); Settings (notifications, password, privacy rights) |
-| Staff | Home (what is waiting in each queue), KYC review, Withdrawal review, Support tickets, Alerts — each only with its permission |
+- **Home**: total invested, returns received, annual return, monthly and total rent, referral earnings, the next payout, a chart of returns, the investments; orders to pay, agreements to accept and account setup when they need attention.
+- **Portfolio**: investments, term progress, accept and download agreements.
+- **Explore**: plans, live quote, place an order.
+- **More**: Withdrawals (wallets, request with a quote and password, cancel, answer a reviewer, receipt, payout choice); Earnings (wallet, returns by investment); Orders (pay, cancel, invoice); Statements (any period; view the PDF, save the CSV); Referrals (share link, levels, monthly commission); Account; Help & support (articles, requests with photos, replies, reopen, close, rating).
+- **Top bar**: Alerts (with the unread count) and Account (email confirmation, personal details, identity verification with Aadhaar/PAN/signature photos, bank accounts, notifications, password, privacy rights).
 
-Staff sign in with their two-step code as on `/platform/login`; on first sign-in the app hands the setup key to an
-authenticator app and shows the recovery codes once. Anything not here yet (the rest of the staff
-console) is on the website. Document photos (KYC, bank proof) are taken or chosen
+Document photos (KYC, bank proof) are taken or chosen
 in the app and saved as JPEGs under the backend's 2 MB limit, which also drops their metadata.
 
 ## Paying for an order
@@ -23,10 +23,18 @@ to an account made for the order, or from their available balance with their pas
 payment send an `Idempotency-Key`, so a double tap or a retry does one thing. Invoices and agreements open as PDFs drawn
 in the app (`PdfRenderer`) and can be saved where the investor chooses.
 
+## Alerts
+
+On screen, the app asks for the unread count every 15 seconds. Closed, there is no push service (by choice: no Firebase):
+WorkManager runs `alerts/AlertsWorker` about every 15 minutes, Android's shortest interval, and it posts a phone
+notification with the phone's notification sound for each new alert. Android delays the checks when it saves battery
+unless the investor allows the app in the background (asked for on the Alerts screen), and stops them when the app is
+force-stopped. Signing in anywhere else signs the phone out, and with it stops the checks.
+
 ## How it talks to the backend
 
 Directly to the Spring Boot API (`/api/v1`), with the same tokens as the web app's server: `POST /auth/login`,
-`/auth/mfa/verify`, `/auth/refresh` (rotating refresh token, renewed one at a time — see `data/ApiClient.kt`),
+`/auth/refresh` (rotating refresh token, renewed one at a time — see `data/ApiClient.kt`),
 `/auth/logout`. Tokens are kept encrypted with an Android Keystore key (`data/TokenStore.kt`); backups are off.
 Screens are not captured in screenshots or the recent-apps preview (`FLAG_SECURE`).
 

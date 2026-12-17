@@ -1,5 +1,8 @@
 package com.sealease.app.ui
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,15 +10,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PieChart
-import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
@@ -51,17 +53,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.sealease.app.SeaLeaseApp
 import com.sealease.app.data.ApiException
 import com.sealease.app.data.CurrentUser
 import com.sealease.app.data.SeaLeaseApi
 import com.sealease.app.data.Session
 import com.sealease.app.data.SessionState
-import com.sealease.app.ui.auth.CodeScreen
-import com.sealease.app.ui.auth.RecoveryCodesScreen
 import com.sealease.app.ui.auth.AuthFlow
 import com.sealease.app.ui.auth.TemporaryPasswordScreen
 import com.sealease.app.ui.auth.UnreachableScreen
-import com.sealease.app.ui.common.ErrorState
 import com.sealease.app.ui.common.PdfScreen
 import com.sealease.app.ui.invest.PlanScreen
 import com.sealease.app.ui.invest.PlansScreen
@@ -97,27 +97,20 @@ import com.sealease.app.ui.account.VerificationScreen
 import com.sealease.app.ui.orders.InvoiceScreen
 import com.sealease.app.ui.orders.OrderScreen
 import com.sealease.app.ui.orders.OrdersScreen
+import com.sealease.app.ui.investor.MoreActions
+import com.sealease.app.ui.investor.MoreScreen
 import com.sealease.app.ui.investor.PortfolioScreen
 import com.sealease.app.ui.investor.WithdrawalDetailScreen
 import com.sealease.app.ui.investor.WithdrawalsScreen
 import com.sealease.app.ui.notifications.NotificationsScreen
-import com.sealease.app.ui.staff.KycDetailScreen
-import com.sealease.app.ui.staff.KycQueueScreen
-import com.sealease.app.ui.staff.StaffHomeScreen
-import com.sealease.app.ui.staff.StaffWithdrawalScreen
-import com.sealease.app.ui.staff.TicketQueueScreen
-import com.sealease.app.ui.staff.TicketScreen
-import com.sealease.app.ui.staff.WithdrawalQueueScreen
-import com.sealease.app.ui.staff.reviewsKyc
-import com.sealease.app.ui.staff.seesTickets
-import com.sealease.app.ui.staff.seesWithdrawals
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** How often the open app checks for new notifications, as the web bell does. */
 private const val POLL_MS = 15_000L
 
-/** Picks the screen for where the session is: signing in, a two-step code, or the app itself. */
+/** Picks the screen for where the session is: signing in, or the app itself. */
 @Composable
 fun SeaLeaseRoot(session: Session, api: SeaLeaseApi) {
     val state by session.state.collectAsStateWithLifecycle()
@@ -126,8 +119,6 @@ fun SeaLeaseRoot(session: Session, api: SeaLeaseApi) {
         SessionState.Starting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         SessionState.Unreachable -> UnreachableScreen(onRetry = { scope.launch { session.restore() } }, onSignOut = { scope.launch { session.signOut() } })
         is SessionState.SignedOut -> AuthFlow(api, session, s.notice)
-        is SessionState.NeedsCode -> CodeScreen(session, s)
-        is SessionState.ShowRecoveryCodes -> RecoveryCodesScreen(session, s)
         is SessionState.SignedIn -> when {
             s.user.passwordChangeRequired -> TemporaryPasswordScreen(api, session)
             else -> SignedInApp(session, api, s.user)
@@ -139,6 +130,8 @@ fun SeaLeaseRoot(session: Session, api: SeaLeaseApi) {
 private val TITLES = mapOf(
     "plan/{id}" to "Plan",
     Routes.ORDERS to "Orders",
+    Routes.WITHDRAWALS to "Withdrawals",
+    Routes.NOTIFICATIONS to "Alerts",
     "order/{id}" to "Order",
     "invoice/{id}" to "Invoice",
     "invoice-pdf/{id}" to "Invoice",
@@ -173,6 +166,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private object Routes {
     const val HOME = "home"
     const val PLANS = "plans"
+    const val MORE = "more"
     const val ACCOUNT = "account"
     const val EMAIL = "email"
     const val PERSONAL = "personal"
@@ -191,25 +185,15 @@ private object Routes {
     const val PORTFOLIO = "portfolio"
     const val WITHDRAWALS = "withdrawals"
     const val NOTIFICATIONS = "notifications"
-    const val KYC = "kyc"
-    const val QUEUE = "withdrawal-queue"
-    const val TICKETS = "tickets"
 }
 
-/** The tabs a user gets: an investor's own money, or the staff queues their permissions allow. */
-private fun tabsFor(user: CurrentUser): List<Tab> = buildList {
-    add(Tab(Routes.HOME, "Home", Icons.Filled.Home))
-    if (user.isInvestor) {
-        add(Tab(Routes.PLANS, "Invest", Icons.AutoMirrored.Filled.TrendingUp))
-        add(Tab(Routes.PORTFOLIO, "Portfolio", Icons.Filled.PieChart))
-        add(Tab(Routes.WITHDRAWALS, "Withdrawals", Icons.Filled.Payments))
-    } else {
-        if (user.reviewsKyc()) add(Tab(Routes.KYC, "KYC", Icons.Filled.Badge))
-        if (user.seesWithdrawals()) add(Tab(Routes.QUEUE, "Withdrawals", Icons.Filled.Payments))
-        if (user.seesTickets()) add(Tab(Routes.TICKETS, "Support", Icons.Filled.SupportAgent))
-    }
-    add(Tab(Routes.NOTIFICATIONS, "Alerts", Icons.Filled.Notifications))
-}
+/** Alerts and Account open from the top bar. */
+private val TABS = listOf(
+    Tab(Routes.HOME, "Home", Icons.Filled.Home),
+    Tab(Routes.PORTFOLIO, "Portfolio", Icons.Filled.PieChart),
+    Tab(Routes.PLANS, "Explore", Icons.Filled.Explore),
+    Tab(Routes.MORE, "More", Icons.Filled.MoreHoriz),
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -217,10 +201,12 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val tabs = remember(user) { tabsFor(user) }
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
-    val tab = tabs.firstOrNull { it.route == route }
+    val tab = TABS.firstOrNull { it.route == route }
+
+    val context = LocalContext.current
+    val phoneAlerts = remember { (context.applicationContext as SeaLeaseApp).alerts }
 
     // The badge: now, then every POLL_MS while the app is on screen. Failures keep the last count.
     var unread by remember { mutableIntStateOf(0) }
@@ -228,14 +214,26 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(unreadVersion) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                try { unread = api.unreadCount().unread } catch (_: ApiException) { }
-                delay(POLL_MS)
+            phoneAlerts.onScreen = true
+            try {
+                var seen = -1
+                while (true) {
+                    try {
+                        unread = api.unreadCount().unread
+                        // Shown by the bell now: the phone need not ring for them later.
+                        if (unread != seen) { phoneAlerts.markSeen(user.id); seen = unread }
+                    } catch (_: ApiException) { }
+                    delay(POLL_MS)
+                }
+            } finally {
+                phoneAlerts.onScreen = false
             }
         }
     }
+    val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) { if (phoneAlerts.askFirstTime()) askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
 
-    // A link from an email while signed in: an email confirmation is done here; sign-up links have nothing to do.
+    // A tapped phone notification opens what it is about. A link from an email while signed in: an email confirmation is done here; sign-up links have nothing to do.
     val pendingLink by IncomingLinks.pending.collectAsStateWithLifecycle()
     LaunchedEffect(pendingLink) {
         when (val link = IncomingLinks.take() ?: return@LaunchedEffect) {
@@ -244,6 +242,11 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
                 if (confirmed) session.refreshUser()
                 snackbar.showSnackbar(if (confirmed) "Your email address is confirmed."
                     else if (user.emailVerified) "Your email address is already confirmed." else "That link is invalid or has expired. Ask for a new email in Account.")
+            }
+            is IncomingLinks.Link.Alert -> {
+                nav.currentBackStackEntryFlow.first() // Started by the tap: wait until there are screens to open.
+                if (link.link == null || !nav.openLink(link.link)) nav.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
+                try { api.markRead(link.id); unreadVersion++ } catch (_: ApiException) { }
             }
             is IncomingLinks.Link.ResetPassword -> snackbar.showSnackbar("You are signed in. To change your password, use Account › Password.")
             else -> snackbar.showSnackbar("You are already signed in.")
@@ -262,32 +265,19 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
                     }
                 },
                 actions = {
-                    if (user.isInvestor) {
-                        IconButton(onClick = { nav.navigate(Routes.ACCOUNT) { launchSingleTop = true } }) { Icon(Icons.Filled.AccountCircle, "Account") }
-                    } else {
-                        IconButton(onClick = { scope.launch { session.signOut() } }) { Icon(Icons.AutoMirrored.Filled.Logout, "Sign out") }
+                    IconButton(onClick = { nav.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true } },
+                        modifier = Modifier.semantics { contentDescription = if (unread > 0) "Alerts, $unread unread" else "Alerts" }) {
+                        BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else "$unread") } }) { Icon(Icons.Filled.Notifications, null) }
                     }
+                    IconButton(onClick = { nav.navigate(Routes.ACCOUNT) { launchSingleTop = true } }) { Icon(Icons.Filled.AccountCircle, "Account") }
                 },
             )
         },
         bottomBar = {
             NavigationBar {
-                tabs.forEach { t ->
-                    val badge = t.route == Routes.NOTIFICATIONS && unread > 0
-                    NavigationBarItem(
-                        selected = t.route == route,
-                        onClick = { nav.openTab(t.route) },
-                        // The bar hides the icon (and so the badge) from screen readers: say the count on the tab.
-                        modifier = if (badge) Modifier.semantics { contentDescription = "${t.label}, $unread unread" } else Modifier,
-                        label = { Text(t.label) },
-                        icon = {
-                            if (badge) {
-                                BadgedBox(badge = { Badge { Text(if (unread > 99) "99+" else "$unread") } }) { Icon(t.icon, null) }
-                            } else {
-                                Icon(t.icon, null)
-                            }
-                        },
-                    )
+                TABS.forEach { t ->
+                    NavigationBarItem(selected = t.route == route, onClick = { nav.openTab(t.route) },
+                        label = { Text(t.label) }, icon = { Icon(t.icon, null) })
                 }
             }
         },
@@ -297,23 +287,32 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
         // scrolls into view above it. consumeWindowInsets keeps the bottom bar's height from being counted twice.
         NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
             composable(Routes.HOME) {
-                if (user.isInvestor) InvestorHomeScreen(api, user, snackbar, HomeActions(
-                    withdrawals = { nav.openTab(Routes.WITHDRAWALS) },
-                    invest = { nav.openTab(Routes.PLANS) },
+                InvestorHomeScreen(api, user, snackbar, HomeActions(
+                    explore = { nav.openTab(Routes.PLANS) },
+                    portfolio = { nav.openTab(Routes.PORTFOLIO) },
+                    earnings = { nav.navigate(Routes.EARNINGS) },
                     orders = { nav.navigate(Routes.ORDERS) },
                     order = { id -> nav.navigate("order/$id") },
                     agreement = { id -> nav.navigate("agreement/$id") },
                     account = { nav.navigate(Routes.ACCOUNT) },
-                    earnings = { nav.navigate(Routes.EARNINGS) },
                     referrals = { nav.navigate(Routes.REFERRALS) },
                 ))
-                else StaffHomeScreen(api, user, snackbar,
-                    openKyc = { nav.openTab(Routes.KYC) }, openWithdrawals = { nav.openTab(Routes.QUEUE) }, openTickets = { nav.openTab(Routes.TICKETS) })
             }
             composable(Routes.NOTIFICATIONS) {
-                NotificationsScreen(api, snackbar, onUnreadChanged = { unreadVersion++ }, openLink = { link -> nav.openLink(link, user) })
+                NotificationsScreen(api, unread, snackbar, onUnreadChanged = { unreadVersion++ }, openLink = { link -> nav.openLink(link) })
             }
             // Investor
+            composable(Routes.MORE) {
+                MoreScreen(MoreActions(
+                    withdrawals = { nav.navigate(Routes.WITHDRAWALS) },
+                    earnings = { nav.navigate(Routes.EARNINGS) },
+                    orders = { nav.navigate(Routes.ORDERS) },
+                    statements = { nav.navigate(Routes.STATEMENTS) },
+                    referrals = { nav.navigate(Routes.REFERRALS) },
+                    account = { nav.navigate(Routes.ACCOUNT) },
+                    support = { nav.navigate(Routes.SUPPORT) },
+                ))
+            }
             composable(Routes.PORTFOLIO) {
                 PortfolioScreen(
                     api, snackbar,
@@ -385,7 +384,7 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
             // Earnings, statements, referrals
             composable(Routes.EARNINGS) {
                 EarningsScreen(api, snackbar, EarningsActions(
-                    withdrawals = { nav.openTab(Routes.WITHDRAWALS) },
+                    withdrawals = { nav.navigate(Routes.WITHDRAWALS) { launchSingleTop = true } },
                     statements = { nav.navigate(Routes.STATEMENTS) },
                     referrals = { nav.navigate(Routes.REFERRALS) },
                     portfolio = { nav.openTab(Routes.PORTFOLIO) },
@@ -471,13 +470,6 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
             composable(Routes.PASSWORD) { PasswordScreen(api, session, snackbar, done = { nav.popBackStack() }) }
             composable(Routes.PRIVACY) { PrivacyScreen(api, snackbar) }
             composable(Routes.BANK_ACCOUNTS) { BankAccountsScreen(api, snackbar, openVerification = { nav.navigate(Routes.VERIFICATION) }) }
-            // Staff
-            composable(Routes.KYC) { KycQueueScreen(api, snackbar) { id -> nav.navigate("kyc/$id") } }
-            composable("kyc/{id}") { KycDetailScreen(api, user, it.id(), snackbar, done = { nav.popBackStack() }) }
-            composable(Routes.QUEUE) { WithdrawalQueueScreen(api, snackbar) { id -> nav.navigate("staff-withdrawal/$id") } }
-            composable("staff-withdrawal/{id}") { StaffWithdrawalScreen(api, user, it.id(), snackbar) }
-            composable(Routes.TICKETS) { TicketQueueScreen(api, snackbar) { id -> nav.navigate("ticket/$id") } }
-            composable("ticket/{id}") { TicketScreen(api, user, it.id(), snackbar) }
         }
     }
 }
@@ -485,19 +477,22 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
 private fun androidx.navigation.NavBackStackEntry.id(): String = arguments?.getString("id").orEmpty()
 
 /**
- * Switches tab the usual way: one copy of each tab, keeping each tab's place. Two exceptions. Account, opened from the
- * top bar over any tab, belongs to none: it is closed, not kept as that tab's place. And Home always shows Home: popping
+ * Switches tab the usual way: one copy of each tab, keeping each tab's place. Three exceptions. Account and Alerts,
+ * opened from the top bar over any tab, belong to none: they are closed, not kept as that tab's place. Tapping the tab
+ * a screen was opened from goes back to that tab itself. And Home always shows Home: popping
  * up to Home with saveState files what was popped under Home too, so restoring Home's "place" brought back whatever had
  * been open over it (Account, Orders) and the Home tab could never reach Home itself.
  */
 private fun NavHostController.openTab(route: String) {
     popBackStack(Routes.ACCOUNT, inclusive = true)
+    popBackStack(Routes.NOTIFICATIONS, inclusive = true)
     val home = graph.findStartDestination().id
     if (route == Routes.HOME) {
         // Keeps the place of the tab being left, as switching to any other tab does; nothing restores it for Home.
         popBackStack(home, inclusive = false, saveState = true)
         return
     }
+    if (popBackStack(route, inclusive = false)) return
     navigate(route) {
         popUpTo(home) { saveState = true }
         launchSingleTop = true
@@ -508,39 +503,34 @@ private fun NavHostController.openTab(route: String) {
 private val ID = "[0-9a-fA-F-]{36}"
 
 /**
- * Opens a notification's web link in the app when there is a screen for it; the rest stay in the list.
- * Investor links are /withdrawals/{id}, /orders/{id}, /invest/{id}, /portfolio/{id}/agreement, /orders, /portfolio, the
- * profile pages, /withdrawals, /earnings, /statements and /referrals (with its levels);
- * staff links are /platform/{kyc,withdrawals,support}/{id}.
+ * Opens a notification's web link in the app when there is a screen for it (else false); the rest stay in the list.
+ * Links are /withdrawals/{id}, /orders/{id}, /invest/{id}, /portfolio/{id}/agreement, /orders, /portfolio, the
+ * profile pages, /withdrawals, /earnings, /statements and /referrals (with its levels).
  */
-private fun NavHostController.openLink(link: String, user: CurrentUser) {
+private fun NavHostController.openLink(link: String): Boolean {
     val path = link.substringBefore('?').trimEnd('/')
     fun match(prefix: String) = Regex("^$prefix/($ID)$").find(path)?.groupValues?.get(1)
-    val route = when {
-        user.isInvestor -> match("/withdrawals")?.let { "withdrawal/$it" }
-            ?: match("/orders")?.let { "order/$it" }
-            ?: match("/invest")?.let { "plan/$it" }
-            ?: Regex("^/portfolio/($ID)/agreement$").find(path)?.groupValues?.get(1)?.let { "agreement/$it" }
-            ?: Routes.ORDERS.takeIf { path == "/orders" }
-            ?: Routes.PORTFOLIO.takeIf { path == "/portfolio" }
-            ?: Routes.VERIFICATION.takeIf { path == "/profile/verification" }
-            ?: Routes.BANK_ACCOUNTS.takeIf { path == "/profile/bank-accounts" }
-            ?: Routes.PERSONAL.takeIf { path == "/profile" }
-            ?: Routes.WITHDRAWALS.takeIf { path == "/withdrawals" }
-            ?: Routes.EARNINGS.takeIf { path == "/earnings" }
-            ?: match("/support")?.let { "support-ticket/$it" }
-            ?: Routes.SUPPORT.takeIf { path == "/support" }
-            ?: Routes.NEW_TICKET.takeIf { path == "/support/new" }
-            ?: Regex("^/support/articles/([a-z0-9-]{1,200})$").find(path)?.groupValues?.get(1)?.let { "article/$it" }
-            ?: Routes.PRIVACY.takeIf { path == "/settings/privacy" }
-            ?: Routes.NOTIFICATION_SETTINGS.takeIf { path == "/settings/notifications" }
-            ?: Routes.PASSWORD.takeIf { path == "/settings/password" }
-            ?: Routes.STATEMENTS.takeIf { path == "/statements" }
-            ?: Routes.REFERRALS.takeIf { path == "/referrals" || path.startsWith("/referrals/members/") }
-            ?: Regex("^/referrals/levels/([1-4])$").find(path)?.groupValues?.get(1)?.let { "referral-level/$it" }
-        else -> match("/platform/withdrawals")?.takeIf { user.seesWithdrawals() }?.let { "staff-withdrawal/$it" }
-            ?: match("/platform/kyc")?.takeIf { user.reviewsKyc() }?.let { "kyc/$it" }
-            ?: match("/platform/support")?.takeIf { user.seesTickets() }?.let { "ticket/$it" }
-    } ?: return
-    if (route == Routes.PORTFOLIO || route == Routes.WITHDRAWALS) openTab(route) else navigate(route)
+    val route = match("/withdrawals")?.let { "withdrawal/$it" }
+        ?: match("/orders")?.let { "order/$it" }
+        ?: match("/invest")?.let { "plan/$it" }
+        ?: Regex("^/portfolio/($ID)/agreement$").find(path)?.groupValues?.get(1)?.let { "agreement/$it" }
+        ?: Routes.ORDERS.takeIf { path == "/orders" }
+        ?: Routes.PORTFOLIO.takeIf { path == "/portfolio" }
+        ?: Routes.VERIFICATION.takeIf { path == "/profile/verification" }
+        ?: Routes.BANK_ACCOUNTS.takeIf { path == "/profile/bank-accounts" }
+        ?: Routes.PERSONAL.takeIf { path == "/profile" }
+        ?: Routes.WITHDRAWALS.takeIf { path == "/withdrawals" }
+        ?: Routes.EARNINGS.takeIf { path == "/earnings" }
+        ?: match("/support")?.let { "support-ticket/$it" }
+        ?: Routes.SUPPORT.takeIf { path == "/support" }
+        ?: Routes.NEW_TICKET.takeIf { path == "/support/new" }
+        ?: Regex("^/support/articles/([a-z0-9-]{1,200})$").find(path)?.groupValues?.get(1)?.let { "article/$it" }
+        ?: Routes.PRIVACY.takeIf { path == "/settings/privacy" }
+        ?: Routes.NOTIFICATION_SETTINGS.takeIf { path == "/settings/notifications" }
+        ?: Routes.PASSWORD.takeIf { path == "/settings/password" }
+        ?: Routes.STATEMENTS.takeIf { path == "/statements" }
+        ?: Routes.REFERRALS.takeIf { path == "/referrals" || path.startsWith("/referrals/members/") }
+        ?: Regex("^/referrals/levels/([1-4])$").find(path)?.groupValues?.get(1)?.let { "referral-level/$it" } ?: return false
+    if (route == Routes.PORTFOLIO) openTab(route) else navigate(route)
+    return true
 }
