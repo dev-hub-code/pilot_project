@@ -33,7 +33,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sealease.app.data.AddBankAccountRequest
 import com.sealease.app.data.Address
@@ -442,6 +446,19 @@ private data class KycView(val submission: KycSubmission?, val profile: Profile)
 internal fun formatAadhaar(digits: String?): String = digits?.chunked(4)?.joinToString(" ") ?: "—"
 
 /**
+ * Shows the typed digits grouped in fours while the field itself holds only the digits. Putting the spaces into
+ * the field's value instead leaves the cursor behind each inserted space, so later digits land out of order.
+ */
+internal object AadhaarGrouping : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText =
+        TransformedText(AnnotatedString(formatAadhaar(text.text)), object : OffsetMapping {
+            // A space follows every fourth digit, so digit offset n sits after (n - 1) / 4 spaces.
+            override fun originalToTransformed(offset: Int): Int = if (offset == 0) 0 else offset + (offset - 1) / 4
+            override fun transformedToOriginal(offset: Int): Int = (offset - offset / 5).coerceIn(0, text.length)
+        })
+}
+
+/**
  * Identity verification: Aadhaar with its number, PAN with its number, and a signature, uploaded together or at
  * different times; reviewed once all three are in. As the web's /profile/verification.
  */
@@ -576,10 +593,16 @@ private fun DocumentCard(
             return@SectionCard
         }
         when (kind) {
-            KycDocumentKind.AADHAAR -> FormField(
-                formatAadhaar(number).takeIf { number.isNotEmpty() }.orEmpty(),
-                { number = it.filter(Char::isDigit).take(12); errors = errors - "aadhaarNumber" },
-                "Aadhaar number", error = errors["aadhaarNumber"], keyboard = KeyboardType.Number,
+            KycDocumentKind.AADHAAR -> OutlinedTextField(
+                value = number,
+                onValueChange = { number = it.filter(Char::isDigit).take(12); errors = errors - "aadhaarNumber" },
+                label = { Text("Aadhaar number") },
+                isError = errors["aadhaarNumber"] != null,
+                supportingText = errors["aadhaarNumber"]?.let { { Text(it) } },
+                singleLine = true,
+                visualTransformation = AadhaarGrouping,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
             )
             KycDocumentKind.PAN -> OutlinedTextField(
                 value = number,
