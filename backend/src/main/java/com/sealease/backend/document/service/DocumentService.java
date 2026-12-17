@@ -8,11 +8,15 @@ import com.sealease.backend.document.entity.DocumentPurpose;
 import com.sealease.backend.document.entity.StoredDocument;
 import com.sealease.backend.document.repository.StoredDocumentRepository;
 import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -35,6 +39,8 @@ import java.util.UUID;
 @Service
 @EnableConfigurationProperties(DocumentProperties.class)
 public class DocumentService {
+
+	private static final Logger LOG = LoggerFactory.getLogger(DocumentService.class);
 
 	/** What a new upload may be; PDFs stored before this rule still load. */
 	private static final java.util.Set<String> UPLOADABLE_TYPES = java.util.Set.of("image/jpeg", "image/png");
@@ -62,6 +68,11 @@ public class DocumentService {
 		this.properties = properties;
 		this.clock = clock;
 		this.s3 = s3;
+	}
+
+	/** The bucket, or {@code null} when documents are kept in the database. */
+	S3DocumentStore s3() {
+		return s3;
 	}
 
 	@PreDestroy
@@ -114,6 +125,41 @@ public class DocumentService {
 		}
 		return new DocumentContent(document.getId(), document.getOwnerUserId(), document.getPurpose(),
 				document.getContentType(), bytes);
+	}
+
+	/**
+	 * Deletes a document for good; rows that refer to it must go first. The stored file is deleted only once the
+	 * caller's transaction has committed: deleted earlier, a later failure would roll the row back to point at a file
+	 * that is gone. If deleting the file then fails, the key is logged, to delete by hand (the bucket itself keeps a
+	 * deleted file's old version for 30 days in any case).
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void delete(UUID documentId) {
+		StoredDocument document = documents.findById(documentId).orElse(null);
+		if (document == null) {
+			return;
+		}
+		String key = document.getStorageKey();
+		if (key != null && s3 == null) {
+			throw new IllegalStateException("Document " + documentId + " is in S3, but no bucket is configured");
+		}
+		documents.delete(document);
+		documents.flush();
+		if (key != null) {
+			S3DocumentStore store = s3;
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void afterCommit() {
+					try {
+						store.delete(key);
+					}
+					catch (RuntimeException e) {
+						LOG.error("Document {} was deleted, but not its file in S3: delete key {} by hand", documentId,
+								key, e);
+					}
+				}
+			});
+		}
 	}
 
 	private byte[] encryptedBytes(StoredDocument document) {

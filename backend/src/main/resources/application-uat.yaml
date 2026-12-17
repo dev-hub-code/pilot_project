@@ -1,0 +1,4 @@
+# uat profile: the `uat` branch (promoted from `sit`), which is the production branch:
+# infra/lightsail/deploy.sh deploys origin/uat with SPRING_PROFILES_ACTIVE=uat.
+# It includes the prod profile (spring.profiles.group in application.yaml), so production settings live in one place:
+# application-prod.yaml. Put only uat-specific overrides here.

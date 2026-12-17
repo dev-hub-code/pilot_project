@@ -20,7 +20,7 @@ import java.util.Set;
  */
 class PasswordChangeEnforcementFilter extends OncePerRequestFilter {
 
-	private static final Set<String> ALLOWED = Set.of("/api/v1/auth/password", "/api/v1/auth/me", "/api/v1/auth/logout",
+	private static final Set<String> ALLOWED = Set.of("/api/v1/auth/password", "/api/v1/auth/me", "/api/v1/auth/mfa", "/api/v1/auth/logout",
 			"/api/v1/auth/logout-all", "/api/v1/auth/refresh");
 
 	private final ApiErrorFactory errors;

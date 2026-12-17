@@ -242,6 +242,14 @@ public class LeadService {
 		return page.map(l -> LeadResponse.of(l, owners.get(l.getOwnerId())));
 	}
 
+	/** An employee opens a lead: every view is audited. */
+	@Transactional
+	public LeadDetail view(Viewer viewer, UUID leadId) {
+		LeadDetail detail = detail(viewer, leadId);
+		audit.record(AuditRecord.of(viewer.userId(), AuditAction.LEAD_VIEWED, ENTITY, leadId));
+		return detail;
+	}
+
 	@Transactional(readOnly = true)
 	public LeadDetail detail(Viewer viewer, UUID leadId) {
 		Lead lead = leads.findById(leadId).filter(viewer::sees)

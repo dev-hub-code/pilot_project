@@ -3,42 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { openNotificationAction, readAllNotificationsAction } from "@/features/notifications/actions";
+import { openNotificationAction } from "@/features/notifications/actions";
 import { notificationAction } from "@/features/notifications/labels";
-import type { AppNotification } from "@/types/support";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import {
+  fetchRecent, fetchUnread, markAllRead, notificationRead, selectRecent, selectRecentFailed, selectUnread,
+} from "@/store/notifications-slice";
 
 /** How often the open, visible page checks for new notifications. */
 const POLL_MS = 15_000;
-
-/**
- * The current unread count, or null when it could not be read (offline, server restarting). A session that has ended
- * (signed in on another device, signed out elsewhere) leaves the page for sign-in: the poll is how an open page notices.
- */
-async function fetchUnread(): Promise<number | null> {
-  try {
-    const response = await fetch("/notifications/unread", { cache: "no-store" });
-    if (response.status === 401 || response.redirected) {
-      // A full page load, as on sign-out: the client router's copies of signed-in pages go with it.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign("/session-expired");
-      return null;
-    }
-    if (!response.ok) return null;
-    const body = (await response.json()) as { unread: number | null };
-    return typeof body.unread === "number" ? body.unread : null;
-  } catch {
-    return null;
-  }
-}
-
-async function fetchRecent(): Promise<{ items: AppNotification[]; unread: number } | null> {
-  try {
-    const response = await fetch("/notifications/recent", { cache: "no-store" });
-    return response.ok ? ((await response.json()) as { items: AppNotification[]; unread: number }) : null;
-  } catch {
-    return null;
-  }
-}
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago", then the date. */
 function ago(iso: string, now: number): string {
@@ -52,13 +25,15 @@ function ago(iso: string, now: number): string {
 
 /**
  * The header bell. Its unread badge stays current by polling while the tab is visible, and refreshing on
- * navigation and focus. Clicking it opens the latest notifications in a popup below the icon.
+ * navigation and focus. Clicking it opens the latest notifications in a popup below the icon. The count and the list
+ * live in the Redux store (notifications slice); only whether the popup is open is the bell's own.
  */
-export function NotificationBell({ initial }: { initial: number }) {
-  const [unread, setUnread] = useState(initial);
+export function NotificationBell() {
+  const dispatch = useAppDispatch();
+  const unread = useAppSelector(selectUnread);
+  const recent = useAppSelector(selectRecent);
+  const failed = useAppSelector(selectRecentFailed);
   const [open, setOpen] = useState(false);
-  const [recent, setRecent] = useState<{ items: AppNotification[]; loadedAt: number } | null>(null);
-  const [failed, setFailed] = useState(false);
   const pathname = usePathname();
   // Close the popup once a notification has taken the user to its page. (Closing it on click would remove the
   // clicked notification's form before it is submitted, and the browser would drop the submission.)
@@ -73,12 +48,7 @@ export function NotificationBell({ initial }: { initial: number }) {
 
   // Badge: on every page, every POLL_MS while visible, and when the tab comes back.
   useEffect(() => {
-    let active = true;
-    const update = () => {
-      void fetchUnread().then((count) => {
-        if (active && count !== null) setUnread(count);
-      });
-    };
+    const update = () => void dispatch(fetchUnread());
     const onVisible = () => {
       if (document.visibilityState === "visible") update();
     };
@@ -87,34 +57,20 @@ export function NotificationBell({ initial }: { initial: number }) {
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => {
-      active = false;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
-  }, [pathname]);
+  }, [dispatch, pathname]);
 
   // Popup: load the latest when it opens and keep them fresh while it stays open.
   useEffect(() => {
     if (!open) return;
-    let active = true;
-    const load = () => {
-      void fetchRecent().then((result) => {
-        if (!active) return;
-        setFailed(result === null);
-        if (result) {
-          setRecent({ items: result.items, loadedAt: Date.now() });
-          setUnread(result.unread);
-        }
-      });
-    };
+    const load = () => void dispatch(fetchRecent());
     load();
     const timer = setInterval(load, POLL_MS);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [open]);
+    return () => clearInterval(timer);
+  }, [dispatch, open]);
 
   // Close on outside click and Escape.
   useEffect(() => {
@@ -135,19 +91,6 @@ export function NotificationBell({ initial }: { initial: number }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-
-  /** Shows a clicked notification as read straight away; its form marks it read on the server and opens its page. */
-  function markRead(id: string) {
-    if (!recent?.items.some((n) => n.id === id && !n.read)) return;
-    setUnread((count) => Math.max(0, count - 1));
-    setRecent((r) => r && { ...r, items: r.items.map((n) => (n.id === id ? { ...n, read: true } : n)) });
-  }
-
-  async function markAllRead() {
-    await readAllNotificationsAction();
-    setUnread(0);
-    setRecent((r) => r && { ...r, items: r.items.map((n) => ({ ...n, read: true })) });
-  }
 
   return (
     <div ref={root} className="relative">
@@ -172,7 +115,7 @@ export function NotificationBell({ initial }: { initial: number }) {
               Notifications{unread > 0 && <span className="ml-2 text-xs font-normal text-muted">{unread} unread</span>}
             </p>
             {unread > 0 && (
-              <button type="button" onClick={() => void markAllRead()} className="text-xs text-gold-text hover:underline">
+              <button type="button" onClick={() => void dispatch(markAllRead())} className="text-xs text-gold-text hover:underline">
                 Mark all as read
               </button>
             )}
@@ -188,7 +131,7 @@ export function NotificationBell({ initial }: { initial: number }) {
                   <li key={n.id}>
                     {/* Marks it read and opens what it points at. */}
                     <form action={openNotificationAction.bind(null, n.id, n.link)}>
-                      <button type="submit" onClick={() => markRead(n.id)}
+                      <button type="submit" onClick={() => dispatch(notificationRead(n.id))}
                         className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-background">
                         <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${n.read ? "bg-transparent" : "bg-gold"}`} />
                         <span className="min-w-0 flex-1">

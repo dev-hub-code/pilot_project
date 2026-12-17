@@ -9,11 +9,7 @@ import { isDemoAccount } from "@/lib/server/demo";
 import type { Profile } from "@/types/user";
 
 export async function AppHeader({ session }: { session: Session }) {
-  // The badge is a convenience: a failure here must never break the page.
-  const [unread, me] = await Promise.all([
-    authFetch<{ unread: number }>("/api/v1/notifications/unread-count").then((r) => r.unread, () => 0),
-    authFetch<Profile>("/api/v1/users/me").then((p) => p, () => null),
-  ]);
+  const me = await authFetch<Profile>("/api/v1/users/me").then((p) => p, () => null);
   const name = me ? `${me.firstName} ${me.lastName}`.trim() || me.email : "Account";
   const investor = isInvestor(session.permissions);
   const demo = investor && await isDemoAccount();
@@ -26,7 +22,7 @@ export async function AppHeader({ session }: { session: Session }) {
           <Logo href={investor ? "/dashboard" : "/platform"} compact />
         </div>
         <div className="flex items-center gap-4">
-          <NotificationBell initial={unread} />
+          <NotificationBell />
           <AccountMenu name={name} email={me?.email ?? null} userCode={me?.userCode ?? null} demo={demo} />
         </div>
       </div>

@@ -1,6 +1,6 @@
 # Two private S3 buckets: investors' documents (KYC, bank proofs, ticket attachments, plan photos), and the nightly
-# database backups (backup-db.sh). Each has its own IAM user with only what it needs: the API reads and writes
-# documents; the backup job can add dumps but never read or delete them, so a leaked backup key cannot erase or leak
+# database backups (backup-db.sh) with the server logs (archive-logs.sh). Each has its own IAM user with only what it needs: the API reads and writes
+# documents; the backup jobs can add files but never read or delete them, so a leaked backup key cannot erase or leak
 # the backups. Bucket names carry the account id, as S3 names are global.
 data "aws_caller_identity" "current" {}
 
@@ -14,6 +14,16 @@ variable "backup_retention_days" {
   description = "Database dumps older than this are deleted."
   type        = number
   default     = 14
+}
+
+variable "log_retention_days" {
+  description = "Archived server logs older than this are deleted."
+  type        = number
+  default     = 400
+  validation {
+    condition     = var.log_retention_days >= 365
+    error_message = "India's DPDP Rules, 2025 (rule 6) require logs to be kept for at least a year."
+  }
 }
 
 resource "aws_s3_bucket" "documents" {
@@ -48,17 +58,56 @@ resource "aws_s3_bucket" "backups" {
   bucket = local.backups_bucket
 }
 
-resource "aws_s3_bucket_lifecycle_configuration" "backups" {
+# Versioned too, because adding a file under an existing name replaces it: a leaked backup key could otherwise erase
+# the backups by writing over them. The replaced versions stay recoverable for 30 days.
+resource "aws_s3_bucket_versioning" "backups" {
   bucket = aws_s3_bucket.backups.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "backups" {
+  bucket     = aws_s3_bucket.backups.id
+  depends_on = [aws_s3_bucket_versioning.backups]
   rule {
     id     = "expire-old-dumps"
     status = "Enabled"
-    filter {}
+    filter {
+      prefix = "daily/"
+    }
     expiration {
       days = var.backup_retention_days
     }
+  }
+  rule {
+    id     = "expire-old-logs"
+    status = "Enabled"
+    filter {
+      prefix = "logs/"
+    }
+    expiration {
+      days = var.log_retention_days
+    }
+  }
+  rule {
+    id     = "abort-incomplete-uploads"
+    status = "Enabled"
+    filter {}
     abort_incomplete_multipart_upload {
       days_after_initiation = 1
+    }
+  }
+  # Expired and overwritten files are kept as old versions for 30 days, then deleted (with their delete markers).
+  rule {
+    id     = "expire-old-versions"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+    expiration {
+      expired_object_delete_marker = true
     }
   }
 }
@@ -119,7 +168,7 @@ resource "aws_iam_user_policy" "documents" {
     Version = "2012-10-17"
     Statement = [{
       Effect   = "Allow"
-      Action   = ["s3:GetObject", "s3:PutObject"]
+      Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
       Resource = "${aws_s3_bucket.documents.arn}/*"
     }]
   })

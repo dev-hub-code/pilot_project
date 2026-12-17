@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ColumnChart, type ColumnDatum, type ColumnSeries } from "@/components/charts/column-chart";
 import {
-  Activity, ArrowUpRight, BarChart3, CheckCircle2, Clock, Download, Eye, FileCheck, Globe, IdCard, KeyRound, Landmark, Lock, LogIn,
-  type LucideIcon, MonitorSmartphone, Paperclip, RotateCcwKey, ScrollText, Shield, ShieldAlert, ShieldCheck, Unlock, UserCog, UserX,
+  Activity, ArrowUpRight, BarChart3, CheckCircle2, Clock, Contact, Download, Eye, FileCheck, Globe, IdCard, KeyRound, Landmark, Lock, LogIn,
+  type LucideIcon, MonitorSmartphone, Paperclip, RotateCcwKey, ScrollText, Shield, ShieldAlert, ShieldCheck, Unlock, UserCog, UserRound, UserX,
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AuditList } from "@/features/security/audit-list";
@@ -62,7 +62,7 @@ export default async function SecurityPage({ searchParams }: PageProps<"/platfor
     { icon: MonitorSmartphone, label: "Active sessions", value: t.activeSessions, note: `${t.signedInUsers} people signed in now`, href: null },
     { icon: RotateCcwKey, label: "Password resets", value: t.passwordResets, note: `${t.passwordChanges} password${t.passwordChanges === 1 ? "" : "s"} changed`,
       href: log({ action: "PASSWORD_RESET" }) },
-    { icon: Eye, label: "Personal data opened", value: t.sensitiveAccess, note: "KYC, bank proofs, attachments, reports",
+    { icon: Eye, label: "Personal data opened", value: t.sensitiveAccess, note: "Accounts, KYC, bank proofs, leads, reports",
       href: log({ category: "SENSITIVE_DATA" }) },
     { icon: UserCog, label: "Access & settings changes", value: t.privilegedChanges, note: "Roles, staff, suspensions, money settings",
       href: "#changes" },
@@ -80,6 +80,8 @@ export default async function SecurityPage({ searchParams }: PageProps<"/platfor
     { key: "kycSubmissions", label: "KYC submissions", icon: FileCheck },
     { key: "bankProofs", label: "Bank proofs", icon: Landmark },
     { key: "ticketAttachments", label: "Attachments", icon: Paperclip },
+    { key: "profiles", label: "Account pages", icon: UserRound },
+    { key: "leads", label: "Leads", icon: Contact },
     { key: "reports", label: "Reports", icon: BarChart3 },
     { key: "auditExports", label: "Log exports", icon: Download },
   ] as const;

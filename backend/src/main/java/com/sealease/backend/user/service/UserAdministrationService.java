@@ -104,6 +104,16 @@ public class UserAdministrationService {
 		return detail(userId);
 	}
 
+	/** An employee opens an account's page: every view of someone else's account is audited. */
+	@Transactional
+	public AdminUserDetail view(UUID viewerId, UUID userId, boolean investorsOnly) {
+		AdminUserDetail detail = detail(userId, investorsOnly);
+		if (!viewerId.equals(userId)) {
+			audit.record(AuditRecord.of(viewerId, AuditAction.USER_PROFILE_VIEWED, "USER", userId));
+		}
+		return detail;
+	}
+
 	/**
 	 * Suspends an active account: it is signed out everywhere and, until reactivated, earns nothing - its rent is
 	 * held back (credited on reactivation) and the commission it would earn as an upline is forfeited.
@@ -114,13 +124,23 @@ public class UserAdministrationService {
 				AuditAction.USER_SUSPENDED);
 	}
 
+	/**
+	 * Ends a suspension. One made by someone who may also reopen closed accounts (a super administrator) can only be
+	 * ended by someone who may too, so other administrators cannot undo it.
+	 */
 	@Transactional
 	public AdminUserDetail reactivate(UUID actorId, UUID userId, String reason) {
+		UUID suspendedBy = profiles.findByUserIdForUpdate(userId).map(p -> p.getUser().getStatusChangedBy()).orElse(null);
+		if (suspendedBy != null && authorityGuard.holds(suspendedBy, PermissionCode.USER_DISABLE)
+				&& !authorityGuard.holds(actorId, PermissionCode.USER_DISABLE)) {
+			throw new BusinessException(ErrorCode.FORBIDDEN,
+					"A senior administrator suspended this account, so only a senior administrator can reactivate it");
+		}
 		return changeStatus(actorId, userId, Set.of(UserStatus.SUSPENDED), UserStatus.ACTIVE, reason,
 				AuditAction.USER_REACTIVATED);
 	}
 
-	/** Disables an active or suspended account; it is then blocked as a suspended one is, until enabled. */
+	/** Closes an account because its data is to be deleted. Staff block an account by suspending it, not with this. */
 	@Transactional
 	public AdminUserDetail disable(UUID actorId, UUID userId, String reason) {
 		return changeStatus(actorId, userId, Set.of(UserStatus.ACTIVE, UserStatus.SUSPENDED), UserStatus.DISABLED, reason,

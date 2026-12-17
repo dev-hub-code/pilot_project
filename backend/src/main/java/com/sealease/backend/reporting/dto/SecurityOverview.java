@@ -56,10 +56,11 @@ public record SecurityOverview(
 
 	/** Counts per kind of access in the period. */
 	public record StaffAccess(UserRef staff, long kycDocuments, long kycSubmissions, long bankProofs,
-			long ticketAttachments, long reports, long auditExports, Instant latest) {
+			long ticketAttachments, long profiles, long leads, long reports, long auditExports, Instant latest) {
 
 		public long total() {
-			return kycDocuments + kycSubmissions + bankProofs + ticketAttachments + reports + auditExports;
+			return kycDocuments + kycSubmissions + bankProofs + ticketAttachments + profiles + leads + reports
+					+ auditExports;
 		}
 	}
 

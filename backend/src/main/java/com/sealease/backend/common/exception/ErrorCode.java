@@ -17,6 +17,10 @@ public enum ErrorCode {
 	INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED),
 	TEMPORARY_PASSWORD_EXPIRED(HttpStatus.UNAUTHORIZED),
 	ACCOUNT_LOCKED(HttpStatus.LOCKED),
+	/** The authenticator or recovery code at the second step of a sign-in was wrong. */
+	MFA_CODE_INVALID(HttpStatus.UNAUTHORIZED),
+	/** The second step of a sign-in expired or used up its attempts: sign in again. */
+	MFA_CHALLENGE_EXPIRED(HttpStatus.UNAUTHORIZED),
 	ACCOUNT_DISABLED(HttpStatus.FORBIDDEN),
 	EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN),
 	INVALID_VERIFICATION_TOKEN(HttpStatus.BAD_REQUEST),

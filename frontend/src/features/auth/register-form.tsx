@@ -8,13 +8,21 @@ import { Button } from "@/components/ui/button";
 import { PhoneField } from "@/components/ui/phone-field";
 import { TextField } from "@/components/ui/text-field";
 import { DEFAULT_PHONE_COUNTRY } from "@/lib/phone";
+import { PrivacyConsent } from "@/features/privacy/privacy-consent";
 import type { Country } from "@/types/location";
 import type { FormState } from "@/validators/auth";
 import { registerAction } from "./actions";
 import { NewPasswordFields } from "./new-password-fields";
 
-/** @param countries the country codes the mobile number can be in */
-export function RegisterForm({ referralCode, countries }: { referralCode?: string; countries: Country[] }) {
+/**
+ * @param countries      the country codes the mobile number can be in
+ * @param privacyVersion the privacy notice in force; null while none is published
+ */
+export function RegisterForm({ referralCode, countries, privacyVersion }: {
+  referralCode?: string;
+  countries: Country[];
+  privacyVersion: number | null;
+}) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(registerAction, {});
   const errors = state.fieldErrors ?? {};
 
@@ -98,6 +106,11 @@ export function RegisterForm({ referralCode, countries }: { referralCode?: strin
         </label>
         {errors.acceptTerms && <p id="accept-terms-error" className="text-xs text-rose-600 dark:text-rose-400">{errors.acceptTerms}</p>}
       </div>
+      {privacyVersion !== null && (
+        <PrivacyConsent id="agree-privacy" version={privacyVersion} checked={state.values?.agreePrivacy === "on"} error={errors.agreePrivacy}>
+          I agree to SeaLease using my personal data to open and run my account, as described in the
+        </PrivacyConsent>
+      )}
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? "Creating account…" : "Create account"}
       </Button>

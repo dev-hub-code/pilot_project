@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.sealease.backend.auth.mfa.MfaService;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Duration;
@@ -52,6 +53,9 @@ class AuthControllerTest {
 
 	@MockitoBean
 	private InvestorInvitationService invitations;
+
+	@MockitoBean
+	private MfaService mfa;
 
 	@Test
 	void registrationIsPublicAndReturnsTokens() throws Exception {

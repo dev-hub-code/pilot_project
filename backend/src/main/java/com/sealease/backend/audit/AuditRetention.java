@@ -16,13 +16,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Deletes sign-in events (logins, logouts, failed logins, lockouts, password resets and changes, email verification)
- * once they are older than the retention period. Everything else in the audit log is kept for good.
+ * once they are older than the retention period. Everything else in the audit log is kept for good. The period is at
+ * least a year ({@link #MINIMUM}), as India's DPDP Rules, 2025 (rule 6) require for these logs.
  *
  * <p>The database refuses any other delete: the audit log's trigger lets through only these actions, and only in a
  * transaction that has switched on {@code sealease.audit_retention}, as each batch here does.
  */
 @Service
 public class AuditRetention {
+
+	/** The shortest retention allowed: DPDP Rules, 2025, rule 6 requires access logs to be kept for a year. */
+	public static final Duration MINIMUM = Duration.ofDays(365);
 
 	/** Must match the list in the audit_logs_guard() trigger (V32). */
 	public static final Set<AuditAction> PURGEABLE = Set.of(AuditAction.LOGIN, AuditAction.LOGIN_FAILED,
@@ -45,10 +49,11 @@ public class AuditRetention {
 	private final int batchSize;
 
 	public AuditRetention(JdbcTemplate jdbc, TransactionTemplate transactions, AuditService audit, Clock clock,
-			@Value("${app.audit.sign-in-retention:30d}") Duration keepFor,
+			@Value("${app.audit.sign-in-retention:365d}") Duration keepFor,
 			@Value("${app.audit.purge-batch-size:5000}") int batchSize) {
-		if (keepFor.isNegative() || keepFor.isZero()) {
-			throw new IllegalArgumentException("app.audit.sign-in-retention must be positive");
+		if (keepFor.compareTo(MINIMUM) < 0) {
+			throw new IllegalArgumentException(
+					"app.audit.sign-in-retention must be at least 365 days (DPDP Rules, 2025, rule 6); it is " + keepFor);
 		}
 		this.jdbc = jdbc;
 		this.transactions = transactions;

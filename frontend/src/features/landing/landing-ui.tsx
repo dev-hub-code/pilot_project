@@ -134,12 +134,14 @@ const CTA_TONES = {
 } as const;
 
 /** A call to action. In-page targets ("#plans") use a plain anchor: <Link> skips the scroll when the hash is unchanged. */
-export function CtaLink({ href, children, tone = "primary", arrow = true, className = "" }: {
+export function CtaLink({ href, children, tone = "primary", arrow = true, className = "", download = false }: {
   href: string;
   children: ReactNode;
   tone?: keyof typeof CTA_TONES;
   arrow?: boolean;
   className?: string;
+  /** A file to save (the app): a plain anchor, as the router must not fetch it as a page. */
+  download?: boolean;
 }) {
   const content = (
     <>
@@ -148,6 +150,7 @@ export function CtaLink({ href, children, tone = "primary", arrow = true, classN
     </>
   );
   const classes = `${CTA_BASE} ${CTA_TONES[tone]} ${className}`;
+  if (download) return <a href={href} download className={classes}>{content}</a>;
   return href.startsWith("#")
     ? <a href={href} className={classes}>{content}</a>
     : <Link href={href} className={classes}>{content}</Link>;

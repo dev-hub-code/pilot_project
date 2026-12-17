@@ -8,6 +8,10 @@ import com.sealease.backend.auth.dto.ChangePasswordRequest;
 import com.sealease.backend.auth.dto.ForgotPasswordRequest;
 import com.sealease.backend.auth.dto.CurrentUserResponse;
 import com.sealease.backend.auth.dto.LoginRequest;
+import com.sealease.backend.auth.dto.MfaChallengeResponse;
+import com.sealease.backend.auth.dto.MfaSignInResponse;
+import com.sealease.backend.auth.dto.MfaStatusResponse;
+import com.sealease.backend.auth.dto.MfaVerifyRequest;
 import com.sealease.backend.auth.dto.RefreshTokenRequest;
 import com.sealease.backend.auth.dto.RegisterRequest;
 import com.sealease.backend.auth.dto.RegistrationResponse;
@@ -15,6 +19,7 @@ import com.sealease.backend.auth.dto.ResendVerificationRequest;
 import com.sealease.backend.auth.dto.ResetPasswordRequest;
 import com.sealease.backend.auth.dto.VerifyEmailCodeRequest;
 import com.sealease.backend.auth.dto.VerifyEmailRequest;
+import com.sealease.backend.auth.mfa.MfaService;
 import com.sealease.backend.auth.service.AuthService;
 import com.sealease.backend.auth.service.InvestorInvitationService;
 import com.sealease.backend.auth.service.PasswordResetService;
@@ -22,6 +27,7 @@ import com.sealease.backend.common.web.ClientInfo;
 import com.sealease.backend.security.AuthenticatedUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,12 +44,14 @@ public class AuthController {
 	private final AuthService authService;
 	private final PasswordResetService passwordReset;
 	private final InvestorInvitationService invitations;
+	private final MfaService mfa;
 
 	public AuthController(AuthService authService, PasswordResetService passwordReset,
-			InvestorInvitationService invitations) {
+			InvestorInvitationService invitations, MfaService mfa) {
 		this.authService = authService;
 		this.passwordReset = passwordReset;
 		this.invitations = invitations;
+		this.mfa = mfa;
 	}
 
 	/** 201 with tokens, or 202 with {@link RegistrationResponse} when the email address must be confirmed first. */
@@ -88,9 +96,27 @@ public class AuthController {
 		authService.resendVerificationEmail(request.email(), ClientInfo.from(http));
 	}
 
+	/** 200 with tokens, or 202 with {@link MfaChallengeResponse} when a code from the authenticator app is needed. */
 	@PostMapping("/login")
-	public AuthTokensResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-		return authService.login(request, ClientInfo.from(http));
+	public ResponseEntity<Object> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+		Object result = authService.login(request, ClientInfo.from(http));
+		return ResponseEntity.status(result instanceof MfaChallengeResponse ? HttpStatus.ACCEPTED : HttpStatus.OK)
+			.cacheControl(CacheControl.noStore())
+			.body(result);
+	}
+
+	/** The second step of a sign-in: an authenticator or recovery code for the challenge login returned. */
+	@PostMapping("/mfa/verify")
+	public ResponseEntity<MfaSignInResponse> verifyMfa(@Valid @RequestBody MfaVerifyRequest request,
+			HttpServletRequest http) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+			.body(authService.completeMfa(request, ClientInfo.from(http)));
+	}
+
+	/** The signed-in user's own multi-factor sign-in: on or off, and recovery codes left. */
+	@GetMapping("/mfa")
+	public MfaStatusResponse mfaStatus(AuthenticatedUser user) {
+		return mfa.status(user.userId());
 	}
 
 	@PostMapping("/refresh")

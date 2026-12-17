@@ -36,6 +36,11 @@ class S3DocumentStore implements AutoCloseable {
 		return s3.getObjectAsBytes(b -> b.bucket(bucket).key(key)).asByteArray();
 	}
 
+	/** Deleting a key that is already gone succeeds. The bucket keeps the old version for 30 days. */
+	void delete(String key) {
+		s3.deleteObject(b -> b.bucket(bucket).key(key));
+	}
+
 	@Override
 	public void close() {
 		s3.close();

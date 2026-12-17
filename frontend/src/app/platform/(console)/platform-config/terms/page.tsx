@@ -1,8 +1,9 @@
 import { deniedUnlessInMenu } from "@/components/layout/page-access";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDays, ExternalLink, FileText, History, UsersRound } from "lucide-react";
+import { CalendarDays, ExternalLink, FileText, UsersRound } from "lucide-react";
 import { ConfigPanel, ConfigStat } from "@/features/admin/config-ui";
+import { EarlierVersions } from "@/features/admin/earlier-versions";
 import { TermsForm } from "@/features/admin/terms-form";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { TermsView } from "@/types/terms";
@@ -35,27 +36,7 @@ export default async function AdminTermsPage() {
         <TermsForm title={current?.title ?? "Terms and Conditions"} body={current?.body ?? ""} />
       </ConfigPanel>
 
-      {view.history.length > 1 && (
-        <section aria-labelledby="versions-title" className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
-          <h2 id="versions-title" className="flex items-center gap-3 border-b border-border bg-background/40 px-5 py-4 font-semibold tracking-tight">
-            <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-xl bg-ink text-on-ink shadow-sm dark:bg-gold dark:text-on-gold">
-              <History className="size-[18px]" />
-            </span>
-            Earlier versions <span className="text-sm font-normal text-muted">{view.history.length - 1}</span>
-          </h2>
-          <ol className="divide-y divide-border">
-            {view.history.slice(1).map((t) => (
-              <li key={t.id} className="flex items-center gap-3 px-5 py-3 text-sm opacity-80">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-xs font-semibold tabular-nums ring-1 ring-border">v{t.version}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium break-words">{t.title}</p>
-                  <p className="text-xs text-muted">{formatDateTime(t.createdAt)} · {t.createdByName ?? "As shipped"}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      <EarlierVersions history={view.history} />
     </div>
   );
 }

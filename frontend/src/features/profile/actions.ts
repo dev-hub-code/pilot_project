@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { isInvestor } from "@/lib/permissions";
 import { authFetch, requireSession } from "@/lib/server/auth/session";
 import { type OnboardingStep, getOnboarding } from "@/lib/server/onboarding";
-import { missingPersonalDetails } from "@/features/profile/kyc-labels";
+import { hasAadhaarCard, missingPersonalDetails } from "@/features/profile/kyc-labels";
 import type { IfscLookup, KycSubmission, Profile } from "@/types/user";
 import { failureState } from "@/lib/server/action-errors";
 import { type FormState, firstErrors } from "@/validators/form-state";
@@ -84,20 +84,29 @@ async function continueSetup(finished: "personal" | "identity"): Promise<Onboard
   return next;
 }
 
-/** Aadhaar, PAN or signature: its number field (the signature has none) and file field, as the KYC endpoint takes them. */
+/**
+ * Aadhaar, PAN or signature: its number field (the signature has none) and its file fields, as the KYC endpoint takes
+ * them. The Aadhaar card comes as two images, its front and its back.
+ */
 const KYC_DOCUMENT = {
-  AADHAAR: { label: "Aadhaar", number: "aadhaarNumber", file: "aadhaarCard", missingFile: "Upload your Aadhaar card" },
-  PAN: { label: "PAN", number: "panNumber", file: "panCard", missingFile: "Upload your PAN card" },
-  SIGNATURE: { label: "Signature", number: null, file: "signature", missingFile: "Upload a photo of your signature" },
+  AADHAAR: {
+    label: "Aadhaar", number: "aadhaarNumber",
+    files: [
+      { name: "aadhaarFront", missing: "Upload the front of your Aadhaar card" },
+      { name: "aadhaarBack", missing: "Upload the back of your Aadhaar card" },
+    ],
+  },
+  PAN: { label: "PAN", number: "panNumber", files: [{ name: "panCard", missing: "Upload your PAN card" }] },
+  SIGNATURE: { label: "Signature", number: null, files: [{ name: "signature", missing: "Upload a photo of your signature" }] },
 } as const;
 
 export type KycDocument = keyof typeof KYC_DOCUMENT;
 
 /**
  * Uploads one identity document (with its number) or the signature. They may come at different times; the backend
- * sends them for review once all three are in.
+ * sends them for review once all three are in. {@code underReview}: one is being corrected after that.
  */
-export async function submitKycDocumentAction(document: KycDocument, _previous: FormState, formData: FormData): Promise<FormState> {
+export async function submitKycDocumentAction(document: KycDocument, underReview: boolean, _previous: FormState, formData: FormData): Promise<FormState> {
   // Identity numbers are never echoed back into the form.
   const values = {};
   const fields = KYC_DOCUMENT[document];
@@ -107,14 +116,19 @@ export async function submitKycDocumentAction(document: KycDocument, _previous: 
     if (!parsed.success) return { fieldErrors: { [fields.number]: parsed.error.issues[0]?.message ?? "Check the number" }, values };
     number = parsed.data;
   }
-  const file = formData.get(fields.file);
-  if (!(file instanceof File) || file.size === 0) return { fieldErrors: { [fields.file]: fields.missingFile }, values };
-  const problem = fileProblem(file);
-  if (problem) return { fieldErrors: { [fields.file]: problem }, values };
+  const files: [string, File][] = [];
+  const fileErrors: Record<string, string> = {};
+  for (const { name, missing } of fields.files) {
+    const file = formData.get(name);
+    const problem = !(file instanceof File) || file.size === 0 ? missing : fileProblem(file);
+    if (problem) fileErrors[name] = problem;
+    else files.push([name, file as File]);
+  }
+  if (Object.keys(fileErrors).length > 0) return { fieldErrors: fileErrors, values };
 
   const upload = new FormData();
   upload.append("submission", new Blob([JSON.stringify(fields.number ? { [fields.number]: number } : {})], { type: "application/json" }));
-  upload.append(fields.file, file, file.name);
+  for (const [name, file] of files) upload.append(name, file, file.name);
   let result: KycSubmission;
   try {
     result = await authFetch<KycSubmission>("/api/v1/users/me/kyc", { method: "POST", formData: upload });
@@ -122,11 +136,12 @@ export async function submitKycDocumentAction(document: KycDocument, _previous: 
     return failureState(error, values);
   }
   revalidatePath("/profile", "layout");
+  if (underReview) return { success: `${fields.label} replaced. We will check the new one.` };
   if (result.status === "PENDING") await continueSetup("identity");
   if (result.status === "PENDING") return { success: "Thank you. Your Aadhaar, PAN and signature are in and were sent for review." };
   const has = new Set(result.documents.map((d) => d.purpose));
   const still = [
-    !has.has("KYC_AADHAAR_CARD") && "Aadhaar",
+    !hasAadhaarCard(result) && "Aadhaar",
     !has.has("KYC_PAN_CARD") && "PAN",
     !has.has("KYC_SIGNATURE") && "signature",
   ].filter(Boolean).join(" and ");

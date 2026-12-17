@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { toneFor } from "@/components/ui/status-tones";
 import { TextField } from "@/components/ui/text-field";
 import { LinkButton } from "@/components/ui/link-button";
+import { ACCOUNT_STATUSES, ACCOUNT_STATUS_LABEL } from "@/features/admin/account-status";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { PageResponse } from "@/types/api";
@@ -23,7 +24,6 @@ import { Filter, UserPlus, X } from "lucide-react";
 export const metadata: Metadata = { title: "Investors" };
 
 const options = (values: readonly string[]) => values.map((value) => ({ value, label: humanize(value) }));
-const STATUS = ["ACTIVE", "SUSPENDED", "DISABLED"] as const;
 const KYC = ["NOT_SUBMITTED", "PENDING", "APPROVED", "REJECTED"] as const;
 const EMAIL = ["true", "false"] as const;
 
@@ -41,7 +41,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/platform/u
   const filters = {
     q: typeof params.q === "string" ? params.q.slice(0, 100) : undefined,
     kind: "INVESTOR",
-    status: pick(params.status, STATUS),
+    status: pick(params.status, ACCOUNT_STATUSES),
     kycStatus: pick(params.kycStatus, KYC),
     emailVerified: pick(params.emailVerified, EMAIL),
   };
@@ -63,6 +63,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/platform/u
     { label: "KYC not submitted", href: quick({ kycStatus: "NOT_SUBMITTED" }), on: filters.kycStatus === "NOT_SUBMITTED" && !filters.status && !filters.emailVerified },
     { label: "Email not verified", href: quick({ emailVerified: "false" }), on: filters.emailVerified === "false" && !filters.status && !filters.kycStatus },
     { label: "Suspended", href: quick({ status: "SUSPENDED" }), on: filters.status === "SUSPENDED" && !filters.kycStatus && !filters.emailVerified },
+    { label: "Closed", href: quick({ status: "DISABLED" }), on: filters.status === "DISABLED" && !filters.kycStatus && !filters.emailVerified },
   ];
 
   return (
@@ -92,7 +93,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/platform/u
           <div className="sm:col-span-2">
             <TextField label="Search" name="q" type="search" placeholder="Email, name or ID (SL03500)" defaultValue={filters.q} />
           </div>
-          <SelectField label="Status" name="status" options={options(STATUS)} placeholder="Any" defaultValue={filters.status ?? ""} />
+          <SelectField label="Status" name="status" options={ACCOUNT_STATUSES.map((value) => ({ value, label: ACCOUNT_STATUS_LABEL[value] }))} placeholder="Any" defaultValue={filters.status ?? ""} />
           <SelectField label="KYC" name="kycStatus" options={options(KYC)} placeholder="Any" defaultValue={filters.kycStatus ?? ""} />
           <SelectField label="Email" name="emailVerified" placeholder="Any" defaultValue={filters.emailVerified ?? ""}
             options={[{ value: "true", label: "Verified" }, { value: "false", label: "Not verified" }]} />
@@ -134,7 +135,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/platform/u
               </Cell>
               <Cell>
                 <span className="inline-flex flex-wrap gap-1.5">
-                  <StatusBadge tone={toneFor(user.status)}>{humanize(user.status)}</StatusBadge>
+                  <StatusBadge tone={toneFor(user.status)}>{ACCOUNT_STATUS_LABEL[user.status]}</StatusBadge>
                   {!user.emailVerifiedAt && <StatusBadge tone="warning">Email not verified</StatusBadge>}
                 </span>
               </Cell>

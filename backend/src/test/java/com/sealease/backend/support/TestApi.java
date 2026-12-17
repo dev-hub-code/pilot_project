@@ -1,6 +1,7 @@
 package com.sealease.backend.support;
 
 import com.jayway.jsonpath.JsonPath;
+import com.sealease.backend.auth.mfa.TestAuthenticator;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -68,9 +69,39 @@ public final class TestApi {
 		return new Account(userIdByEmail(email), email, JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken"));
 	}
 
+	/**
+	 * Signs in as a client would. When the account needs a code (staff), finishes the second step with the test
+	 * authenticator, adding one on a first sign-in, so a successful sign-in answers 200 with tokens either way.
+	 */
 	public MvcResult loginResult(String email, String password) throws Exception {
+		MvcResult result = passwordStep(email, password);
+		if (result.getResponse().getStatus() != 202) {
+			return result;
+		}
+		String body = result.getResponse().getContentAsString();
+		String token = JsonPath.read(body, "$.mfaToken");
+		boolean enrolling = JsonPath.read(body, "$.enrollmentRequired");
+		UUID account = userIdByEmail(email);
+		String secret = enrolling ? JsonPath.read(body, "$.secret") : TestAuthenticator.secretOf(account);
+		String code = TestAuthenticator.nextCode(account, secret);
+		MvcResult verified = mfaStep(token, code);
+		if (enrolling && verified.getResponse().getStatus() == 200) {
+			TestAuthenticator.remember(account, secret);
+		}
+		return verified;
+	}
+
+	/** Only the password step of a sign-in: 202 with an MFA challenge for staff. */
+	public MvcResult passwordStep(String email, String password) throws Exception {
 		return mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"))
+			.andReturn();
+	}
+
+	/** The second step of a sign-in. */
+	public MvcResult mfaStep(String mfaToken, String code) throws Exception {
+		return mvc.perform(post("/api/v1/auth/mfa/verify").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"mfaToken\":\"" + mfaToken + "\",\"code\":\"" + code + "\"}"))
 			.andReturn();
 	}
 

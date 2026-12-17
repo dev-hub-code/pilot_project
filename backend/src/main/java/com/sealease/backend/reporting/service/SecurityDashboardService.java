@@ -171,7 +171,8 @@ public class SecurityDashboardService {
 			return new StaffAccess(AuditLogService.ref(e.getKey(), named),
 					n.getOrDefault(AuditAction.KYC_DOCUMENT_VIEWED, 0L), n.getOrDefault(AuditAction.KYC_SUBMISSION_VIEWED, 0L),
 					n.getOrDefault(AuditAction.BANK_ACCOUNT_PROOF_VIEWED, 0L),
-					n.getOrDefault(AuditAction.TICKET_ATTACHMENT_VIEWED, 0L), n.getOrDefault(AuditAction.REPORT_GENERATED, 0L),
+					n.getOrDefault(AuditAction.TICKET_ATTACHMENT_VIEWED, 0L), n.getOrDefault(AuditAction.USER_PROFILE_VIEWED, 0L),
+					n.getOrDefault(AuditAction.LEAD_VIEWED, 0L), n.getOrDefault(AuditAction.REPORT_GENERATED, 0L),
 					n.getOrDefault(AuditAction.AUDIT_LOG_EXPORTED, 0L), latest.get(e.getKey()));
 		}).sorted(Comparator.comparingLong(StaffAccess::total).reversed().thenComparing(StaffAccess::latest,
 				Comparator.reverseOrder())).limit(TOP).toList();

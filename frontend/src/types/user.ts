@@ -32,6 +32,7 @@ export interface Profile {
   kycStatus: KycStatus;
   emailNotifications: boolean;
   smsNotifications: boolean;
+  /** Signs in with a code from an authenticator app (required of staff). */
   twoFactorEnabled: boolean;
 }
 
@@ -39,9 +40,9 @@ export type IdentityDocumentType = "PASSPORT" | "NATIONAL_ID" | "DRIVING_LICENSE
 /** DRAFT until the Aadhaar, the PAN and the signature are all uploaded; PENDING (under review) once they are. */
 export type KycSubmissionStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
 export type DocumentPurpose =
-  | "KYC_AADHAAR_CARD" | "KYC_PAN_CARD" | "KYC_SIGNATURE"
-  // Earlier submissions: Aadhaar as two files, or one identity document with selfie and proof of address.
-  | "KYC_AADHAAR_FRONT" | "KYC_AADHAAR_BACK"
+  | "KYC_AADHAAR_FRONT" | "KYC_AADHAAR_BACK" | "KYC_PAN_CARD" | "KYC_SIGNATURE"
+  // Earlier submissions: Aadhaar as one image with both sides, or one identity document with selfie and proof of address.
+  | "KYC_AADHAAR_CARD"
   | "KYC_IDENTITY_FRONT" | "KYC_IDENTITY_BACK" | "KYC_SELFIE" | "KYC_PROOF_OF_ADDRESS";
 
 /** The reviewer a KYC review or bank-account verification is assigned to; only they may decide it. */

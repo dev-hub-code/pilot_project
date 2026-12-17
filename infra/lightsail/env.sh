@@ -39,7 +39,7 @@ managed='DB_URL|DB_USERNAME|DB_PASSWORD|SPRING_PROFILES_ACTIVE|JWT_ISSUER|JWT_AU
 grep -vE "^($managed)" "$out" > "$out.new" || true
 cat >> "$out.new" <<ENV
 # Set by infra/lightsail/env.sh from Terraform on each run.
-SPRING_PROFILES_ACTIVE=prod
+SPRING_PROFILES_ACTIVE=uat
 DB_URL=$(tf -raw database_url)
 DB_USERNAME=sealease
 DB_PASSWORD=$(tf -raw database_password)

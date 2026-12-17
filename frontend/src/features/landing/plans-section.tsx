@@ -31,7 +31,7 @@ export function PlansSection({ plans, credit }: { plans: PublicPlan[]; credit: s
     {
       icon: CalendarCheck,
       title: "Over the term",
-      body: "Your total is the monthly returns × the months in the term. The amount you invest is not paid back at the end.",
+      body: "Your total is the monthly returns × the months in the term, shown to the rupee before you invest. These payments are your complete return, with no lump sum at the end.",
     },
   ];
 
@@ -75,7 +75,7 @@ export function PlansSection({ plans, credit }: { plans: PublicPlan[]; credit: s
           <ul className="mt-5 space-y-3 text-sm leading-relaxed text-muted">
             <li><strong className="font-semibold text-foreground">Income from real assets.</strong> Your returns come from SeaLease&apos;s container leasing income and are credited to you every month of your term. As with any investment, they depend on that income; this is not a bank deposit.</li>
             <li>
-              <strong className="font-semibold text-foreground">Clear terms, upfront.</strong> You see exactly what a plan pays each month and over its whole term before you invest. Your return is these monthly payments: the amount invested is not paid back, and your investment is complete with the last credit.
+              <strong className="font-semibold text-foreground">Clear terms, upfront.</strong> You see exactly what a plan pays each month and over its whole term before you invest, and your rate is locked in for the whole term. These monthly payments are your complete return: there is no lump sum at the end, and your investment is complete with the last credit.
               {shortfall && ` Longer terms pay more in total; on ${shortfall.plan.title} (${yearsLabel(shortfall.plan.tenureYears)}) the payments come to ${shortfall.percent}% of the amount.`}
             </li>
             <li><strong className="font-semibold text-foreground">No surprises when you withdraw.</strong> Any charge and tax withheld at source (TDS) are shown before you confirm, so you know exactly what reaches your bank.</li>

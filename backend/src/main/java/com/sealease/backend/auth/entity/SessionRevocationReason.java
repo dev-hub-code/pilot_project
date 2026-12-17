@@ -10,5 +10,7 @@ public enum SessionRevocationReason {
 	AUTHORITIES_CHANGED,
 	ACCOUNT_INACTIVE,
 	/** The user signed in again (on another device or browser): one session per user. */
-	SIGNED_IN_ELSEWHERE
+	SIGNED_IN_ELSEWHERE,
+	/** An administrator reset the account's multi-factor sign-in. */
+	MFA_RESET
 }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lan builds only (testing on a phone on the developer's Wi-Fi): plain HTTP is allowed, because the backend on the
+     developer's computer has no certificate. Never used by debug or release builds. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

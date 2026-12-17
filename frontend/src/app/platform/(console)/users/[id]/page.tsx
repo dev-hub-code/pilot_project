@@ -6,15 +6,13 @@ import { Card } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toneFor } from "@/components/ui/status-tones";
 import {
-  disableUserAction,
-  enableUserAction,
-  reactivateUserAction,
   assignBankAccountAction,
   rejectBankAccountAction,
   unassignBankAccountAction,
-  suspendUserAction,
   verifyBankAccountAction,
 } from "@/features/admin/actions";
+import { AccountActions } from "@/features/admin/account-actions";
+import { ACCOUNT_STATUS_LABEL } from "@/features/admin/account-status";
 import { ConfirmForm, ReasonForm } from "@/features/admin/decision-forms";
 import { ReviewAssignment } from "@/features/admin/review-assignment";
 import { Permission, hasPermission } from "@/lib/permissions";
@@ -27,6 +25,9 @@ import type { PageResponse } from "@/types/api";
 import type { Role } from "@/types/auth";
 import type { AdminDownline, AdminReferralView } from "@/types/referral";
 import { DownlineView } from "@/features/admin/downline-view";
+import { MfaCard } from "@/features/admin/mfa-card";
+import { NomineeCard } from "@/features/admin/nominee-card";
+import type { AccountDeletion } from "@/types/privacy";
 import type { UserAuthorities } from "@/types/staff";
 import { formatMoney } from "@/utils/money";
 import type { AdminBankAccount, AdminUserDetail, KycSubmission } from "@/types/user";
@@ -81,6 +82,9 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
   const referralMode = showWithdrawals ? await authFetch<ReferralPayoutMode>(`/api/v1/admin/users/${id}/referral-mode`) : null;
   const { summary, profile } = user;
   const isSelf = session.userId === id;
+  const showAccountActions = !isSelf && !fromBankVerification
+    && [Permission.USER_SUSPEND, Permission.USER_DISABLE, Permission.PRIVACY_REQUEST_MANAGE].some(can);
+  const deletion = showAccountActions ? await authFetch<AccountDeletion>(`/api/v1/admin/users/${id}/deletion`) : null;
 
   return (
     <div className="space-y-6">
@@ -102,7 +106,7 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
               <Mail aria-hidden="true" className="size-4 shrink-0" /><span className="truncate"><EmailText>{summary.email}</EmailText></span>
             </p>
             <div className="flex flex-wrap gap-2">
-              <StatusBadge tone={toneFor(summary.status)}>{humanize(summary.status)}</StatusBadge>
+              <StatusBadge tone={toneFor(summary.status)}>{ACCOUNT_STATUS_LABEL[summary.status]}</StatusBadge>
               {!summary.emailVerifiedAt && <StatusBadge tone="warning">Email not verified</StatusBadge>}
               {summary.investorType && (
                 <StatusBadge tone="neutral">{humanize(summary.investorType)} investor</StatusBadge>
@@ -147,6 +151,8 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
               )}
             </dl>
           </Card>
+
+          {can(Permission.PRIVACY_REQUEST_MANAGE) && !fromBankVerification && !isSelf && <NomineeCard userId={id} />}
 
           {kyc && (
             <Card title="Identity verification history">
@@ -284,41 +290,19 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
               <ResetPasswordForm userId={id} />
             </Card>
           )}
-          {((can(Permission.USER_SUSPEND) && summary.status !== "DISABLED") || can(Permission.USER_DISABLE)) && !isSelf && !fromBankVerification && (
-            <p className="flex items-center gap-2 pt-2 text-xs font-semibold tracking-[0.1em] text-muted uppercase">
-              <ShieldAlert aria-hidden="true" className="size-4" /> Account actions
-            </p>
+          {isStaffAccount && (
+            <MfaCard userId={id} email={summary.email} status={{ enabled: user.profile.twoFactorEnabled }}
+              canReset={can(Permission.USER_MFA_RESET) && !isSelf} />
           )}
-          {can(Permission.USER_SUSPEND) && !isSelf && summary.status !== "DISABLED" && !fromBankVerification && (
-            <Card className={summary.status === "ACTIVE" ? "border-amber-300/60 dark:border-amber-500/30" : ""}
-              title={summary.status === "ACTIVE" ? "Suspend account" : "Reactivate account"}
-              description={summary.status === "ACTIVE"
-                ? "Signs the user out everywhere immediately. While suspended, their returns are held back (paid on reactivation) and they earn no referral commission."
-                : "Returns held back while suspended is credited at the next run."}>
-              {summary.status === "ACTIVE" ? (
-                <ReasonForm action={suspendUserAction.bind(null, id)} label="Reason" submitLabel="Suspend"
-                  confirm={`Suspend ${summary.email}? They will be signed out immediately.`} />
-              ) : (
-                <ReasonForm action={reactivateUserAction.bind(null, id)} label="Reason" submitLabel="Reactivate"
-                  variant="primary" />
-              )}
-            </Card>
+          {deletion && (
+            <>
+              <p className="flex items-center gap-2 pt-2 text-xs font-semibold tracking-[0.1em] text-muted uppercase">
+                <ShieldAlert aria-hidden="true" className="size-4" /> Account actions
+              </p>
+              <AccountActions user={summary} deletion={deletion} canSuspend={can(Permission.USER_SUSPEND)}
+                canReopen={can(Permission.USER_DISABLE)} canAnswerRequests={can(Permission.PRIVACY_REQUEST_MANAGE)} />
+            </>
           )}
-          {can(Permission.USER_DISABLE) && !isSelf && !fromBankVerification && (
-            <Card className={summary.status === "DISABLED" ? "" : "border-rose-300/60 dark:border-rose-500/30"}
-              title={summary.status === "DISABLED" ? "Enable account" : "Disable account"}
-              description={summary.status === "DISABLED"
-                ? "Lets the user sign in again. Returns held back while disabled is credited at the next run."
-                : "Super administrators only. Signs the user out, holds back their returns and stops their referral commission until enabled again."}>
-              {summary.status === "DISABLED" ? (
-                <ReasonForm action={enableUserAction.bind(null, id)} label="Reason" submitLabel="Enable" variant="primary" />
-              ) : (
-                <ReasonForm action={disableUserAction.bind(null, id)} label="Reason" submitLabel="Disable"
-                  confirm={`Disable ${summary.email}? They will be signed out and stop earning until enabled again.`} />
-              )}
-            </Card>
-          )}
-
         </div>
       </div>
     </div>

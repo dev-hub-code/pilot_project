@@ -8,6 +8,9 @@ spring:
     name: sealease-backend
   profiles:
     default: local
+    # uat is the production branch's profile: it runs with the production settings.
+    group:
+      uat: prod
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/sealease}
@@ -98,9 +101,9 @@ spring:
 
   servlet:
     multipart:
-      # At most 3 files per request (Aadhaar, PAN and signature, or support attachments) of app.documents.max-file-size.
+      # At most 4 files per request (Aadhaar front and back, PAN and signature; or 3 support attachments) of app.documents.max-file-size.
       max-file-size: 2MB
-      max-request-size: 8MB
+      max-request-size: 10MB
 
 server:
   port: ${SERVER_PORT:8080}
@@ -151,10 +154,27 @@ springdoc:
 app:
   audit:
     # Sign-in events (logins, logouts, failed logins, lockouts, password resets and changes, email verification) are
-    # deleted once older than this. Every other audit record is kept.
-    sign-in-retention: ${APP_AUDIT_SIGN_IN_RETENTION:30d}
+    # deleted once older than this. Every other audit record is kept. India's DPDP Rules, 2025 (rule 6) require these
+    # logs to be kept for at least a year, so the application refuses to start with less.
+    sign-in-retention: ${APP_AUDIT_SIGN_IN_RETENTION:365d}
     # When the deletion runs each day (in app.display.time-zone).
     purge-cron: ${APP_AUDIT_PURGE_CRON:0 30 3 * * *}
+  privacy:
+    # How long personal data is kept: "1y", "18m", "8y". A period left empty means never deleted. None may be under a
+    # year (DPDP Rules, 2025, rule 8(3)). Deletion cannot be undone, so it has its own switch: with the periods set and
+    # enabled=false, Privacy Requests in the admin console shows what would be deleted.
+    retention:
+      enabled: ${APP_PRIVACY_DELETION_ENABLED:false}
+      # Enquiries that led to no account, from the last contact; and investor invitations never accepted.
+      enquiries: ${APP_PRIVACY_KEEP_ENQUIRIES:}
+      # Support conversations, from when the request was closed.
+      support: ${APP_PRIVACY_KEEP_SUPPORT:}
+      # The profile of an account closed at its owner's request, from its closing.
+      account: ${APP_PRIVACY_KEEP_ACCOUNT:}
+      # Its identity documents, bank details, invoices and agreements, from its closing or last investment.
+      records: ${APP_PRIVACY_KEEP_RECORDS:}
+      # When the deletion runs each day (in app.display.time-zone).
+      cron: ${APP_PRIVACY_DELETION_CRON:0 0 4 * * *}
   approvals:
     # Operations that need a second person. Changed per deployment, never from the admin panel.
     required: ${APP_APPROVALS_REQUIRED:LEDGER_ADJUSTMENT,PAYMENT_REFUND}

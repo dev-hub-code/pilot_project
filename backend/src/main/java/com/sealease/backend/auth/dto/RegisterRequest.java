@@ -28,7 +28,9 @@ public record RegisterRequest(
 		@IsoCountry String phoneCountry,
 		@Pattern(regexp = "^([2-9A-HJ-NP-Z]{8})?$", message = "must be 8 capital letters and digits")
 		String referralCode,
-		@NotNull(message = TERMS) @AssertTrue(message = TERMS) Boolean acceptTerms)
+		@NotNull(message = TERMS) @AssertTrue(message = TERMS) Boolean acceptTerms,
+		/** The version of the privacy notice they were shown and agreed to; required once one is published. */
+		Integer privacyNoticeVersion)
 		implements ValidPhone.Input {
 
 	private static final String TERMS = "Accept the terms and conditions to create an account";

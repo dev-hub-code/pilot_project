@@ -270,6 +270,29 @@ class UserManagementIntegrationTest {
 	}
 
 	@Test
+	void openingSomeoneElsesAccountPageIsAudited() throws Exception {
+		Account investor = api.register();
+		Account employee = api.staff("SALES");
+		Account support = api.staff("SUPPORT");
+		Account admin = api.staff("ADMIN");
+
+		mvc.perform(get("/api/v1/admin/users/{id}", investor.id()).header(HttpHeaders.AUTHORIZATION, support.bearer()))
+			.andExpect(status().isOk());
+		assertThat(jdbc.queryForList("SELECT actor_user_id FROM audit_logs WHERE action = 'USER_PROFILE_VIEWED' AND entity_id = ?",
+				java.util.UUID.class, investor.id().toString())).containsExactly(support.id());
+
+		// Not found for this viewer: nothing was seen, so nothing is recorded.
+		mvc.perform(get("/api/v1/admin/users/{id}", employee.id()).header(HttpHeaders.AUTHORIZATION, support.bearer()))
+			.andExpect(status().isNotFound());
+		assertThat(api.auditCount("USER_PROFILE_VIEWED", employee.id())).isZero();
+
+		// Nor is looking at one's own account.
+		mvc.perform(get("/api/v1/admin/users/{id}", admin.id()).header(HttpHeaders.AUTHORIZATION, admin.bearer()))
+			.andExpect(status().isOk());
+		assertThat(api.auditCount("USER_PROFILE_VIEWED", admin.id())).isZero();
+	}
+
+	@Test
 	void onlyAdminsSeeEmployeesInTheUserDirectory() throws Exception {
 		Account investor = api.register();
 		Account employee = api.staff("SALES");
@@ -380,14 +403,21 @@ class UserManagementIntegrationTest {
 		// Each number comes with its card.
 		submitKyc(investor, Map.of("panCard", jpeg()))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("Upload your Aadhaar card with the Aadhaar number"));
+			.andExpect(jsonPath("$.message").value("Upload the front and back of your Aadhaar card with the Aadhaar number"));
+		// Both sides of the Aadhaar card, always together.
+		submitKyc(investor, IndianIdFixtures.aadhaar(), null, Map.of("aadhaarFront", png()))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("Upload both sides of your Aadhaar card: the back is missing"));
+		submitKyc(investor, null, null, Map.of("aadhaarFront", png(), "aadhaarBack", png()))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.message").value("Enter your Aadhaar number with the Aadhaar card"));
 		submitKyc(investor, null, null, Map.of())
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("Upload your Aadhaar card, your PAN card or your signature"));
 
 		var html = new MockMultipartFile("panCard", "pan.png", "image/png",
 				"<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8));
-		submitKyc(investor, Map.of("aadhaarCard", png(), "panCard", html))
+		submitKyc(investor, Map.of("aadhaarFront", png(), "aadhaarBack", png(), "panCard", html))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("Document KYC_PAN_CARD must be a JPG or PNG image"));
 
@@ -433,7 +463,7 @@ class UserManagementIntegrationTest {
 			.andExpect(jsonPath("$.documents.length()").value(1));
 
 		// The Aadhaar later: still a draft, as the signature is not in yet.
-		submitKyc(investor, IndianIdFixtures.aadhaar(), null, Map.of("aadhaarCard", png()))
+		submitKyc(investor, IndianIdFixtures.aadhaar(), null, Map.of("aadhaarFront", png(), "aadhaarBack", jpeg()))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.id").value(draft))
 			.andExpect(jsonPath("$.status").value("DRAFT"));
@@ -444,12 +474,11 @@ class UserManagementIntegrationTest {
 			.andExpect(jsonPath("$.id").value(draft))
 			.andExpect(jsonPath("$.status").value("PENDING"))
 			.andExpect(jsonPath("$.documents[*].purpose",
-					org.hamcrest.Matchers.containsInAnyOrder("KYC_AADHAAR_CARD", "KYC_PAN_CARD", "KYC_SIGNATURE")));
+					org.hamcrest.Matchers.containsInAnyOrder("KYC_AADHAAR_FRONT", "KYC_AADHAAR_BACK", "KYC_PAN_CARD", "KYC_SIGNATURE")));
 		mvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, investor.bearer()))
 			.andExpect(jsonPath("$.kycStatus").value("PENDING"));
 		mvc.perform(get("/api/v1/admin/kyc").param("size", "200").header(HttpHeaders.AUTHORIZATION, reviewer.bearer()))
 			.andExpect(jsonPath("$.content[*].id", hasItem(draft)));
-		submitKyc(investor, null, IndianIdFixtures.pan(), Map.of("panCard", jpeg())).andExpect(status().isConflict());
 
 		// After a rejection, the next upload starts a new draft.
 		api.assignReview("kyc", draft, reviewer);
@@ -462,6 +491,78 @@ class UserManagementIntegrationTest {
 	}
 
 	@Test
+	void aDocumentCanBeReplacedUntilTheReviewIsDecided() throws Exception {
+		Account investor = api.register();
+		completePersonalDetails(investor);
+		String aadhaar = IndianIdFixtures.aadhaar();
+		String wrongPan = IndianIdFixtures.pan();
+		String before = submitKyc(investor, aadhaar, wrongPan, validKycFiles())
+			.andExpect(jsonPath("$.status").value("PENDING")).andReturn().getResponse().getContentAsString();
+		String submission = JsonPath.read(before, "$.id");
+
+		// Nobody has taken it: the PAN is replaced in place, the rest stays, and it is still under review.
+		String pan = IndianIdFixtures.pan();
+		String after = submitKyc(investor, null, pan, Map.of("panCard", png()))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.id").value(submission))
+			.andExpect(jsonPath("$.status").value("PENDING"))
+			.andExpect(jsonPath("$.panNumber").value(pan))
+			.andExpect(jsonPath("$.aadhaarNumber").value(aadhaar))
+			.andExpect(jsonPath("$.documents.length()").value(4))
+			.andReturn().getResponse().getContentAsString();
+		String panImage = "$.documents[?(@.purpose == 'KYC_PAN_CARD')].id";
+		String signatureImage = "$.documents[?(@.purpose == 'KYC_SIGNATURE')].id";
+		assertThat((Object) JsonPath.read(after, panImage)).isNotEqualTo(JsonPath.read(before, panImage));
+		assertThat((Object) JsonPath.read(after, signatureImage)).isEqualTo(JsonPath.read(before, signatureImage));
+
+		// Another account's number is refused here too, and the replaced one is free again.
+		Account other = api.register();
+		completePersonalDetails(other);
+		submitKyc(other, IndianIdFixtures.aadhaar(), wrongPan, validKycFiles()).andExpect(status().isCreated());
+		submitKyc(investor, null, wrongPan, Map.of("panCard", png())).andExpect(status().isConflict());
+
+		// A reviewer has taken it: replacing a document returns it to the queue and tells them, so they cannot approve
+		// what they have not seen.
+		Account reviewer = api.staff("ADMINISTRATION");
+		kycDecision(reviewer, submission, "assign").andExpect(status().isOk());
+		submitKyc(investor, null, null, Map.of("signature", jpeg())).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.status").value("PENDING"));
+		assertThat(notifications(reviewer, "KYC_CHANGED")).hasSize(1);
+		assertThat(api.auditCount("KYC_UNASSIGNED", submission)).isEqualTo(1);
+		kycDecision(reviewer, submission, "approve").andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("replaced a document")));
+
+		// Once decided, nothing can be replaced.
+		kycDecision(reviewer, submission, "assign").andExpect(status().isOk());
+		kycDecision(reviewer, submission, "approve").andExpect(status().isOk());
+		submitKyc(investor, null, IndianIdFixtures.pan(), Map.of("panCard", png())).andExpect(status().isUnprocessableContent());
+	}
+
+	@Test
+	void aDraftWithTheAadhaarCardAsOneImageNeedsBothSidesBeforeReview() throws Exception {
+		Account investor = api.register();
+		completePersonalDetails(investor);
+		String draft = JsonPath.read(submitKyc(investor, IndianIdFixtures.aadhaar(), IndianIdFixtures.pan(),
+				Map.of("aadhaarFront", png(), "aadhaarBack", png(), "panCard", jpeg()))
+			.andExpect(jsonPath("$.status").value("DRAFT"))
+			.andReturn().getResponse().getContentAsString(), "$.id");
+		// As a draft started before the two sides: the card as one image.
+		jdbc.update("DELETE FROM kyc_documents WHERE submission_id = ?::uuid AND purpose = 'KYC_AADHAAR_BACK'", draft);
+		jdbc.update("UPDATE kyc_documents SET purpose = 'KYC_AADHAAR_CARD' WHERE submission_id = ?::uuid AND purpose = 'KYC_AADHAAR_FRONT'", draft);
+
+		// The signature does not send it for review: the Aadhaar card still needs its two sides.
+		submitKyc(investor, null, null, Map.of("signature", png()))
+			.andExpect(jsonPath("$.id").value(draft))
+			.andExpect(jsonPath("$.status").value("DRAFT"));
+		// Once they are in, it goes, and the two sides take the single image's place.
+		submitKyc(investor, IndianIdFixtures.aadhaar(), null, Map.of("aadhaarFront", png(), "aadhaarBack", png()))
+			.andExpect(jsonPath("$.id").value(draft))
+			.andExpect(jsonPath("$.status").value("PENDING"))
+			.andExpect(jsonPath("$.documents[*].purpose",
+					org.hamcrest.Matchers.containsInAnyOrder("KYC_AADHAAR_FRONT", "KYC_AADHAAR_BACK", "KYC_PAN_CARD", "KYC_SIGNATURE")));
+	}
+
+	@Test
 	void uploadsAreJpgOrPngImagesOfAtMostTwoMegabytes() throws Exception {
 		Account investor = api.register();
 		completePersonalDetails(investor);
@@ -469,14 +570,14 @@ class UserManagementIntegrationTest {
 		// A genuine PDF is refused, like anything that is not a JPG or PNG image.
 		var pdf = new MockMultipartFile("panCard", "pan.pdf", "application/pdf",
 				"%PDF-1.4 e-PAN".getBytes(StandardCharsets.US_ASCII));
-		submitKyc(investor, Map.of("aadhaarCard", png(), "panCard", pdf))
+		submitKyc(investor, Map.of("aadhaarFront", png(), "aadhaarBack", png(), "panCard", pdf))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.message").value("Document KYC_PAN_CARD must be a JPG or PNG image"));
 
 		// Over 2 MB is refused.
 		byte[] large = new byte[2 * 1024 * 1024 + 1];
 		System.arraycopy(PNG_HEADER, 0, large, 0, PNG_HEADER.length);
-		submitKyc(investor, Map.of("aadhaarCard", png(), "panCard", jpeg(),
+		submitKyc(investor, Map.of("aadhaarFront", png(), "aadhaarBack", png(), "panCard", jpeg(),
 				"signature", new MockMultipartFile("signature", "sign.png", "image/png", large)))
 			.andExpect(status().is4xxClientError());
 
@@ -509,11 +610,9 @@ class UserManagementIntegrationTest {
 			.andExpect(jsonPath("$.documentType").doesNotExist())
 			.andExpect(jsonPath("$.reviewedBy").doesNotExist())
 			.andExpect(jsonPath("$.documents[*].purpose",
-					org.hamcrest.Matchers.containsInAnyOrder("KYC_AADHAAR_CARD", "KYC_PAN_CARD", "KYC_SIGNATURE")))
+					org.hamcrest.Matchers.containsInAnyOrder("KYC_AADHAAR_FRONT", "KYC_AADHAAR_BACK", "KYC_PAN_CARD", "KYC_SIGNATURE")))
 			.andReturn().getResponse().getContentAsString(), "$.id");
 
-		// Only one submission under review at a time.
-		submitValidKyc(investor).andExpect(status().isConflict());
 		// The name cannot be changed (at any time).
 		mvc.perform(put("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, investor.bearer())
 				.contentType(MediaType.APPLICATION_JSON).content(profileBody("Someone", null, null)))
@@ -525,7 +624,7 @@ class UserManagementIntegrationTest {
 		assertThat(numbers.values()).allSatisfy(v -> assertThat((String) v).doesNotContain(aadhaar).doesNotContain(pan));
 		byte[] stored = jdbc.queryForObject("""
 				SELECT d.content FROM stored_documents d JOIN kyc_documents k ON k.document_id = d.id
-				WHERE k.submission_id = ?::uuid AND k.purpose = 'KYC_AADHAAR_CARD'
+				WHERE k.submission_id = ?::uuid AND k.purpose = 'KYC_AADHAAR_FRONT'
 				""", byte[].class, submissionId);
 		assertThat(new String(stored, StandardCharsets.ISO_8859_1)).doesNotContain(SECRET_MARKER);
 		assertThat(Arrays.equals(stored, 0, PNG_HEADER.length, PNG_HEADER, 0, PNG_HEADER.length)).isFalse();
@@ -546,7 +645,7 @@ class UserManagementIntegrationTest {
 			.andExpect(jsonPath("$.address.postalCode").value("400020"))
 			.andReturn().getResponse().getContentAsString();
 		String frontId = ((List<String>) JsonPath.read(detail,
-				"$.submission.documents[?(@.purpose == 'KYC_AADHAAR_CARD')].id")).getFirst();
+				"$.submission.documents[?(@.purpose == 'KYC_AADHAAR_FRONT')].id")).getFirst();
 
 		byte[] downloaded = mvc.perform(get("/api/v1/admin/kyc/{id}/documents/{doc}", submissionId, frontId)
 				.header(HttpHeaders.AUTHORIZATION, reviewer.bearer()))
@@ -978,23 +1077,33 @@ class UserManagementIntegrationTest {
 	}
 
 	@Test
-	void onlySuperAdminsDisableAndEnableAccounts() throws Exception {
+	void aSuperAdminsSuspensionIsUndoneOnlyByOne() throws Exception {
 		Account investor = api.register();
 		Account admin = api.staff("ADMIN");
 		Account superAdmin = api.admin();
 
-		statusChange(admin, investor, "disable").andExpect(status().isForbidden());
+		// An administrator's own suspension, any administrator can undo.
 		statusChange(admin, investor, "suspend").andExpect(status().isOk());
-		// A suspended account can be disabled; it then stays disabled until a super administrator enables it.
-		statusChange(superAdmin, investor, "disable").andExpect(status().isOk())
-			.andExpect(jsonPath("$.summary.status").value("DISABLED"));
-		statusChange(admin, investor, "reactivate").andExpect(status().isUnprocessableEntity());
+		statusChange(api.staff("ADMIN"), investor, "reactivate").andExpect(status().isOk());
+
+		statusChange(superAdmin, investor, "suspend").andExpect(status().isOk())
+			.andExpect(jsonPath("$.summary.status").value("SUSPENDED"));
+		statusChange(admin, investor, "reactivate").andExpect(status().isForbidden());
 		mvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, investor.bearer()))
 			.andExpect(status().isUnauthorized());
-		statusChange(admin, investor, "enable").andExpect(status().isForbidden());
-		statusChange(superAdmin, investor, "enable").andExpect(status().isOk())
+		statusChange(superAdmin, investor, "reactivate").andExpect(status().isOk())
 			.andExpect(jsonPath("$.summary.status").value("ACTIVE"));
-		assertThat(api.auditCount("USER_DISABLED", investor.id())).isEqualTo(1);
+	}
+
+	@Test
+	void onlySuperAdminsReopenClosedAccounts() throws Exception {
+		Account investor = api.register();
+		jdbc.update("UPDATE users SET status = 'DISABLED' WHERE id = ?", investor.id());
+		Account admin = api.staff("ADMIN");
+		statusChange(admin, investor, "reactivate").andExpect(status().isUnprocessableEntity());
+		statusChange(admin, investor, "enable").andExpect(status().isForbidden());
+		statusChange(api.admin(), investor, "enable").andExpect(status().isOk())
+			.andExpect(jsonPath("$.summary.status").value("ACTIVE"));
 		assertThat(api.auditCount("USER_ENABLED", investor.id())).isEqualTo(1);
 	}
 
@@ -1109,7 +1218,7 @@ class UserManagementIntegrationTest {
 	}
 
 	private static Map<String, MockMultipartFile> validKycFiles() {
-		return Map.of("aadhaarCard", png(), "panCard", jpeg(), "signature", png());
+		return Map.of("aadhaarFront", png(), "aadhaarBack", png(), "panCard", jpeg(), "signature", png());
 	}
 
 	private ResultActions submitKyc(Account investor, Map<String, MockMultipartFile> files) throws Exception {

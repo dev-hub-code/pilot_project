@@ -34,6 +34,8 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { id: "reconciliation", label: "Reconciliation", href: "/platform/reconciliation", icon: "scale", category: "Finance", requires: [P.FINANCE_VIEW] },
 
   { id: "verification", label: "KYC & Bank Verification", href: "/platform/verification", icon: "check", category: "Compliance", requires: [P.KYC_REVIEW, P.BANK_ACCOUNT_VERIFY] },
+  { id: "privacy-requests", label: "Privacy Requests", href: "/platform/privacy-requests", icon: "shield", category: "Compliance", requires: [P.PRIVACY_REQUEST_MANAGE] },
+  { id: "breach-notices", label: "Breach Notices", href: "/platform/breach-notices", icon: "megaphone", category: "Compliance", requires: [P.BREACH_NOTICE_SEND] },
 
   { id: "leads", label: "CRM & Leads", href: "/platform/leads", icon: "target", category: "Customer Operations", requires: [P.LEAD_VIEW] },
   { id: "support", label: "Support Tickets", href: "/platform/support", icon: "life", category: "Customer Operations", requires: [P.SUPPORT_TICKET_VIEW, P.FINANCE_TICKET_HANDLE] },
@@ -69,6 +71,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { id: "bank-accounts", label: "Company Bank Accounts", href: "/platform/platform-config/company-accounts", icon: "bank", category: "Platform Settings",
     requires: [P.FINANCE_VIEW, P.COMPANY_BANK_ACCOUNT_MANAGE, P.COMPANY_BANK_ACCOUNT_VIEW] },
   { id: "terms", label: "Terms & Conditions", href: "/platform/platform-config/terms", icon: "file", category: "Platform Settings", requires: [P.TERMS_MANAGE] },
+  { id: "privacy", label: "Privacy Notice", href: "/platform/platform-config/privacy", icon: "shield", category: "Platform Settings", requires: [P.TERMS_MANAGE] },
   { id: "agreement", label: "Agreement Templates", href: "/platform/platform-config/agreement", icon: "file", category: "Platform Settings", requires: [P.AGREEMENT_TEMPLATE_MANAGE] },
 
   { id: "security", label: "Security Dashboard", href: "/platform/security", icon: "shield", category: "Security", requires: [P.AUDIT_VIEW, P.SECURITY_VIEW] },
@@ -104,6 +107,7 @@ export function configTabs(permissions: readonly string[]): MenuLink[] {
     { href: "/platform/platform-config/company-accounts", label: "Company accounts",
       show: can(P.FINANCE_VIEW) || can(P.COMPANY_BANK_ACCOUNT_MANAGE) || can(P.COMPANY_BANK_ACCOUNT_VIEW) },
     { href: "/platform/platform-config/terms", label: "Terms", show: can(P.TERMS_MANAGE) },
+    { href: "/platform/platform-config/privacy", label: "Privacy", show: can(P.TERMS_MANAGE) },
     { href: "/platform/platform-config/agreement", label: "Agreement", show: can(P.AGREEMENT_TEMPLATE_MANAGE) },
   ].filter((item) => item.show).map(({ href, label }) => ({ href, label }));
 }

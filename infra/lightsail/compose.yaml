@@ -20,6 +20,8 @@ services:
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The Android app and its release description, published by android/release.sh (not part of a deploy).
+      - ./downloads:/srv/downloads:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on: [frontend]
@@ -32,6 +34,10 @@ services:
       BACKEND_URL: http://backend:8080
       JWT_ISSUER: https://sealease.in
       JWT_AUDIENCE: sealease-api
+      # The homepage offers the app while a release is published here.
+      ANDROID_DOWNLOADS_DIR: /downloads
+    volumes:
+      - ./downloads:/downloads:ro
     depends_on:
       backend: { condition: service_healthy }
     mem_limit: 1g

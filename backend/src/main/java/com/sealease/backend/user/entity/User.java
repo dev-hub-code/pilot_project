@@ -91,6 +91,12 @@ public class User extends BaseEntity {
 		this.passwordChangedAt = now;
 	}
 
+	/** Corrects the name given at registration, which the person cannot change themselves. */
+	public void correctName(String firstName, String lastName) {
+		this.firstName = firstName;
+		this.lastName = lastName;
+	}
+
 	public void markEmailVerified(Instant now) {
 		if (emailVerifiedAt == null) {
 			emailVerifiedAt = now;
@@ -217,12 +223,21 @@ public class User extends BaseEntity {
 		return statusReason;
 	}
 
+	public UUID getStatusChangedBy() {
+		return statusChangedBy;
+	}
+
 	public Instant getStatusChangedAt() {
 		return statusChangedAt;
 	}
 
 	public boolean isMfaEnabled() {
 		return mfaEnabled;
+	}
+
+	/** Mirrors whether the account has an authenticator (the user_mfa row); set only by the MFA service. */
+	public void setMfaEnabled(boolean enabled) {
+		this.mfaEnabled = enabled;
 	}
 
 }

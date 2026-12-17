@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { phoneCountry, validPhone } from "./phone";
+import { privacyAgreed, privacyFields } from "./privacy";
 import { CURRENCY } from "@/lib/currency";
 import { zonedInputToIso } from "@/lib/time-zone";
 
@@ -21,7 +22,8 @@ export const interestSchema = z.object({
   message: optional(2000),
   consent: z.literal("on", { message: "Please agree so we can contact you" }),
   website: z.string().max(200).optional(),
-}).superRefine(validPhone(false));
+  ...privacyFields,
+}).superRefine(validPhone(false)).superRefine(privacyAgreed);
 
 export const leadSchema = z.object({
   firstName: z.string().trim().min(1, "Enter a first name").max(100),

@@ -9,16 +9,21 @@ import com.sealease.backend.auth.dto.AuthTokensResponse;
 import com.sealease.backend.auth.dto.ChangePasswordRequest;
 import com.sealease.backend.auth.dto.CurrentUserResponse;
 import com.sealease.backend.auth.dto.LoginRequest;
+import com.sealease.backend.auth.dto.MfaSignInResponse;
+import com.sealease.backend.auth.dto.MfaVerifyRequest;
 import com.sealease.backend.auth.dto.RegisterRequest;
 import com.sealease.backend.auth.dto.RegistrationResponse;
 import com.sealease.backend.auth.entity.SessionRevocationReason;
 import com.sealease.backend.auth.jwt.AccessTokenService;
+import com.sealease.backend.auth.mfa.MfaService;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.ratelimit.FixedWindowRateLimiter;
 import com.sealease.backend.common.validation.PhoneNumbers;
 import com.sealease.backend.common.web.ClientInfo;
 import com.sealease.backend.demo.service.DemoAccountService;
+import com.sealease.backend.privacy.service.ConsentSource;
+import com.sealease.backend.privacy.service.PrivacyService;
 import com.sealease.backend.terms.service.TermsService;
 import com.sealease.backend.referral.service.ReferralService;
 import com.sealease.backend.role.dto.UserAuthorities;
@@ -53,6 +58,7 @@ public class AuthService {
 
 	private final DemoAccountService demos;
 	private final TermsService terms;
+	private final PrivacyService privacy;
 	private final UserAccountService accounts;
 	private final EmailVerificationService emailVerification;
 	private final UserRoleService userRoles;
@@ -63,6 +69,7 @@ public class AuthService {
 	private final AuthProperties properties;
 	private final TransactionTemplate tx;
 	private final InvestorInvitationService invitations;
+	private final MfaService mfa;
 
 	private final FixedWindowRateLimiter loginPerIp;
 	private final FixedWindowRateLimiter loginPerEmail;
@@ -72,10 +79,11 @@ public class AuthService {
 
 	public AuthService(UserAccountService accounts, EmailVerificationService emailVerification, UserRoleService userRoles,
 			ReferralService referrals, SessionService sessions, AccessTokenService accessTokens, AuditService audit,
-			AuthProperties properties, PlatformTransactionManager transactionManager, DemoAccountService demos, TermsService terms,
-			InvestorInvitationService invitations, Clock clock) {
+			AuthProperties properties, PlatformTransactionManager transactionManager, DemoAccountService demos, TermsService terms, PrivacyService privacy,
+			InvestorInvitationService invitations, MfaService mfa, Clock clock) {
 		this.demos = demos;
 		this.terms = terms;
+		this.privacy = privacy;
 		this.accounts = accounts;
 		this.emailVerification = emailVerification;
 		this.userRoles = userRoles;
@@ -86,6 +94,7 @@ public class AuthService {
 		this.properties = properties;
 		this.tx = new TransactionTemplate(transactionManager);
 		this.invitations = invitations;
+		this.mfa = mfa;
 
 		AuthProperties.RateLimits limits = Objects.requireNonNull(properties.rateLimit(), "app.auth.rate-limit");
 		this.loginPerIp = limiter(limits.loginPerIp(), clock);
@@ -110,6 +119,7 @@ public class AuthService {
 					request.lastName(), PhoneNumbers.require(request.phone(), request.phoneCountry()), !verify);
 			userRoles.grantSystemRole(account.id(), properties.defaultRole());
 			terms.accept(account.id());
+			privacy.agree(account.id(), request.privacyNoticeVersion(), ConsentSource.SIGN_UP);
 			if (request.referralCode() != null && !request.referralCode().isBlank()) {
 				referrals.link(account.id(), request.referralCode());
 			}
@@ -142,7 +152,14 @@ public class AuthService {
 		emailVerification.resend(email, client);
 	}
 
-	public AuthTokensResponse login(LoginRequest request, ClientInfo client) {
+	/**
+	 * Checks the password. Staff, and anyone else with an authenticator app, then need a code from it:
+	 * the answer is a {@link com.sealease.backend.auth.dto.MfaChallengeResponse} to finish with
+	 * {@link #completeMfa}, and no session is opened yet.
+	 *
+	 * @return {@link AuthTokensResponse} or {@link com.sealease.backend.auth.dto.MfaChallengeResponse}
+	 */
+	public Object login(LoginRequest request, ClientInfo client) {
 		String emailKey = EmailNormalizer.normalize(request.email());
 		loginPerIp.acquire(keyOf(client));
 		loginPerEmail.acquire(emailKey);
@@ -151,6 +168,11 @@ public class AuthService {
 		CredentialVerification result = accounts.verifyCredentials(request.email(), request.password());
 		return switch (result) {
 			case CredentialVerification.Verified verified -> {
+				// With a second step the per-address limit stays: knowing the password must not buy unlimited
+				// attempts at the code. It is lifted once the code is right.
+				if (mfa.isRequired(verified.account().id())) {
+					yield mfa.begin(verified.account().id());
+				}
 				loginPerEmail.reset(emailKey);
 				// One session per user: signing in signs out every other device and browser.
 				yield tx.execute(status -> {
@@ -169,6 +191,21 @@ public class AuthService {
 				throw new BusinessException(ErrorCode.TEMPORARY_PASSWORD_EXPIRED,
 						"Your temporary password has expired; ask an administrator for a new one");
 		};
+	}
+
+	/**
+	 * The second step of a sign-in: a code from the authenticator app (or a recovery code) for the challenge the
+	 * password step returned. Opens the session, ending the user's others as any sign-in does.
+	 */
+	public MfaSignInResponse completeMfa(MfaVerifyRequest request, ClientInfo client) {
+		loginPerIp.acquire(keyOf(client));
+		MfaService.Verified verified = mfa.verify(request.mfaToken(), request.code());
+		loginPerEmail.reset(EmailNormalizer.normalize(accounts.getAccount(verified.userId()).email()));
+		AuthTokensResponse tokens = tx.execute(status -> {
+			int ended = sessions.revokeAll(verified.userId(), SessionRevocationReason.SIGNED_IN_ELSEWHERE);
+			return openSession(verified.userId(), client, ended);
+		});
+		return MfaSignInResponse.of(tokens, verified.recoveryCodes());
 	}
 
 	public AuthTokensResponse refresh(String refreshToken, ClientInfo client) {

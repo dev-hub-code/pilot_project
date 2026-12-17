@@ -29,6 +29,8 @@ public enum AuditAction {
 	USER_ROLES_CHANGED,
 
 	PROFILE_UPDATED,
+	/** An employee opened another person's account page, with their contact details. */
+	USER_PROFILE_VIEWED,
 	TAX_INFO_UPDATED,
 	USER_SUSPENDED,
 	USER_REACTIVATED,
@@ -165,6 +167,8 @@ public enum AuditAction {
 	REFERRAL_PAYOUT_MODE_CHOSEN,
 
 	LEAD_CREATED,
+	/** An employee opened a lead, with its contact details and history. */
+	LEAD_VIEWED,
 	LEAD_ASSIGNED,
 	LEAD_WON,
 
@@ -189,9 +193,38 @@ public enum AuditAction {
 	STAFF_ACCOUNT_CREATED,
 	TEMPORARY_PASSWORD_ISSUED,
 
+	/** An account added an authenticator app (multi-factor sign-in). */
+	MFA_ENROLLED,
+	/** A wrong authenticator or recovery code at sign-in. */
+	MFA_VERIFICATION_FAILED,
+	/** A sign-in used a one-time recovery code instead of the authenticator. */
+	MFA_RECOVERY_CODE_USED,
+	/** An administrator removed an account's authenticator; it must set one up again at next sign-in. */
+	MFA_RESET,
+
 	REPORT_GENERATED,
 	AUDIT_LOG_EXPORTED,
 	/** Sign-in events past their retention period were deleted (how many, and up to when). */
-	AUDIT_LOG_PURGED
+	AUDIT_LOG_PURGED,
+
+	/** A new version of the privacy notice was published. */
+	PRIVACY_NOTICE_UPDATED,
+	/** A person agreed to the privacy notice (which version, and where). */
+	PRIVACY_CONSENT_GIVEN,
+	PRIVACY_CONSENT_WITHDRAWN,
+	/** Requests about personal data: made, taken back, and answered by an employee. */
+	PRIVACY_REQUEST_CREATED,
+	PRIVACY_REQUEST_CANCELLED,
+	PRIVACY_REQUEST_CLOSED,
+	/** An employee corrected a name, date of birth or nationality (which of them, not the values). */
+	FIXED_DETAILS_CORRECTED,
+	/** A person downloaded everything held about them. */
+	PERSONAL_DATA_EXPORTED,
+	NOMINEE_CHANGED,
+	NOMINEE_VIEWED,
+	/** The retention job deleted an enquiry, a support conversation, or a closed account's profile or records. */
+	PERSONAL_DATA_ERASED,
+	/** A breach notice was sent to the people affected. */
+	BREACH_NOTICE_SENT
 
 }

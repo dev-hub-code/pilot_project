@@ -85,7 +85,12 @@ it uses the `MAIL_*` SMTP server (Mailpit locally). On the servers notifications
 (`APP_NOTIFICATION_EMAIL_ENABLED=false`); they are shown in the app only. In SendGrid, authenticate the domain (Settings > Sender Authentication >
 Authenticate Your Domain, DNS host GoDaddy) and add the CNAME records it shows in GoDaddy; keep the `_dmarc` record.
 
-Every later deployment is `infra/lightsail/deploy.sh`. It always deploys `main` as pushed to GitHub (`origin/main`),
+**Branches and promotion.** Feature branches are merged into `dev`, then promoted by pull request `dev` → `sit` →
+`uat`. `uat` is the production branch: it is the only one deployed. Each stage has a Spring profile of the same name
+(`application-dev.yaml`, `application-sit.yaml`, `application-uat.yaml`); `uat` includes the `prod` profile, and the
+server runs with `SPRING_PROFILES_ACTIVE=uat`.
+
+Every later deployment is `infra/lightsail/deploy.sh`. It always deploys `uat` as pushed to GitHub (`origin/uat`),
 whatever branch is checked out: it builds the images locally from a clean temporary copy of that commit, copies them
 over SSH (no registry), and restarts the containers. SSH in with the command in `terraform output ssh`; logs:
 `cd /opt/sealease && docker compose logs -f backend`.
@@ -333,7 +338,7 @@ from a secret manager; keep `COOKIE_SECURE` on.
 |-----------------------------------------------------|-------------------------|--------------------------------------|
 | `GET/PUT /api/v1/users/me`                          | authenticated           | Own profile (tax id masked)          |
 | `PUT /api/v1/users/me/tax`                          | authenticated           | Tax residency + tax id (encrypted)   |
-| `GET/POST /api/v1/users/me/kyc`                     | authenticated           | Latest KYC / upload Aadhaar or PAN (multipart; review starts once both are in) |
+| `GET/POST /api/v1/users/me/kyc`                     | authenticated           | Latest KYC / upload Aadhaar (front and back), PAN or signature (multipart; review starts once all are in; each can be replaced until it is decided, which returns a review already taken to the queue) |
 | `GET/POST /api/v1/users/me/bank-accounts`           | `INVESTOR_PORTAL`       | List / add payout account            |
 | `DELETE /…/bank-accounts/{id}`, `PUT /…/{id}/primary` | `INVESTOR_PORTAL`     | Remove / choose primary              |
 | `GET /api/v1/admin/users[/{id}]`                    | `USER_VIEW`             | Directory search, detail             |

@@ -15,7 +15,8 @@ public enum AuditCategory {
 			AuditAction.PASSWORD_RESET_REQUESTED, AuditAction.PASSWORD_RESET, AuditAction.LOGIN,
 			AuditAction.LOGIN_FAILED, AuditAction.ACCOUNT_LOCKED, AuditAction.LOGOUT, AuditAction.LOGOUT_ALL,
 			AuditAction.TOKEN_REFRESH_REUSE_DETECTED, AuditAction.PASSWORD_CHANGE,
-			AuditAction.TEMPORARY_PASSWORD_ISSUED)),
+			AuditAction.TEMPORARY_PASSWORD_ISSUED, AuditAction.MFA_ENROLLED, AuditAction.MFA_VERIFICATION_FAILED,
+			AuditAction.MFA_RECOVERY_CODE_USED)),
 
 	/** Who may do what: roles, staff accounts, suspensions. */
 	ACCESS_CONTROL(EnumSet.of(AuditAction.ROLE_CREATED, AuditAction.ROLE_UPDATED, AuditAction.ROLE_DELETED,
@@ -23,11 +24,13 @@ public enum AuditCategory {
 			AuditAction.DEPARTMENT_CREATED, AuditAction.DEPARTMENT_UPDATED, AuditAction.DEPARTMENT_STAFF_CHANGED,
 			AuditAction.USER_ROLES_CHANGED, AuditAction.STAFF_ACCOUNT_CREATED, AuditAction.USER_SUSPENDED,
 			AuditAction.USER_REACTIVATED, AuditAction.USER_DISABLED, AuditAction.USER_ENABLED,
-			AuditAction.INVESTOR_CLASSIFIED)),
+			AuditAction.INVESTOR_CLASSIFIED, AuditAction.MFA_RESET)),
 
-	/** Staff opening personal documents or taking data out of the platform. */
+	/** Staff opening personal details or documents, or taking data out of the platform. */
 	SENSITIVE_DATA(EnumSet.of(AuditAction.KYC_DOCUMENT_VIEWED, AuditAction.KYC_SUBMISSION_VIEWED,
-			AuditAction.BANK_ACCOUNT_PROOF_VIEWED, AuditAction.TICKET_ATTACHMENT_VIEWED, AuditAction.REPORT_GENERATED,
+			AuditAction.BANK_ACCOUNT_PROOF_VIEWED, AuditAction.TICKET_ATTACHMENT_VIEWED,
+			AuditAction.USER_PROFILE_VIEWED, AuditAction.LEAD_VIEWED, AuditAction.NOMINEE_VIEWED,
+			AuditAction.PERSONAL_DATA_EXPORTED, AuditAction.REPORT_GENERATED,
 			AuditAction.AUDIT_LOG_EXPORTED, AuditAction.AUDIT_LOG_PURGED)),
 
 	/** Identity and bank-account verification. */

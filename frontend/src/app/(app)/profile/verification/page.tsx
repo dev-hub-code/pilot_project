@@ -8,8 +8,9 @@ import { toneFor } from "@/components/ui/status-tones";
 import { KycDocumentForm } from "@/features/profile/kyc-form";
 import { authFetch } from "@/lib/server/auth/session";
 import { requireEmailVerified } from "@/lib/server/onboarding";
+import { getPrivacyNotice } from "@/lib/server/privacy-notice";
 import type { KycSubmission, Profile } from "@/types/user";
-import { formatAadhaar, KYC_DOCUMENT_LABEL, kycNumbers, missingPersonalDetails } from "@/features/profile/kyc-labels";
+import { formatAadhaar, hasAadhaarCard, KYC_DOCUMENT_LABEL, kycNumbers, missingPersonalDetails } from "@/features/profile/kyc-labels";
 import { COUNTRY_OPTIONS } from "@/lib/countries";
 import { formatDateTime, formatDayMonthYear, humanize } from "@/utils/format";
 import {
@@ -23,18 +24,22 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
   await requireEmailVerified();
   const fromPersonal = (await searchParams).step === "personal";
   // The backend answers 204 (no body) when nothing has been uploaded yet.
-  const [submitted, profile] = await Promise.all([
+  const [submitted, profile, privacy] = await Promise.all([
     authFetch<KycSubmission | undefined>("/api/v1/users/me/kyc"),
     authFetch<Profile>("/api/v1/users/me"),
+    getPrivacyNotice(),
   ]);
   const latest = submitted ?? null;
   // A draft holds whichever of Aadhaar, PAN and signature is uploaded so far; nothing is reviewed until all three are in.
   const draft = latest?.status === "DRAFT" ? latest : null;
   const reviewed = latest && latest.status !== "DRAFT" ? latest : null;
+  // Until we decide, a wrong document can still be replaced; not in older submissions with a single identity document.
+  const correctable = latest?.status === "PENDING" && !latest.documentType ? latest : null;
   const canUpload = !latest || latest.status === "REJECTED" || draft !== null;
   const hasSignature = Boolean(draft?.documents.some((d) => d.purpose === "KYC_SIGNATURE"));
+  const hasAadhaar = hasAadhaarCard(draft);
   const stillNeeded = [
-    !draft?.aadhaarNumber && "Aadhaar",
+    !hasAadhaar && "Aadhaar",
     !draft?.panNumber && "PAN",
     !hasSignature && "signature",
   ].filter((item): item is string => Boolean(item));
@@ -100,6 +105,28 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
             </dl>
           </section>
         )}
+        {correctable && (
+          <Card title="Need to correct something?"
+            description="You can replace a document until we finish checking it. If we had already started, we check it again with the new one.">
+            <ol className="space-y-3">
+              <DocumentSlot step={1} icon={Fingerprint} title="Aadhaar card" hint="Two images: the front and the back"
+                uploaded={`Aadhaar ${formatAadhaar(correctable.aadhaarNumber)}`}>
+                <KycDocumentForm document="AADHAAR" replacing underReview />
+              </DocumentSlot>
+              <DocumentSlot step={2} icon={CreditCard} title="PAN card" hint="Your PAN, e.g. ABCDE1234F, and the card"
+                uploaded={`PAN ${correctable.panNumber}`}>
+                <KycDocumentForm document="PAN" replacing underReview />
+              </DocumentSlot>
+              <DocumentSlot step={3} icon={PenLine} title="Signature" hint="Signed on plain white paper" uploaded="Signature image">
+                <KycDocumentForm document="SIGNATURE" replacing underReview />
+              </DocumentSlot>
+            </ol>
+            <p className="mt-4 text-xs text-muted">
+              Name, date of birth or nationality wrong? Ask us to correct it from your{" "}
+              <Link href="/profile" className="font-medium text-gold-text hover:underline">personal details</Link>.
+            </p>
+          </Card>
+        )}
         {canUpload && (
           <Card title={reviewed ? "Upload again" : "Verify your identity"}
             description="Required by regulation before you can invest or withdraw. Upload your Aadhaar, PAN and signature together or one at a time: we review them once all three are in.">
@@ -138,10 +165,18 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
                   </div>
                 </div>
 
+                {privacy && (
+                  <p className="text-xs text-muted">
+                    We use these documents only to verify your identity, as our{" "}
+                    <Link href="/privacy" target="_blank" className="font-medium text-foreground underline decoration-gold decoration-2 underline-offset-4">Privacy notice</Link>{" "}
+                    explains. They are encrypted when stored.
+                  </p>
+                )}
+
                 <ol className="space-y-3">
-                  <DocumentSlot step={1} icon={Fingerprint} title="Aadhaar card" hint="One image showing both sides"
-                    uploaded={draft?.aadhaarNumber ? `Aadhaar ${formatAadhaar(draft.aadhaarNumber)}` : null}>
-                    <KycDocumentForm document="AADHAAR" replacing={Boolean(draft?.aadhaarNumber)} />
+                  <DocumentSlot step={1} icon={Fingerprint} title="Aadhaar card" hint="Two images: the front and the back"
+                    uploaded={hasAadhaar && draft ? `Aadhaar ${formatAadhaar(draft.aadhaarNumber)}` : null}>
+                    <KycDocumentForm document="AADHAAR" replacing={hasAadhaar} />
                   </DocumentSlot>
                   <DocumentSlot step={2} icon={CreditCard} title="PAN card" hint="Your PAN, e.g. ABCDE1234F, and the card"
                     uploaded={draft?.panNumber ? `PAN ${draft.panNumber}` : null}>
@@ -214,13 +249,13 @@ const STATUS_STYLE: Record<"APPROVED" | "PENDING" | "REJECTED", { icon: LucideIc
 
 const NEEDS: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: UserRound, title: "Personal details", text: "Mobile phone, date of birth, nationality and address, completed in your profile." },
-  { icon: Fingerprint, title: "Aadhaar", text: "Your 12-digit number and the card as one image showing both sides." },
+  { icon: Fingerprint, title: "Aadhaar", text: "Your 12-digit number and the card as two images, its front and its back." },
   { icon: CreditCard, title: "PAN", text: "Your PAN, e.g. ABCDE1234F, and your PAN card." },
   { icon: PenLine, title: "Signature", text: "Signed on plain white paper, photographed or scanned." },
   { icon: ImageUp, title: "Clear images", text: "Each file a JPG or PNG, up to 2 MB, clear and readable." },
 ];
 
-/** One document: uploaded (and replaceable while the others are still to come) or still to upload. */
+/** One document: uploaded (and replaceable until we decide) or still to upload. */
 function DocumentSlot({ step, icon: Icon, title, hint, uploaded, children }: {
   step: number;
   icon: LucideIcon;

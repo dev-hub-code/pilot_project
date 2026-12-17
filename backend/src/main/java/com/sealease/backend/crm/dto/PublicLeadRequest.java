@@ -27,6 +27,8 @@ public record PublicLeadRequest(
 		@NotNull LeadInterest interest,
 		@Size(max = 2000) String message,
 		@NotNull @AssertTrue(message = "is required to contact you") Boolean consent,
+		/** The version of the privacy notice they were shown and agreed to; required once one is published. */
+		Integer privacyNoticeVersion,
 		@Size(max = 200) String website) implements ValidPhone.Input {
 
 	@Override
