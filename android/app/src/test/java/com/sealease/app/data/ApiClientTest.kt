@@ -31,6 +31,10 @@ class ApiClientTest {
         json(200, """{"accessToken":"access-2","refreshToken":"refresh-2"}""")
     }
 
+    /** What /auth/login answers: by default as for a staff account, which needs a second step. */
+    private var loginAnswer: () -> MockResponse = { json(202, """{"mfaRequired":true,"mfaToken":"m1","enrollmentRequired":true}""") }
+    private var permissions = "INVESTOR_PORTAL"
+
     @Before
     fun start() {
         server.dispatcher = object : Dispatcher() {
@@ -40,7 +44,9 @@ class ApiClientTest {
                     Thread.sleep(100) // Long enough for concurrent requests to pile up behind it.
                     refreshAnswer()
                 }
-                "/api/v1/auth/login" -> json(202, """{"mfaRequired":true,"mfaToken":"m1","enrollmentRequired":true,"secret":"ABCD","otpauthUri":"otpauth://x"}""")
+                "/api/v1/auth/login" -> loginAnswer()
+                "/api/v1/auth/me" -> json(200, """{"id":"u-1","email":"a@example.test","permissions":["$permissions"]}""")
+                "/api/v1/auth/logout" -> MockResponse.Builder().code(204).build()
                 "/api/v1/notifications/unread-count" ->
                     if (request.headers["Authorization"] == "Bearer access-2") json(200, """{"unread":3,"extra":"ignored"}""")
                     else json(401, """{"status":401,"code":"UNAUTHORIZED","message":"Token expired"}""")
@@ -240,16 +246,61 @@ class ApiClientTest {
     }
 
     @Test
-    fun `sign-in reads a two-step challenge and sends no token`() = runBlocking {
-        val store = MemoryTokenStore(Tokens("access-1", "refresh-1"))
-        val answer = SeaLeaseApi(client(store).apply { restore() }).login(" staff@example.test ", "pw")
+    fun `a staff account is refused at sign-in as a wrong password is`() = runBlocking {
+        val store = MemoryTokenStore()
+        val client = client(store)
+        val session = Session(SeaLeaseApi(client), client)
 
-        assertTrue(answer.mfaRequired)
-        assertTrue(answer.enrollmentRequired)
-        assertEquals("m1", answer.mfaToken)
+        val error = runCatching { session.signIn(" staff@example.test ", "pw") }.exceptionOrNull() as ApiException
+
+        assertEquals(401, error.status)
+        assertEquals("INVALID_CREDENTIALS", error.error?.code)
+        assertFalse(session.state.value is SessionState.SignedIn)
+        assertNull(store.load())
         val request = server.takeRequest()
         assertNull(request.headers["Authorization"])
         assertTrue(request.body!!.utf8().contains("\"email\":\"staff@example.test\""))
+    }
+
+    @Test
+    fun `an investor signs in`() = runBlocking {
+        val store = MemoryTokenStore()
+        val client = client(store)
+        val session = Session(SeaLeaseApi(client), client)
+        loginAnswer = { json(200, """{"accessToken":"access-1","refreshToken":"refresh-1"}""") }
+
+        session.signIn("investor@example.test", "pw")
+
+        assertEquals("u-1", (session.state.value as SessionState.SignedIn).user.id)
+        assertEquals(Tokens("access-1", "refresh-1"), store.load())
+    }
+
+    @Test
+    fun `an account without the investor portal never gets in`() = runBlocking {
+        permissions = "KYC_REVIEW"
+        loginAnswer = { json(200, """{"accessToken":"access-1","refreshToken":"refresh-1"}""") }
+        val store = MemoryTokenStore()
+        val client = client(store)
+        val session = Session(SeaLeaseApi(client), client)
+
+        val error = runCatching { session.signIn("staff@example.test", "pw") }.exceptionOrNull() as ApiException
+
+        assertEquals("INVALID_CREDENTIALS", error.error?.code)
+        assertFalse(session.state.value is SessionState.SignedIn)
+        assertNull(store.load())
+    }
+
+    @Test
+    fun `a staff session saved by an earlier version is ended at launch`() = runBlocking {
+        permissions = "KYC_REVIEW"
+        val store = MemoryTokenStore(Tokens("access-1", "refresh-1"))
+        val client = client(store)
+        val session = Session(SeaLeaseApi(client), client)
+
+        session.restore()
+
+        assertEquals(SessionState.SignedOut(), session.state.value)
+        assertNull(store.load())
     }
 
     @Test

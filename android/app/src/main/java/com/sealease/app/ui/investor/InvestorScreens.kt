@@ -30,16 +30,14 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.unit.dp
-import com.sealease.app.data.CurrentUser
 import com.sealease.app.data.Holding
 import com.sealease.app.data.LeaseAgreement
 import com.sealease.app.data.LeaseRent
-import com.sealease.app.data.Order
 import com.sealease.app.ui.common.Hint
 import com.sealease.app.ui.common.Notice
-import com.sealease.app.ui.common.compareTo
 import com.sealease.app.ui.common.RefreshOnResume
 import com.sealease.app.ui.common.Tone
+import com.sealease.app.ui.common.compareTo
 import com.sealease.app.ui.common.formatPercent
 import com.sealease.app.ui.common.holdingStatusLabel
 import com.sealease.app.ui.common.isPositive
@@ -57,116 +55,15 @@ import com.sealease.app.ui.common.StatusChip
 import com.sealease.app.ui.common.formatDate
 import com.sealease.app.ui.common.formatDateTime
 import com.sealease.app.ui.common.formatMoney
-import com.sealease.app.ui.common.humanize
 import com.sealease.app.ui.common.rememberLoader
 import com.sealease.app.ui.common.toneFor
 import com.sealease.app.ui.common.withdrawalStatusLabel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
-private data class Home(
-    val earnings: com.sealease.app.data.EarningsSummary,
-    val portfolio: com.sealease.app.data.Portfolio,
-    /** Orders still to pay; null when they could not be loaded (the rest of Home still shows). */
-    val unpaid: List<Order>?,
-    /** Identity verification status; null when it could not be loaded. */
-    val kycStatus: String?,
-)
-
-/** Shortcuts from Home to the investor's money and to investing. */
-class HomeActions(
-    val withdrawals: () -> Unit,
-    val invest: () -> Unit,
-    val orders: () -> Unit,
-    val order: (String) -> Unit,
-    val agreement: (String) -> Unit,
-    val account: () -> Unit,
-    val earnings: () -> Unit,
-    val referrals: () -> Unit,
-)
-
-@Composable
-fun InvestorHomeScreen(api: SeaLeaseApi, user: CurrentUser, snackbar: SnackbarHostState, open: HomeActions) {
-    val loader = rememberLoader("home") {
-        coroutineScope {
-            val earnings = async { api.earnings() }
-            val portfolio = async { api.portfolio() }
-            val orders = async { runCatching { api.orders().content.filter { it.payable } }.getOrNull() }
-            val kyc = async { runCatching { api.profile().kycStatus }.getOrNull() }
-            Home(earnings.await(), portfolio.await(), orders.await(), kyc.await())
-        }
-    }
-    RefreshOnResume(loader)
-    LoadedList(loader, snackbar) { home ->
-        item {
-            Text("Hello, ${user.firstName ?: user.displayName}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        }
-        if (!user.emailVerified || (home.kycStatus != null && home.kycStatus != "APPROVED")) {
-            item {
-                Notice(Tone.WARNING) {
-                    Text(when {
-                        !user.emailVerified -> "Confirm your email address to keep using SeaLease."
-                        home.kycStatus == "PENDING" -> "Your identity verification is being reviewed. You can invest and withdraw once it is approved."
-                        home.kycStatus == "REJECTED" -> "Your identity verification was not approved. Please upload your documents again."
-                        else -> "Finish setting up your account to invest and withdraw."
-                    })
-                    if (home.kycStatus != "PENDING" || !user.emailVerified) TextButton(onClick = open.account) { Text("Continue account setup") }
-                }
-            }
-        }
-        item { AgreementPrompt(home.portfolio.holdings, open.agreement) }
-        home.unpaid?.takeIf { it.isNotEmpty() }?.let { unpaid ->
-            item {
-                Notice(Tone.WARNING) {
-                    Text(if (unpaid.size == 1) "1 order is waiting for payment." else "${unpaid.size} orders are waiting for payment.",
-                        fontWeight = FontWeight.SemiBold)
-                    val first = unpaid.first()
-                    Text("${first.orderNumber} · ${formatMoney(first.total)} · pay by ${formatDateTime(first.expiresAt)}",
-                        style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { if (unpaid.size == 1) open.order(first.id) else open.orders() }) {
-                        Text(if (unpaid.size == 1) "Pay now" else "See your orders")
-                    }
-                }
-            }
-        }
-        item {
-            SectionCard("Wallet") {
-                BigFigure("Available to withdraw", formatMoney(home.earnings.balances))
-                Field("Withdrawal in progress", formatMoney(home.earnings.withdrawalInProgress))
-                Field("Withdrawn so far", formatMoney(home.earnings.totalWithdrawn))
-                OutlinedButton(onClick = open.withdrawals, modifier = Modifier.fillMaxWidth()) { Text("Your withdrawals") }
-            }
-        }
-        item {
-            SectionCard("Returns") {
-                Field("Returns paid", formatMoney(home.earnings.rentPaid))
-                if (home.earnings.capitalReturned.isNotEmpty()) Field("Capital returned", formatMoney(home.earnings.capitalReturned))
-                if (home.earnings.referralEarned.isNotEmpty()) Field("Referral income", formatMoney(home.earnings.referralEarned))
-                home.earnings.nextCreditAt?.let { Field("Next credit", formatDateTime(it)) }
-                OutlinedButton(onClick = open.earnings, modifier = Modifier.fillMaxWidth()) { Text("Your earnings") }
-            }
-        }
-        item {
-            SectionCard("Investments") {
-                BigFigure("Invested", formatMoney(home.portfolio.totalsByCurrency))
-                Field("Active plans", home.portfolio.activeHoldings.toString())
-                Button(onClick = open.invest, modifier = Modifier.fillMaxWidth()) { Text("Invest") }
-                OutlinedButton(onClick = open.orders, modifier = Modifier.fillMaxWidth()) { Text("Your orders") }
-            }
-        }
-        item {
-            SectionCard("Invite investors", onClick = open.referrals) {
-                Text("Share your referral link and earn a commission on what the people you invite invest.",
-                    style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = open.referrals) { Text("Your referral link") }
-            }
-        }
-    }
-}
-
 /** Asks the investor to accept the agreements of paid investments: their returns start only once accepted. */
 @Composable
-private fun AgreementPrompt(holdings: List<Holding>, open: (String) -> Unit) {
+internal fun AgreementPrompt(holdings: List<Holding>, open: (String) -> Unit) {
     val toAccept = holdings.filter { it.status == "AWAITING_ACCEPTANCE" }
     val first = toAccept.firstOrNull() ?: return
     Notice(Tone.WARNING) {
@@ -381,7 +278,7 @@ fun WithdrawalsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, go: Withdra
         if (view.history.content.isEmpty()) {
             item { EmptyNote(if (o.canRequest) "No withdrawals yet. Withdrawals you request appear here." else "No withdrawals yet. Your earnings are paid out when our team next makes a withdrawal.") }
         }
-        items(view.history.content, key = { it.id }) { WithdrawalRow(it, investor = true) { go.open(it.id) } }
+        items(view.history.content, key = { it.id }) { WithdrawalRow(it) { go.open(it.id) } }
         view.mode?.let { mode ->
             item { PayoutModeCard(mode, view.policy, o.bankAccounts.any { it.primary }, loader.busy) { chosen ->
                 loader.act(
@@ -429,13 +326,12 @@ private fun PayoutModeCard(
 }
 
 @Composable
-fun WithdrawalRow(w: Withdrawal, investor: Boolean, onClick: () -> Unit) {
+private fun WithdrawalRow(w: Withdrawal, onClick: () -> Unit) {
     SectionCard(onClick = onClick) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(formatMoney(w.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            StatusChip(withdrawalStatusLabel(w.status, investor, w.infoRequested), toneFor(w.status))
+            StatusChip(withdrawalStatusLabel(w.status, w.infoRequested), toneFor(w.status))
         }
-        if (!investor && w.investorName != null) Text("${w.investorName}${w.investorCode?.let { " · $it" }.orEmpty()}")
         Text("${w.reference} · ${formatDate(w.createdAt)}", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -459,7 +355,7 @@ fun WithdrawalDetailScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostS
             SectionCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     BigFigure("Amount", formatMoney(w.amount))
-                    StatusChip(withdrawalStatusLabel(w.status, investor = true, w.infoRequested), toneFor(w.status))
+                    StatusChip(withdrawalStatusLabel(w.status, w.infoRequested), toneFor(w.status))
                 }
                 Field("Reference", w.reference)
                 Field("From", w.balance?.let(::walletLabel))
@@ -504,7 +400,7 @@ fun WithdrawalDetailScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostS
             item {
                 SectionCard("Progress") {
                     view.timeline.forEach { e ->
-                        Field(withdrawalStatusLabel(e.to, investor = true), formatDateTime(e.at))
+                        Field(withdrawalStatusLabel(e.to), formatDateTime(e.at))
                     }
                 }
             }

@@ -1,20 +1,18 @@
 package com.sealease.app.ui.auth
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -32,17 +30,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import com.sealease.app.data.ApiException
 import com.sealease.app.data.Session
-import com.sealease.app.data.SessionState
+import com.sealease.app.ui.common.LogoMark
 import kotlinx.coroutines.launch
 
 /** Runs one sign-in step at a time and turns its failure into a message. */
@@ -65,11 +62,15 @@ internal fun AuthFrame(title: String, subtitle: String? = null, onBack: (() -> U
     }
 }
 
-/** The brand wordmark, spaced out as in the web app's logo. */
+/** The logo: the mark and the spaced-out name, as on the website. */
 @Composable
 private fun Wordmark() {
-    Text("SEALEASE", style = MaterialTheme.typography.titleMedium, letterSpacing = 4.sp,
-        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+    Row(Modifier.clearAndSetSemantics { contentDescription = "SeaLease" },
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        LogoMark(Modifier.size(width = 55.dp, height = 44.dp))
+        Text("SEALEASE", style = MaterialTheme.typography.titleLarge, letterSpacing = 5.sp,
+            color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
 }
 
 /** Where the sign-in screen leads: the other signed-out screens. */
@@ -97,7 +98,7 @@ fun SignInScreen(session: Session, notice: String?, links: SignInLinks, done: St
         }
     }
 
-    AuthFrame("Sign in", "Investors and SeaLease staff sign in here.") {
+    AuthFrame("Sign in", "Sign in to your investor account.") {
         if (done != null) Text(done, color = MaterialTheme.colorScheme.primary)
         if (notice != null) Text(notice, color = MaterialTheme.colorScheme.error)
         OutlinedTextField(
@@ -118,87 +119,6 @@ fun SignInScreen(session: Session, notice: String?, links: SignInLinks, done: St
         TextButton(onClick = links.forgot) { Text("Forgot your password?") }
         OutlinedButton(onClick = links.register, modifier = Modifier.fillMaxWidth()) { Text("Create an account") }
         TextButton(onClick = links.invitation) { Text("Invited by SeaLease? Open your account") }
-    }
-}
-
-@Composable
-fun CodeScreen(session: Session, state: SessionState.NeedsCode) {
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val step = remember { Step() }
-    var code by rememberSaveable { mutableStateOf("") }
-    val challenge = state.challenge
-
-    fun submit() {
-        if (step.running || code.isBlank()) return
-        scope.launch {
-            step.running = true
-            step.error = null
-            try {
-                session.verifyCode(code)
-            } catch (e: ApiException) {
-                step.error = when (e.status) {
-                    400, 401 -> "That code didn't work. Codes change every 30 seconds: try the current one."
-                    else -> e.message
-                }
-            } finally {
-                step.running = false
-            }
-        }
-    }
-
-    AuthFrame(
-        "Two-step sign-in",
-        if (challenge.enrollmentRequired) "Your account needs a code from an authenticator app. Set it up once, then enter the code it shows."
-        else "Enter the 6-digit code from your authenticator app, or one of your recovery codes.",
-    ) {
-        if (challenge.enrollmentRequired) {
-            challenge.otpauthUri?.let { uri ->
-                OutlinedButton(
-                    onClick = {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri.toUri()))
-                        } catch (_: ActivityNotFoundException) {
-                            step.error = "No authenticator app found. Install one (for example Google Authenticator), or type the key below into it."
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Add to authenticator app") }
-            }
-            challenge.secret?.let { secret ->
-                Text("Or type this key into the app:", style = MaterialTheme.typography.bodySmall)
-                SelectionContainer {
-                    Text(secret.chunked(4).joinToString(" "), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-        OutlinedTextField(
-            value = code, onValueChange = { code = it.take(20) }, label = { Text("Code") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        step.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = ::submit, enabled = !step.running && code.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            Text(if (step.running) "Checking…" else "Continue")
-        }
-        TextButton(onClick = session::backToSignIn) { Text("Use a different account") }
-    }
-}
-
-@Composable
-fun RecoveryCodesScreen(session: Session, state: SessionState.ShowRecoveryCodes) {
-    AuthFrame(
-        "Save your recovery codes",
-        "If you lose this phone, each code signs you in once instead of the authenticator app. Write them down or keep " +
-            "them in a password manager: they are not shown again.",
-    ) {
-        SelectionContainer {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                state.codes.forEach { Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium) }
-            }
-        }
-        Button(onClick = session::continueToApp, modifier = Modifier.fillMaxWidth()) { Text("I've saved them") }
     }
 }
 

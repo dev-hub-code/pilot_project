@@ -9,33 +9,49 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sealease.app.alerts.PhoneAlertsNotice
 import com.sealease.app.data.SeaLeaseApi
 import com.sealease.app.ui.common.EmptyNote
+import com.sealease.app.ui.common.Load
 import com.sealease.app.ui.common.LoadedList
+import com.sealease.app.ui.common.RefreshOnResume
 import com.sealease.app.ui.common.SectionCard
 import com.sealease.app.ui.common.formatAgo
 import com.sealease.app.ui.common.rememberLoader
 
 /**
  * The latest notifications. Tapping one marks it read and, when it points at something the app has a screen for,
- * opens that (see [openLink]).
+ * opens that (see [openLink]). New ones appear while it is open: [unread] is the bell's count, which the app keeps
+ * checking, and the list loads again when it no longer matches.
  */
 @Composable
-fun NotificationsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, onUnreadChanged: () -> Unit, openLink: (String) -> Unit) {
+fun NotificationsScreen(api: SeaLeaseApi, unread: Int, snackbar: SnackbarHostState, onUnreadChanged: () -> Unit, openLink: (String) -> Unit) {
     val loader = rememberLoader("notifications") { api.notifications() }
-    LoadedList(loader, snackbar) { page ->
-        val unread = page.content.count { !it.read }
-        if (unread > 0) {
+    val list = rememberLazyListState()
+    RefreshOnResume(loader)
+    val page = (loader.state as? Load.Ready)?.value
+    LaunchedEffect(unread) {
+        if (page != null && page.content.count { !it.read } != unread) loader.refresh()
+    }
+    // A list keeps its place when items are added above it: at the top, show the new ones instead.
+    LaunchedEffect(page?.content?.firstOrNull()?.id) {
+        if (list.firstVisibleItemIndex <= 3) list.scrollToItem(0)
+    }
+    LoadedList(loader, snackbar, listState = list) { page ->
+        item { PhoneAlertsNotice() }
+        if (page.content.any { !it.read }) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { loader.act("All marked as read.", { api.markAllRead() }, onDone = { onUnreadChanged() }) }, enabled = !loader.busy) {
