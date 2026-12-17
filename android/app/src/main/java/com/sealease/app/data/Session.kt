@@ -50,12 +50,25 @@ class Session(private val api: SeaLeaseApi, private val client: ApiClient) {
         }
     }
 
-    suspend fun signIn(email: String, password: String) {
+    /**
+     * Signs in with the password. Returns null when that was enough; the second step's token when the investor turned on
+     * two-step sign-in, to finish with [completeMfa] or [resetMfa].
+     */
+    suspend fun signIn(email: String, password: String): String? {
         val answer = api.login(email, password)
-        // Only staff accounts have a second step; no session was opened.
-        if (answer.mfaRequired) throw refused()
+        if (answer.mfaRequired) {
+            // No session was opened. A staff account's second step is for the website only.
+            return answer.mfaToken?.takeIf { answer.emailReset } ?: throw refused()
+        }
         finish(answer)
+        return null
     }
+
+    /** The second step: a code from the authenticator app, or a recovery code. */
+    suspend fun completeMfa(token: String, code: String) = finish(api.verifyMfa(token, code))
+
+    /** The second step without the authenticator: the emailed code turns two-step sign-in off and signs in. */
+    suspend fun resetMfa(token: String, code: String) = finish(api.resetMfa(token, code))
 
     /**
      * Opens an account. Returns the address to confirm when the account must confirm it before signing in (online

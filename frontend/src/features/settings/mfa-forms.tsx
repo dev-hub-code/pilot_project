@@ -1,0 +1,72 @@
+"use client";
+
+import { useActionState } from "react";
+import { Button } from "@/components/ui/button";
+import { FormFeedback } from "@/components/ui/form-feedback";
+import { TextField } from "@/components/ui/text-field";
+import { AuthenticatorKey, RecoveryCodes } from "@/features/auth/mfa-setup";
+import type { FormState } from "@/validators/form-state";
+import { type MfaSetupState, mfaSetupAction, mfaTurnOffAction } from "./mfa-actions";
+
+/** Turns two-step sign-in on, in steps: the password, the app's first code, and the recovery codes. */
+export function MfaTurnOn() {
+  const [state, formAction, pending] = useActionState<MfaSetupState, FormData>(mfaSetupAction, {});
+  const errors = state.fieldErrors ?? {};
+
+  if (state.recoveryCodes) {
+    return <RecoveryCodes codes={state.recoveryCodes} continueTo="/settings/security?done=on" />;
+  }
+  if (state.setup) {
+    return (
+      <form key={state.setup.token} action={formAction} className="space-y-4" noValidate>
+        <FormFeedback state={state} />
+        <p className="text-muted">
+          Scan this code with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy or 1Password),
+          then enter the 6-digit code it shows.
+        </p>
+        <AuthenticatorKey qrSvg={state.setup.qrSvg} secret={state.setup.secret} account="your email" />
+        <TextField label="Code from the app" name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus required
+          maxLength={7} error={errors.code} />
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" disabled={pending}>{pending ? "Checking…" : "Turn on"}</Button>
+          <Button type="submit" name="step" value="cancel" variant="quiet" disabled={pending}>Cancel</Button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <form key="password" action={formAction} className="space-y-4" noValidate>
+      <FormFeedback state={state} />
+      <p className="text-muted">
+        Optional, and recommended: someone who learns your password still can&apos;t sign in without your phone. Enter your
+        password to set it up.
+      </p>
+      <TextField label="Password" name="password" type="password" autoComplete="current-password" required error={errors.password} />
+      <Button type="submit" disabled={pending}>{pending ? "Checking…" : "Set up two-step sign-in"}</Button>
+    </form>
+  );
+}
+
+/** Turns it off with the password and a code: the app's, a recovery code, or one emailed to someone without their phone. */
+export function MfaTurnOff() {
+  const [state, formAction, pending] = useActionState<FormState, FormData>(mfaTurnOffAction, {});
+  const errors = state.fieldErrors ?? {};
+  return (
+    <form action={formAction} className="space-y-4 border-t border-border pt-5" noValidate>
+      <div className="space-y-1">
+        <h3 className="font-semibold">Turn off or move to a new phone</h3>
+        <p className="text-muted">
+          Enter your password and a code from your app, or one of your recovery codes. To move to a new phone, turn it off
+          and set it up again.
+        </p>
+      </div>
+      <FormFeedback state={state} />
+      <TextField label="Password" name="password" type="password" autoComplete="current-password" required error={errors.password} />
+      <TextField label="Code" name="code" autoComplete="one-time-code" required maxLength={20} error={errors.code} />
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" variant="danger" disabled={pending}>{pending ? "Please wait…" : "Turn off"}</Button>
+        <Button type="submit" name="step" value="send-email" variant="secondary" disabled={pending}>Lost your phone? Email me a code</Button>
+      </div>
+    </form>
+  );
+}

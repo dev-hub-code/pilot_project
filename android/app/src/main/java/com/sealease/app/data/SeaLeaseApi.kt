@@ -10,6 +10,37 @@ class SeaLeaseApi(private val client: ApiClient) {
 
     suspend fun me(): CurrentUser = client.get("/api/v1/auth/me")
 
+    // ---------- Two-step sign-in ----------
+
+    /** The second step of a sign-in: a code from the authenticator app, or a recovery code. */
+    suspend fun verifyMfa(token: String, code: String): LoginResponse =
+        client.postPublic("/api/v1/auth/mfa/verify", MfaVerifyRequest(token, code.trim()))
+
+    /** Emails a code to someone who cannot use their authenticator, once their password was right. */
+    suspend fun requestMfaReset(token: String) {
+        client.postPublic<MfaTokenRequest, Unit>("/api/v1/auth/mfa/reset/request", MfaTokenRequest(token))
+    }
+
+    /** Turns two-step sign-in off with the emailed code, and signs in. */
+    suspend fun resetMfa(token: String, code: String): LoginResponse =
+        client.postPublic("/api/v1/auth/mfa/reset/confirm", MfaVerifyRequest(token, code.trim()))
+
+    suspend fun mfaStatus(): MfaStatus = client.get("/api/v1/auth/mfa")
+
+    suspend fun startMfaSetup(password: String): MfaSetup = client.post("/api/v1/auth/mfa/enroll", MfaEnrollRequest(password))
+
+    suspend fun confirmMfaSetup(token: String, code: String): MfaRecoveryCodes =
+        client.post("/api/v1/auth/mfa/enroll/confirm", MfaVerifyRequest(token, code.trim()))
+
+    /** Emails the signed-in investor a code to turn two-step sign-in off with. */
+    suspend fun emailMfaCode() {
+        client.post<Unit>("/api/v1/auth/mfa/email-code")
+    }
+
+    suspend fun disableMfa(password: String, code: String) {
+        client.post<MfaDisableRequest, Unit>("/api/v1/auth/mfa/disable", MfaDisableRequest(password, code.trim()))
+    }
+
     // ---------------------------------------------------------------------------------------------- sign-up, passwords
 
     /** Tokens when the account can sign in at once; otherwise emailVerificationRequired with the address. */

@@ -9,6 +9,10 @@ import com.sealease.backend.auth.dto.ForgotPasswordRequest;
 import com.sealease.backend.auth.dto.CurrentUserResponse;
 import com.sealease.backend.auth.dto.LoginRequest;
 import com.sealease.backend.auth.dto.MfaChallengeResponse;
+import com.sealease.backend.auth.dto.MfaDisableRequest;
+import com.sealease.backend.auth.dto.MfaEnrollRequest;
+import com.sealease.backend.auth.dto.MfaRecoveryCodesResponse;
+import com.sealease.backend.auth.dto.MfaResetCodeRequest;
 import com.sealease.backend.auth.dto.MfaSignInResponse;
 import com.sealease.backend.auth.dto.MfaStatusResponse;
 import com.sealease.backend.auth.dto.MfaVerifyRequest;
@@ -111,6 +115,50 @@ public class AuthController {
 			HttpServletRequest http) {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
 			.body(authService.completeMfa(request, ClientInfo.from(http)));
+	}
+
+	/** An investor who cannot use their authenticator asks, at the second step of a sign-in, for an emailed code. */
+	@PostMapping("/mfa/reset/request")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public void requestMfaReset(@Valid @RequestBody MfaResetCodeRequest request, HttpServletRequest http) {
+		authService.requestMfaReset(request.mfaToken(), ClientInfo.from(http));
+	}
+
+	/** Turns two-step sign-in off with the emailed code, and signs in. */
+	@PostMapping("/mfa/reset/confirm")
+	public ResponseEntity<AuthTokensResponse> confirmMfaReset(@Valid @RequestBody MfaVerifyRequest request,
+			HttpServletRequest http) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+			.body(authService.completeMfaReset(request, ClientInfo.from(http)));
+	}
+
+	/** An investor starts turning two-step sign-in on: the secret to add to their authenticator app. */
+	@PostMapping("/mfa/enroll")
+	public ResponseEntity<MfaChallengeResponse> enrollMfa(AuthenticatedUser user,
+			@Valid @RequestBody MfaEnrollRequest request) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+			.body(authService.beginMfaEnrollment(user, request.password()));
+	}
+
+	/** Turns it on with the app's first code, and returns the recovery codes. */
+	@PostMapping("/mfa/enroll/confirm")
+	public ResponseEntity<MfaRecoveryCodesResponse> confirmMfaEnrollment(AuthenticatedUser user,
+			@Valid @RequestBody MfaVerifyRequest request) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+			.body(authService.confirmMfaEnrollment(user, request));
+	}
+
+	/** Emails a signed-in investor who lost their authenticator a code to turn two-step sign-in off with. */
+	@PostMapping("/mfa/email-code")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	public void emailMfaCode(AuthenticatedUser user) {
+		authService.emailMfaCode(user);
+	}
+
+	@PostMapping("/mfa/disable")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void disableMfa(AuthenticatedUser user, @Valid @RequestBody MfaDisableRequest request) {
+		authService.disableMfa(user, request);
 	}
 
 	/** The signed-in user's own multi-factor sign-in: on or off, and recovery codes left. */

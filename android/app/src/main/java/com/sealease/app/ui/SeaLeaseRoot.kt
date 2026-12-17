@@ -80,6 +80,7 @@ import com.sealease.app.ui.account.AccountActions
 import com.sealease.app.ui.account.AccountScreen
 import com.sealease.app.ui.account.NotificationSettingsScreen
 import com.sealease.app.ui.account.PasswordScreen
+import com.sealease.app.ui.account.SecurityScreen
 import com.sealease.app.ui.account.PrivacyScreen
 import com.sealease.app.ui.support.ArticleScreen
 import com.sealease.app.ui.support.ArticlesScreen
@@ -154,6 +155,7 @@ private val TITLES = mapOf(
     "article/{slug}" to "Help article",
     Routes.NOTIFICATION_SETTINGS to "Notifications",
     Routes.PASSWORD to "Password",
+    Routes.SECURITY to "Security",
     Routes.PRIVACY to "Privacy",
     Routes.STATEMENTS to "Statements",
     "statement-pdf/{from}/{to}" to "Statement",
@@ -178,6 +180,7 @@ private object Routes {
     const val NEW_TICKET = "support-new"
     const val NOTIFICATION_SETTINGS = "settings-notifications"
     const val PASSWORD = "settings-password"
+    const val SECURITY = "settings-security"
     const val PRIVACY = "settings-privacy"
     const val STATEMENTS = "statements"
     const val REFERRALS = "referrals"
@@ -414,6 +417,7 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
                     support = { nav.navigate(Routes.SUPPORT) },
                     notifications = { nav.navigate(Routes.NOTIFICATION_SETTINGS) },
                     password = { nav.navigate(Routes.PASSWORD) },
+                    security = { nav.navigate(Routes.SECURITY) },
                     privacy = { nav.navigate(Routes.PRIVACY) },
                     signOut = { scope.launch { session.signOut() } },
                 ))
@@ -468,6 +472,7 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
             }
             composable(Routes.NOTIFICATION_SETTINGS) { NotificationSettingsScreen(api, snackbar) }
             composable(Routes.PASSWORD) { PasswordScreen(api, session, snackbar, done = { nav.popBackStack() }) }
+            composable(Routes.SECURITY) { SecurityScreen(api, snackbar) }
             composable(Routes.PRIVACY) { PrivacyScreen(api, snackbar) }
             composable(Routes.BANK_ACCOUNTS) { BankAccountsScreen(api, snackbar, openVerification = { nav.navigate(Routes.VERIFICATION) }) }
         }
@@ -528,6 +533,7 @@ private fun NavHostController.openLink(link: String): Boolean {
         ?: Routes.PRIVACY.takeIf { path == "/settings/privacy" }
         ?: Routes.NOTIFICATION_SETTINGS.takeIf { path == "/settings/notifications" }
         ?: Routes.PASSWORD.takeIf { path == "/settings/password" }
+        ?: Routes.SECURITY.takeIf { path == "/settings/security" }
         ?: Routes.STATEMENTS.takeIf { path == "/statements" }
         ?: Routes.REFERRALS.takeIf { path == "/referrals" || path.startsWith("/referrals/members/") }
         ?: Regex("^/referrals/levels/([1-4])$").find(path)?.groupValues?.get(1)?.let { "referral-level/$it" } ?: return false

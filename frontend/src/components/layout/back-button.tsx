@@ -55,7 +55,7 @@ const PAGES = [
   "/dashboard", "/invest", "/invest/[id]", "/orders", "/orders/[id]", "/orders/[id]/invoice",
   "/portfolio", "/earnings", "/statements", "/referrals", "/withdrawals", "/support", "/support/new", "/support/[id]",
   "/notifications", "/profile", "/profile/bank-accounts", "/profile/verification", "/settings",
-  "/settings/notifications", "/settings/password", "/settings/privacy",
+  "/settings/notifications", "/settings/password", "/settings/security", "/settings/privacy",
 ].map((page) => new RegExp(`^${page.replaceAll("[id]", "[^/]+")}$`));
 
 /** The nearest page above a path: "/portfolio/1/agreement" → "/portfolio", "/support/1" → "/support". */

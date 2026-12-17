@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sealease.app.data.ApiException
+import com.sealease.app.data.SeaLeaseApi
 import com.sealease.app.data.Session
 import com.sealease.app.ui.common.LogoMark
 import kotlinx.coroutines.launch
@@ -77,11 +79,21 @@ private fun Wordmark() {
 class SignInLinks(val forgot: () -> Unit, val register: () -> Unit, val invitation: () -> Unit)
 
 @Composable
-fun SignInScreen(session: Session, notice: String?, links: SignInLinks, done: String? = null) {
+fun SignInScreen(api: SeaLeaseApi, session: Session, notice: String?, links: SignInLinks, done: String? = null) {
     val scope = rememberCoroutineScope()
     val step = remember { Step() }
     var email by rememberSaveable { mutableStateOf("") }
     val password = rememberTextFieldState()
+    // Set once the password was right and the account has two-step sign-in on.
+    var mfaToken by rememberSaveable { mutableStateOf<String?>(null) }
+
+    mfaToken?.let { token ->
+        MfaStepScreen(session, api, token, email.trim(), back = { message ->
+            mfaToken = null
+            step.error = message
+        })
+        return
+    }
 
     fun submit() {
         if (step.running || email.isBlank() || password.text.isEmpty()) return
@@ -89,7 +101,8 @@ fun SignInScreen(session: Session, notice: String?, links: SignInLinks, done: St
             step.running = true
             step.error = null
             try {
-                session.signIn(email, password.text.toString())
+                mfaToken = session.signIn(email, password.text.toString())
+                if (mfaToken != null) password.clearText()
             } catch (e: ApiException) {
                 step.error = authMessage(e) ?: if (e.status == 401) "That email and password don't match an account." else e.message
             } finally {

@@ -42,7 +42,7 @@ const MESSAGES: Record<string, string> = {
   MFA_CHALLENGE_EXPIRED: "This sign-in expired or had too many wrong codes. Please sign in again.",
 };
 
-/** The password was right and a code from the authenticator app is needed (staff accounts). */
+/** The password was right and a code from the authenticator app is needed (staff, and investors who turned it on). */
 interface MfaChallenge {
   mfaRequired: true;
   mfaToken: string;
@@ -50,6 +50,8 @@ interface MfaChallenge {
   enrollmentRequired: boolean;
   secret: string | null;
   otpauthUri: string | null;
+  /** An investor's account: it may be emailed a code when the app is lost. Staff ask an administrator. */
+  emailReset: boolean;
 }
 
 /** The sign-in form's state: the password step, then the code step, then (after adding an app) the recovery codes. */
@@ -60,6 +62,10 @@ export type LoginState = FormState & {
     enrollment: boolean;
     secret?: string;
     qrSvg?: string;
+    /** Whether a lost app can be reset by email (investors). */
+    emailReset?: boolean;
+    /** A reset code was emailed: it is asked for instead of the app's. */
+    emailSent?: boolean;
   };
   /** Shown once after an authenticator was added; the session is already open. */
   recoveryCodes?: string[];
@@ -86,9 +92,11 @@ export async function loginAction(_previous: LoginState, formData: FormData): Pr
       headers: clientHeaders,
     });
     if ("mfaRequired" in result) {
-      // Only staff accounts need a code, so the investor page answers as it would a wrong password. No session was
-      // opened, so there is nothing to revoke.
-      if (!staffPortal) return { error: MESSAGES.INVALID_CREDENTIALS, values };
+      // Each page refuses the other kind of account before its code step, as finishSignIn does after it: the investor
+      // page as it would a wrong password. No session was opened, so there is nothing to revoke.
+      if (staffPortal === result.emailReset) {
+        return { error: staffPortal ? STAFF_ONLY_MESSAGE : MESSAGES.INVALID_CREDENTIALS, values };
+      }
       return { values, mfa: mfaStep(result) };
     }
     const finished = await finishSignIn(result, staffPortal, clientHeaders, formData.get("next"));
@@ -102,7 +110,7 @@ export async function loginAction(_previous: LoginState, formData: FormData): Pr
 
 function mfaStep(challenge: MfaChallenge): NonNullable<LoginState["mfa"]> {
   if (!challenge.enrollmentRequired || !challenge.secret || !challenge.otpauthUri) {
-    return { token: challenge.mfaToken, enrollment: false };
+    return { token: challenge.mfaToken, enrollment: false, emailReset: challenge.emailReset };
   }
   return {
     token: challenge.mfaToken,
@@ -133,14 +141,70 @@ async function finishSignIn(tokens: AuthTokens, staffPortal: boolean, clientHead
   return { target: staffPortal === isStaffPath(wanted) ? wanted : home };
 }
 
+/** The second step of a sign-in; the button pressed says which part of it ("step", none for the app's code). */
+export async function mfaStepAction(previous: LoginState, formData: FormData): Promise<LoginState> {
+  switch (formData.get("step")) {
+    case "send-email": return sendMfaResetCode(previous);
+    case "reset": return resetMfaByEmail(previous, formData);
+    case "use-app": return previous.mfa ? { values: previous.values, mfa: { ...previous.mfa, emailSent: false } } : previous;
+    default: return verifyMfaCode(previous, formData);
+  }
+}
+
+/** Emails an investor who lost their authenticator app a code to turn two-step sign-in off with. */
+async function sendMfaResetCode(previous: LoginState): Promise<LoginState> {
+  if (!previous.mfa) return { error: MESSAGES.MFA_CHALLENGE_EXPIRED, values: previous.values };
+  const { values, mfa } = previous;
+  try {
+    await backendFetch<void>("/api/v1/auth/mfa/reset/request", {
+      method: "POST",
+      json: { mfaToken: mfa.token },
+      headers: forwardedClientHeaders(await headers()),
+    });
+  } catch (error) {
+    if (isExpiredStep(error)) return { error: describe(error), values };
+    return { error: describe(error), values, mfa };
+  }
+  return { success: "A code is on its way. Check your inbox and spam folder.", values, mfa: { ...mfa, emailSent: true } };
+}
+
+/** The emailed code: two-step sign-in is turned off, and the investor lands where they can set it up again. */
+async function resetMfaByEmail(previous: LoginState, formData: FormData): Promise<LoginState> {
+  if (!previous.mfa) return { error: MESSAGES.MFA_CHALLENGE_EXPIRED, values: previous.values };
+  const { values, mfa } = previous;
+  const code = String(formData.get("code") ?? "").replace(/\s/g, "");
+  if (!/^\d{6}$/.test(code)) return { values, mfa, fieldErrors: { code: "Enter the 6-digit code from the email" } };
+  try {
+    const clientHeaders = forwardedClientHeaders(await headers());
+    const tokens = await backendFetch<AuthTokens>("/api/v1/auth/mfa/reset/confirm", {
+      method: "POST",
+      json: { mfaToken: mfa.token, code },
+      headers: clientHeaders,
+    });
+    const finished = await finishSignIn(tokens, false, clientHeaders, null);
+    if ("error" in finished) return { error: finished.error, values };
+  } catch (error) {
+    if (error instanceof BackendError && error.apiError?.code === "INVALID_RESET_CODE") {
+      return { values, mfa, fieldErrors: { code: `${error.apiError.message}.` } };
+    }
+    if (isExpiredStep(error)) return { error: describe(error), values };
+    return { error: describe(error), values, mfa };
+  }
+  redirect("/settings/security?done=reset");
+}
+
+function isExpiredStep(error: unknown): boolean {
+  return error instanceof BackendError && error.apiError?.code === "MFA_CHALLENGE_EXPIRED";
+}
+
 /**
- * The second step of a staff sign-in: a code from the authenticator app (or a recovery code). After adding an app the
- * recovery codes are shown once before continuing; otherwise it goes straight on.
+ * A code from the authenticator app (or a recovery code). After adding an app the recovery codes are shown once before
+ * continuing; otherwise it goes straight on.
  */
-export async function mfaVerifyAction(previous: LoginState, formData: FormData): Promise<LoginState> {
+async function verifyMfaCode(previous: LoginState, formData: FormData): Promise<LoginState> {
   const code = String(formData.get("code") ?? "").trim();
   if (!previous.mfa) return { error: MESSAGES.MFA_CHALLENGE_EXPIRED };
-  if (!code) return { ...previous, error: undefined, fieldErrors: { code: "Enter the code from your authenticator app." } };
+  if (!code) return { ...previous, error: undefined, success: undefined, fieldErrors: { code: "Enter the code from your authenticator app." } };
   const staffPortal = formData.get("portal") === "staff";
 
   let target: string;
@@ -158,7 +222,7 @@ export async function mfaVerifyAction(previous: LoginState, formData: FormData):
   } catch (error) {
     // A wrong code may be tried again; an expired sign-in goes back to the password.
     if (error instanceof BackendError && error.apiError?.code === "MFA_CODE_INVALID") {
-      return { ...previous, fieldErrors: undefined, error: describe(error) };
+      return { ...previous, fieldErrors: undefined, success: undefined, error: describe(error) };
     }
     return { error: describe(error), values: previous.values };
   }

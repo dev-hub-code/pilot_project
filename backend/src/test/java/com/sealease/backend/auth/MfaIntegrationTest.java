@@ -41,7 +41,7 @@ class MfaIntegrationTest {
 	}
 
 	@Test
-	void investorsSignInWithThePasswordAlone() throws Exception {
+	void investorsSignInWithThePasswordAloneUnlessTheyTurnItOn() throws Exception {
 		Account investor = api.register();
 		MvcResult result = api.passwordStep(investor.email(), TestApi.PASSWORD);
 		assertThat(result.getResponse().getStatus()).isEqualTo(200);
@@ -199,7 +199,7 @@ class MfaIntegrationTest {
 	}
 
 	@Test
-	void someoneNoLongerStaffSignsInWithThePasswordAloneThoughTheirAuthenticatorIsKept() throws Exception {
+	void someoneNoLongerStaffKeepsTheirAuthenticatorAndMayTurnItOff() throws Exception {
 		Account former = enrolledStaff();
 		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 				.put("/api/v1/admin/users/{id}/roles", former.id())
@@ -208,10 +208,14 @@ class MfaIntegrationTest {
 				.content("{\"roles\":[\"INVESTOR\"]}"))
 			.andExpect(status().isOk());
 
-		MvcResult result = api.passwordStep(former.email(), TestApi.PASSWORD);
-		assertThat(result.getResponse().getStatus()).isEqualTo(200);
-		assertThat(JsonPath.<String>read(result.getResponse().getContentAsString(), "$.accessToken")).isNotBlank();
-		assertThat(mfaEnabled(former.id())).as("asked for again if they become staff again").isTrue();
+		assertThat(api.passwordStep(former.email(), TestApi.PASSWORD).getResponse().getStatus()).isEqualTo(202);
+		Account investor = api.login(former.email(), TestApi.PASSWORD);
+		mvc.perform(post("/api/v1/auth/mfa/disable").header(HttpHeaders.AUTHORIZATION, investor.bearer())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"password\":\"" + TestApi.PASSWORD + "\",\"code\":\"" + TestAuthenticator.nextCode(former.id())
+						+ "\"}"))
+			.andExpect(status().isNoContent());
+		assertThat(api.passwordStep(former.email(), TestApi.PASSWORD).getResponse().getStatus()).isEqualTo(200);
 	}
 
 	private org.springframework.test.web.servlet.RequestBuilder reset(UUID userId, Account actor, String reason) {

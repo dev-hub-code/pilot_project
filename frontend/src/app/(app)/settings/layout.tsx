@@ -5,6 +5,7 @@ const TABS = [
   { href: "/settings", label: "Appearance" },
   { href: "/settings/notifications", label: "Notifications" },
   { href: "/settings/password", label: "Password" },
+  { href: "/settings/security", label: "Security" },
   { href: "/settings/privacy", label: "Privacy" },
 ] as const;
 
