@@ -38,6 +38,7 @@ const nextConfig: NextConfig = {
       { source: "/admin/agreement", destination: "/admin/platform-config/agreement", permanent: false },
       { source: "/admin/agreement/sample", destination: "/admin/platform-config/agreement/sample", permanent: false },
       { source: "/admin/agreement-reviews/:path*", destination: "/admin", permanent: false },
+      { source: "/settings/password", destination: "/settings/security", permanent: false },
       { source: "/containers", destination: "/plans", permanent: true },
       { source: "/containers/:code", destination: "/plans/:code", permanent: true },
     ];

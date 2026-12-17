@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { formatFileSize } from "@/utils/format";
 
 interface FileFieldProps {
   label: string;
@@ -17,12 +18,6 @@ interface FileFieldProps {
 interface Chosen {
   name: string;
   size: number;
-}
-
-function formatSize(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function UploadIcon() {
@@ -110,7 +105,7 @@ export function FileField({ label, name, accept, id, hint, error, required, mult
             <li key={`${file.name}-${i}`} className="flex items-center gap-2 border border-border bg-background px-3 py-2 text-sm">
               <span className="text-muted"><FileIcon /></span>
               <span className="min-w-0 flex-1 truncate text-foreground" title={file.name}>{file.name}</span>
-              <span className="shrink-0 text-xs tabular-nums text-muted">{formatSize(file.size)}</span>
+              <span className="shrink-0 text-xs tabular-nums text-muted">{formatFileSize(file.size)}</span>
             </li>
           ))}
         </ul>

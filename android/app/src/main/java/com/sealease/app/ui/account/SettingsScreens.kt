@@ -39,8 +39,6 @@ import com.sealease.app.data.PrivacyOverview
 import com.sealease.app.data.PrivacyRequest
 import com.sealease.app.alerts.PhoneAlertsNotice
 import com.sealease.app.data.SeaLeaseApi
-import com.sealease.app.data.Session
-import com.sealease.app.ui.auth.ChangePasswordForm
 import com.sealease.app.ui.common.BirthDateField
 import com.sealease.app.ui.common.ConfirmDialog
 import com.sealease.app.ui.common.FormField
@@ -94,24 +92,6 @@ private fun Toggle(title: String, hint: String, checked: Boolean, onChange: (Boo
             Hint(hint)
         }
         Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-// ------------------------------------------------------------------------------------------------- password
-
-@Composable
-fun PasswordScreen(api: SeaLeaseApi, session: Session, snackbar: SnackbarHostState, done: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val loader = rememberLoader("password") { Unit }
-    LoadedList(loader, snackbar) {
-        item {
-            SectionCard("Change your password") {
-                ChangePasswordForm(api, session, forced = false, done = {
-                    scope.launch { snackbar.showSnackbar("Password changed. You were signed out on your other devices.") }
-                    done()
-                })
-            }
-        }
     }
 }
 

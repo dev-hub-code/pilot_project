@@ -89,6 +89,13 @@ export function formatPeriod(start: string, end: string): string {
   return `${dayMonth.format(new Date(start))} – ${dayMonth.format(new Date(end))}`;
 }
 
+/** 24602520 -> "23.5 MB" */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 /** "PENDING_VERIFICATION" -> "Pending verification" */
 export function humanize(value: string): string {
   const words = value.toLowerCase().replaceAll("_", " ");

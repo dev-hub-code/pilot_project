@@ -44,7 +44,7 @@ data class LoginRequest(val email: String, val password: String)
 @Serializable
 data class RefreshTokenRequest(val refreshToken: String)
 
-/** The answer to a sign-in: tokens, or (a staff account, which needs a second step) mfaRequired and no tokens. */
+/** The answer to a sign-in: tokens, or (two-step sign-in is on) mfaRequired with the second step's token and no tokens. */
 @Serializable
 data class LoginResponse(
     // Tokens
@@ -52,8 +52,10 @@ data class LoginResponse(
     val accessTokenExpiresAt: String? = null,
     val refreshToken: String? = null,
     val refreshTokenExpiresAt: String? = null,
-    /** A staff account: they sign in on the website only. */
     val mfaRequired: Boolean = false,
+    val mfaToken: String? = null,
+    /** An investor, who may reset a lost authenticator by email; false for staff, who sign in on the website only. */
+    val emailReset: Boolean = false,
     // Registration that must confirm its email address first: no tokens yet.
     val emailVerificationRequired: Boolean = false,
     val email: String? = null,
@@ -95,6 +97,26 @@ data class AcceptInvitationRequest(
     val acceptTerms: Boolean,
     val privacyNoticeVersion: Int? = null,
 )
+
+/** The account's own two-step sign-in. */
+@Serializable
+data class MfaStatus(val enabled: Boolean = false, val required: Boolean = false, val enrolledAt: String? = null, val recoveryCodesLeft: Int = 0)
+
+@Serializable
+data class MfaVerifyRequest(val mfaToken: String, val code: String)
+
+@Serializable
+data class MfaTokenRequest(val mfaToken: String)
+
+@Serializable
+data class MfaPasswordRequest(val password: String)
+
+/** A new secret to add to an authenticator app; two-step sign-in is on once a code from it is confirmed. */
+@Serializable
+data class MfaSetup(val mfaToken: String, val secret: String, val otpauthUri: String)
+
+@Serializable
+data class MfaRecoveryCodes(val recoveryCodes: List<String> = emptyList())
 
 @Serializable
 data class EmailRequest(val email: String)
