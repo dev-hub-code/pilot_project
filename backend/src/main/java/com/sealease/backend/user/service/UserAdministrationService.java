@@ -154,6 +154,25 @@ public class UserAdministrationService {
 				AuditAction.USER_ENABLED);
 	}
 
+	/**
+	 * Switches an investor between the online and network schemes (see {@link ReferralSchemeService#change}). Not for
+	 * staff accounts, nor one's own.
+	 */
+	@Transactional
+	public AdminUserDetail changeInvestorType(UUID actorId, UUID userId, ReferralScheme to, boolean signupsJoinNetwork,
+			String reason) {
+		requireNotSelf(actorId, userId);
+		authorityGuard.requireActorCovers(actorId, userId);
+		// The account's lock serialises changes to it.
+		profiles.findByUserIdForUpdate(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
+		if (profiles.count((root, query, cb) -> cb.and(
+				cb.equal(root.get("user").get("id"), userId), investor(root.get("user"), query, cb))) == 0) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Only investors have an investor type");
+		}
+		schemes.change(actorId, userId, to, signupsJoinNetwork, reason.strip());
+		return detail(userId);
+	}
+
 	private AdminUserDetail changeStatus(UUID actorId, UUID userId, Set<UserStatus> allowed, UserStatus to,
 			String reason, AuditAction action) {
 		requireNotSelf(actorId, userId);

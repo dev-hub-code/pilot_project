@@ -120,6 +120,8 @@ public enum AuditAction {
 	REFERRAL_LINKED,
 	/** An investor joined the network referral scheme: made by an administrator, or through a network investor's code. */
 	REFERRAL_NETWORK_JOINED,
+	/** An administrator switched an investor between the online and network schemes. */
+	INVESTOR_TYPE_CHANGED,
 	INVESTOR_ACCOUNT_CREATED,
 	/** An employee emailed a client a link to open a network investor account. */
 	INVESTOR_INVITATION_SENT,
