@@ -17,6 +17,8 @@ export interface Plan {
   title: string;
   summary: string;
   status: ProductStatus;
+  /** The investor type it is offered to; network plans show their rate by the month. */
+  audience: PlanAudience;
   tenureYears: number;
   /** Returns a year, as a percentage of the investment; paid monthly. */
   annualReturnPercent: number;

@@ -58,6 +58,9 @@ class HomeHelpersTest {
         assertEquals("Across 1 active investment", investmentsNote(1, 1))
         assertEquals("Across 4 investments, 3 active", investmentsNote(3, 4))
         assertEquals("No investments yet", investmentsNote(0, 0))
+        // Completed and early-exited investments have paid their capital back: not counted as held.
+        assertEquals("No running investments", investmentsNote(0, 0, ended = 2))
+        assertEquals("Across 1 active investment", investmentsNote(1, 1, ended = 3))
     }
 
     @Test

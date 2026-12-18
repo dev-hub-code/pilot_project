@@ -9,6 +9,7 @@ import { HOLDING_LABEL, HoldingCard } from "@/features/orders/holding-card";
 import { investmentsHeld, holdingBreakdown } from "@/features/orders/holding-summary";
 import { CURRENCY } from "@/lib/currency";
 import { authFetch } from "@/lib/server/auth/session";
+import type { EarlyExit } from "@/types/early-exit";
 import { creditLabel, getRentCredit } from "@/lib/server/rent-credit";
 import type { LeaseAgreement } from "@/types/agreement";
 import type { EarningsSummary } from "@/types/earning";
@@ -22,6 +23,7 @@ const FILTERS: { status: HoldingStatus | null; label: string }[] = [
   { status: "ACTIVE", label: HOLDING_LABEL.ACTIVE },
   { status: "AWAITING_ACCEPTANCE", label: "Needs acceptance" },
   { status: "MATURED", label: "Completed" },
+  { status: "EXITED", label: "Exited early" },
 ];
 
 export default async function PortfolioPage({ searchParams }: PageProps<"/portfolio">) {
@@ -29,11 +31,15 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   const accepted = params.accepted;
   const filter = FILTERS.find((f) => f.status !== null && f.status === params.status)?.status ?? null;
   const credit = creditLabel(await getRentCredit());
-  const [portfolio, earnings, agreementList] = await Promise.all([
+  const [portfolio, earnings, agreementList, exitList] = await Promise.all([
     authFetch<Portfolio>("/api/v1/portfolio"),
     authFetch<EarningsSummary>("/api/v1/earnings/summary"),
     authFetch<LeaseAgreement[]>("/api/v1/agreements"),
+    authFetch<EarlyExit[]>("/api/v1/early-exits"),
   ]);
+  // Latest first, so the first one per investment is the one that counts.
+  const exits = new Map<string, EarlyExit>();
+  exitList.forEach((e) => { if (!exits.has(e.holdingId)) exits.set(e.holdingId, e); });
   const agreements = new Map(agreementList.map((a) => [a.holdingId, a]));
   const leases = new Map(earnings.leases.map((l) => [l.holdingId, l]));
   const rent = earnings.wallet.filter((w) => w.balance !== "REFERRAL").map((w) => w.amount);
@@ -130,7 +136,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
           ) : (
             <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
               {shown.map((h) => (
-                <li key={h.id}><HoldingCard holding={h} lease={leases.get(h.id)} agreement={agreements.get(h.id)} /></li>
+                <li key={h.id}><HoldingCard holding={h} lease={leases.get(h.id)} agreement={agreements.get(h.id)} exit={exits.get(h.id)} /></li>
               ))}
             </ul>
           )}

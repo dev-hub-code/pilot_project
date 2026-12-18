@@ -28,6 +28,7 @@ import com.sealease.backend.withdrawal.entity.WithdrawalPayoutMethod;
 import com.sealease.backend.withdrawal.entity.WithdrawalStatus;
 import com.sealease.backend.withdrawal.repository.WithdrawalRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -96,7 +97,7 @@ public class WithdrawalRequestService {
 		WithdrawalCalculator.Quote q = WithdrawalCalculator.quote(available, amount,
 				Money.of(settings.minimumAmount(), currency), settings.charges());
 		String problem = q.problem();
-		if (problem == null && withdrawals.existsByUserIdAndCurrencyAndBalanceAndStatusIn(userId,
+		if (problem == null && withdrawals.existsByUserIdAndCurrencyAndBalanceAndStatusInAndEarlyExitIdIsNull(userId,
 				currency.getCurrencyCode(), balance, WithdrawalStatus.OPEN)) {
 			problem = "A withdrawal from this wallet is already in progress";
 		}
@@ -143,7 +144,7 @@ public class WithdrawalRequestService {
 		if (reason != null) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, reason);
 		}
-		if (withdrawals.existsByUserIdAndCurrencyAndBalanceAndStatusIn(userId, currency.getCurrencyCode(), balance,
+		if (withdrawals.existsByUserIdAndCurrencyAndBalanceAndStatusInAndEarlyExitIdIsNull(userId, currency.getCurrencyCode(), balance,
 				WithdrawalStatus.OPEN)) {
 			throw new BusinessException(ErrorCode.CONFLICT, "A withdrawal from this wallet is already in progress");
 		}
@@ -180,6 +181,11 @@ public class WithdrawalRequestService {
 	@Transactional
 	public WithdrawalResponse cancel(UUID userId, UUID withdrawalId) {
 		Withdrawal withdrawal = own(userId, withdrawalId);
+		// An early exit's settlement: the investment has already ended, so cancelling would only strand the amount.
+		if (withdrawal.getEarlyExitId() != null) {
+			throw new BusinessException(ErrorCode.CONFLICT,
+					"This withdrawal pays your early exit settlement and cannot be cancelled");
+		}
 		if (!WithdrawalStatus.IN_REVIEW.contains(withdrawal.getStatus())) {
 			throw new BusinessException(ErrorCode.CONFLICT,
 					"Only a withdrawal still being reviewed can be cancelled; this one is " + withdrawal.getStatus());
@@ -217,6 +223,53 @@ public class WithdrawalRequestService {
 	}
 
 	/** The verified account to pay: the one chosen, which must be the investor's own, or their primary one. */
+	/**
+	 * Pays an accepted early exit's settlement: credits {@code amount} to the investor's returns wallet and, in the same
+	 * transaction, reserves it for a withdrawal SUBMITTED for review, as an investor's request is. No fee or tax. Paid as
+	 * the investor is paid: by bank (into the verified primary account) for online investors and for network investors
+	 * who chose bank, otherwise in cash at the office. Caller's transaction.
+	 *
+	 * @throws BusinessException when the investor cannot be paid this way now (no verified bank account, identity not
+	 *                           verified, account not active)
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Withdrawal submitSettlement(UUID userId, UUID earlyExitId, Money amount) {
+		Currency currency = amount.currency();
+		WithdrawalPayoutMethod method = schemes.schemeOf(userId) == ReferralScheme.ONLINE
+				? WithdrawalPayoutMethod.BANK_TRANSFER : payoutModes.current(userId).mode();
+		EarningsBalance balance = method == WithdrawalPayoutMethod.OFFICE_CASH ? EarningsBalance.RENT_CASH
+				: EarningsBalance.RENT_BANK;
+		Optional<PayoutAccount> account = method == WithdrawalPayoutMethod.BANK_TRANSFER
+				? payoutAccount(userId, null)
+				: Optional.empty();
+		String reason = runs.ineligible(userId, method, account, currency);
+		if (reason != null) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "The settlement cannot be paid yet: " + reason);
+		}
+		// The wallet's lock, as every withdrawal takes it: serialises this with runs and requests on it.
+		ledger.lockInvestorBalance(userId, currency, balance);
+		ledger.post(TransactionType.EARLY_EXIT_SETTLEMENT, earlyExitId.toString(), "Early exit settlement", userId,
+				List.of(Posting.debit(AccountType.PLATFORM_CAPITAL_RETURNS, null, amount),
+						Posting.credit(balance.account(), userId, amount)));
+		int requiredApprovals = amount.amount().compareTo(settings.dualApprovalThreshold()) > 0 ? 2 : 1;
+		Instant now = clock.instant();
+		String reference = "WD-" + withdrawals.nextNumber();
+		Withdrawal withdrawal = withdrawals.saveAndFlush(Withdrawal.earlyExitSettlement(reference, userId, amount,
+				"early-exit:" + earlyExitId, balance, account.map(PayoutAccount::id).orElse(null),
+				account.map(PayoutAccount::holderName).orElse(null), account.map(PayoutAccount::bankName).orElse(null),
+				account.map(PayoutAccount::last4).orElse(null), requiredApprovals, earlyExitId, now));
+		ledger.post(TransactionType.WITHDRAWAL_RESERVE, withdrawal.getId().toString(),
+				"Early exit settlement " + reference, userId, List.of(Posting.debit(balance.account(), userId, amount),
+						Posting.credit(AccountType.WITHDRAWALS_IN_TRANSIT, null, amount)));
+		audit.record(AuditRecord.of(userId, AuditAction.WITHDRAWAL_REQUESTED, WithdrawalService.ENTITY, withdrawal.getId())
+			.withNewValue(Map.of("reference", reference, "amount", amount.toString(), "fee", "0", "tax", "0",
+					"net", amount.toString(), "balance", balance, "payoutMethod", method,
+					"requiredApprovals", requiredApprovals, "earlyExitId", earlyExitId.toString())));
+		history.record(withdrawal, null, userId, null, true, WithdrawalHistory.Notice.SUBMITTED);
+		withdrawalService.publish(KafkaTopics.WITHDRAWAL_REQUESTED, "WithdrawalRequested", withdrawal, Map.of());
+		return withdrawal;
+	}
+
 	private Optional<PayoutAccount> payoutAccount(UUID userId, UUID chosen) {
 		if (chosen == null) {
 			return bankAccounts.verifiedPrimaryAccount(userId).flatMap(a -> bankAccounts.payoutAccount(a.id()));

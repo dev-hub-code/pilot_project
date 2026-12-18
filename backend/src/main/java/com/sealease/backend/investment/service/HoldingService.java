@@ -95,6 +95,17 @@ public class HoldingService {
 			.withNewValue(Map.of("leaseEndsOn", holding.getLeaseEndsOn().toString())));
 	}
 
+	/** Ends an active investment before its term: the investor accepted an early exit's settlement. Caller's transaction. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void exitEarly(UUID actorId, UUID holdingId, UUID earlyExitId, Instant now) {
+		Holding holding = holdings.findByIdForUpdate(holdingId)
+			.orElseThrow(() -> new ResourceNotFoundException("Holding", holdingId));
+		holding.exitEarly(now);
+		holdings.flush();
+		audit.record(AuditRecord.of(actorId, AuditAction.HOLDING_EXITED, ENTITY, holdingId)
+			.withNewValue(Map.of("earlyExitId", earlyExitId.toString(), "leaseEndsOn", holding.getLeaseEndsOn().toString())));
+	}
+
 	@Transactional(readOnly = true)
 	public PortfolioResponse portfolio(UUID userId) {
 		return summarise(holdings.findByUserIdOrderByConfirmedAtDesc(userId));
@@ -197,7 +208,11 @@ public class HoldingService {
 		Map<String, Money> totals = new TreeMap<>();
 		int active = 0;
 		for (Holding h : owned) {
-			totals.merge(h.amount().currency().getCurrencyCode(), h.amount(), Money::plus);
+			// Still invested: awaiting acceptance or running. A matured or exited investment's capital has come back,
+			// so it no longer counts (its currency stays listed, at zero when nothing else is invested in it).
+			boolean held = h.getStatus() != HoldingStatus.MATURED && h.getStatus() != HoldingStatus.EXITED;
+			totals.merge(h.amount().currency().getCurrencyCode(), held ? h.amount() : Money.zero(h.amount().currency()),
+					Money::plus);
 			active += h.getStatus() == HoldingStatus.ACTIVE ? 1 : 0;
 		}
 		return new PortfolioResponse(totals.values().stream().map(MoneyResponse::from).toList(), active,

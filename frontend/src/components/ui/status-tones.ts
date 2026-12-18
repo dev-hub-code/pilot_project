@@ -13,6 +13,7 @@ const TONES: Record<string, StatusTone> = {
   REJECTED: "danger",
   REMOVED: "neutral",
   MATURED: "neutral",
+  EXITED: "neutral",
   RECORDED: "warning",
   DISTRIBUTED: "success",
   IN_FORCE: "success",

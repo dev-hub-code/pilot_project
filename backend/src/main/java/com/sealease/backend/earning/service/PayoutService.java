@@ -2,6 +2,7 @@ package com.sealease.backend.earning.service;
 
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
+import com.sealease.backend.common.exception.ResourceNotFoundException;
 import com.sealease.backend.common.money.Money;
 import com.sealease.backend.common.money.MoneyResponse;
 import com.sealease.backend.earning.dto.DuePayouts;
@@ -13,6 +14,8 @@ import com.sealease.backend.earning.dto.PayoutMonth;
 import com.sealease.backend.earning.entity.RentAccrual;
 import com.sealease.backend.earning.event.LeaseStartedEvent;
 import com.sealease.backend.earning.event.RentCreditedEvent;
+import com.sealease.backend.earlyexit.entity.EarlyExitStatus;
+import com.sealease.backend.earlyexit.repository.EarlyExitRepository;
 import com.sealease.backend.earning.repository.RentAccrualRepository;
 import com.sealease.backend.investment.dto.HoldingLabel;
 import com.sealease.backend.investment.dto.PayoutTerms;
@@ -86,10 +89,12 @@ public class PayoutService {
 	private final WithdrawalService withdrawals;
 	private final RentCreditSettingsService credits;
 	private final Clock clock;
+	private final EarlyExitRepository earlyExits;
 
 	public PayoutService(RentAccrualRepository accruals, HoldingService holdings, LedgerService ledger,
 			ReferralEarningService referralEarnings, ApplicationEventPublisher events, TransactionTemplate transactions,
-			JdbcTemplate jdbc, WithdrawalService withdrawals, RentCreditSettingsService credits, Clock clock) {
+			JdbcTemplate jdbc, WithdrawalService withdrawals, RentCreditSettingsService credits, Clock clock,
+			EarlyExitRepository earlyExits) {
 		this.accruals = accruals;
 		this.holdings = holdings;
 		this.ledger = ledger;
@@ -100,6 +105,7 @@ public class PayoutService {
 		this.withdrawals = withdrawals;
 		this.credits = credits;
 		this.clock = clock;
+		this.earlyExits = earlyExits;
 	}
 
 	/**
@@ -115,6 +121,18 @@ public class PayoutService {
 	/** How often rent is credited now, e.g. "every hour". */
 	public CreditInterval creditInterval() {
 		return credits.current();
+	}
+
+	/**
+	 * Ends a lease early, where it was credited to: the investor accepted an early exit's settlement. Its rent (and the
+	 * commission on it) was held back since they asked, and nothing more is credited. Caller's transaction.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void endEarly(UUID holdingId, Instant now) {
+		RentAccrual accrual = accruals.findByHoldingId(holdingId)
+			.orElseThrow(() -> new ResourceNotFoundException("Lease", holdingId));
+		accrual.endEarly(now);
+		accruals.flush();
 	}
 
 	/** Called when a holding's lease starts (its investor accepts the agreement), in that transaction. */
@@ -165,6 +183,10 @@ public class PayoutService {
 		// credited it since it was selected.
 		RentAccrual accrual = accruals.findByIdForUpdateSkipLocked(accrualId).orElse(null);
 		if (accrual == null || accrual.isCompleted()) {
+			return 0;
+		}
+		// An early exit asked for since this sweep began: held back from now, like the sweep's query does.
+		if (earlyExits.existsByHoldingIdAndStatusIn(accrual.getHoldingId(), EarlyExitStatus.OPEN)) {
 			return 0;
 		}
 		Instant until = accrual.creditableUntil(interval.stepStart(now));

@@ -13,5 +13,7 @@ public enum TransactionType {
 	/** Money received for an investment that could not take it, paid back (reference: the payment id). */
 	DEPOSIT_REFUNDED,
 	/** An investor's earnings spent on an investment, paid from their available balance (reference: the payment id). */
-	REINVESTMENT
+	REINVESTMENT,
+	/** An early exit's settlement credited to the investor's wallet (reference: the early exit's id). */
+	EARLY_EXIT_SETTLEMENT
 }

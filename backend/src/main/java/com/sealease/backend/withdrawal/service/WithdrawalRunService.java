@@ -160,12 +160,12 @@ public class WithdrawalRunService {
 					if (!available.isPositive()) {
 						continue;
 					}
-					if (withdrawals.existsByUserIdAndCurrencyAndBalanceAndStatusIn(userId, currency.getCurrencyCode(),
+					if (withdrawals.existsByUserIdAndCurrencyAndBalanceAndStatusInAndEarlyExitIdIsNull(userId, currency.getCurrencyCode(),
 							balance, List.of(WithdrawalStatus.FAILED))) {
 						skipped.add(new Skipped(userId, method, "An earlier withdrawal failed and is being resolved"));
 						continue;
 					}
-					if (withdrawals.existsByUserIdAndCurrencyAndBalanceAndStatusIn(userId, currency.getCurrencyCode(),
+					if (withdrawals.existsByUserIdAndCurrencyAndBalanceAndStatusInAndEarlyExitIdIsNull(userId, currency.getCurrencyCode(),
 							balance, WithdrawalStatus.OPEN)) {
 						skipped.add(new Skipped(userId, method, "A withdrawal is already in progress"));
 						continue;

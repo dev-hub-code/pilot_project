@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarClock, FileSignature, Layers, Percent, Wallet, WalletCards } from "lucide-react";
+import { CalendarClock, FileSignature, Layers, Percent, Wallet, WalletCards, type LucideIcon } from "lucide-react";
 import { PortPhoto } from "@/components/brand/port-photo";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
 import { yearsLabel } from "@/features/orders/lease-years";
 import { PlanCard, highestReturnCode } from "@/features/plans/plan-card";
+import { planRate } from "@/features/plans/rate";
 import { authFetch } from "@/lib/server/auth/session";
 import type { PageResponse } from "@/types/api";
 import type { PaymentMethods } from "@/types/order";
 import type { Plan } from "@/types/plan";
-import { formatMoney, formatPercent } from "@/utils/money";
+import { formatMoney } from "@/utils/money";
 
 export const metadata: Metadata = { title: "Plans" };
 
@@ -21,7 +22,7 @@ const STEPS = [
 ];
 
 /** The quick facts in the banner, from the plans listed: the best return, the tenures and the smallest start. */
-function facts(plans: readonly Plan[]) {
+function facts(plans: readonly Plan[]): { icon: LucideIcon; label: string; value: string; unit?: string }[] | null {
   if (plans.length === 0) return null;
   const tenures = plans.map((p) => p.tenureYears);
   const shortest = Math.min(...tenures);
@@ -29,11 +30,14 @@ function facts(plans: readonly Plan[]) {
   const cheapest = plans.reduce((best, p) =>
     Number(p.unitPrice.amount) * p.minUnits < Number(best.unitPrice.amount) * best.minUnits ? p : best);
   return [
-    { icon: Percent, label: "Returns up to", value: `${formatPercent(Math.max(...plans.map((p) => p.annualReturnPercent)))} p.a.` },
+    // Network investors see only network plans: their rate reads by the month. The unit goes on its own line, as
+    // "5.00% a month" does not fit a tile on one.
+    { icon: Percent, label: "Returns up to", ...(({ value, perShort }) => ({ value, unit: perShort }))(
+      planRate(Math.max(...plans.map((p) => p.annualReturnPercent)), plans.every((p) => p.audience === "NETWORK") ? "NETWORK" : "ONLINE")) },
     { icon: CalendarClock, label: "Tenures", value: shortest === longest ? yearsLabel(shortest) : `${shortest}–${longest} years` },
     { icon: Wallet, label: "Start from", value: formatMoney({
       amount: (Number(cheapest.unitPrice.amount) * cheapest.minUnits).toFixed(2), currency: cheapest.unitPrice.currency,
-    }, { compact: true }) },
+    }).replace(/\.00$/, "") },
   ];
 }
 
@@ -74,9 +78,12 @@ export default async function PlansPage({ searchParams }: PageProps<"/invest">) 
           </div>
           {summary && (
             <dl className="grid grid-cols-3 gap-2 sm:gap-3">
-              {summary.map(({ icon: Icon, label, value }) => (
+              {summary.map(({ icon: Icon, label, value, unit }) => (
                 <div key={label} className="flex flex-col-reverse justify-end gap-1 rounded-2xl border border-on-ink/15 bg-on-ink/[0.08] p-3 backdrop-blur-md sm:p-4">
-                  <dd className="font-display text-base font-semibold whitespace-nowrap tabular-nums sm:text-lg">{value}</dd>
+                  <dd className="font-display text-base font-semibold whitespace-nowrap tabular-nums sm:text-lg">
+                    {value}
+                    {unit && <span className="block font-sans text-[11px] font-normal text-on-ink/65 sm:text-xs">{unit}</span>}
+                  </dd>
                   <dt className="flex items-center gap-1.5 text-[11px] text-on-ink/65 sm:text-xs">
                     <Icon aria-hidden="true" className="size-3.5 text-gold-on-ink" /> {label}
                   </dt>

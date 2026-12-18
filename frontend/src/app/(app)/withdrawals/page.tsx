@@ -182,7 +182,7 @@ export default async function WithdrawalsPage({ searchParams }: PageProps<"/with
                       <p className="truncate font-medium">{i.productTitle}</p>
                       <p className="font-mono text-xs text-muted">{i.productCode}</p>
                     </div>
-                    <StatusBadge tone={i.status === "ACTIVE" ? "success" : i.status === "MATURED" ? "neutral" : "warning"}>
+                    <StatusBadge tone={i.status === "ACTIVE" ? "success" : (i.status === "MATURED" || i.status === "EXITED") ? "neutral" : "warning"}>
                       {i.status === "AWAITING_ACCEPTANCE" ? "Awaiting agreement" : i.status === "ACTIVE" ? "Active" : "Matured"}
                     </StatusBadge>
                   </header>

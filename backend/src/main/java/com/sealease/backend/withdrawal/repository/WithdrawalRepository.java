@@ -39,8 +39,8 @@ public interface WithdrawalRepository extends JpaRepository<Withdrawal, UUID>, J
 
 	Optional<Withdrawal> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
 
-	/** One withdrawal may be in progress per investor, currency and earnings balance. */
-	boolean existsByUserIdAndCurrencyAndBalanceAndStatusIn(UUID userId, String currency, EarningsBalance balance,
+	/** One withdrawal may be in progress per investor, currency and earnings balance; an early exit's settlement aside. */
+	boolean existsByUserIdAndCurrencyAndBalanceAndStatusInAndEarlyExitIdIsNull(UUID userId, String currency, EarningsBalance balance,
 			Collection<WithdrawalStatus> statuses);
 
 	/** Whether finance has already withdrawn this balance at the office since {@code since} (rejected ones aside). */

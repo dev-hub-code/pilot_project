@@ -101,7 +101,10 @@ public class WithdrawalOverviewService {
 			if (stillLocked.isNegative()) {
 				stillLocked = zero;
 			}
-			invested = invested.plus(amount);
+			// Only what is still invested: a matured or exited investment's capital has come back.
+			if (h.status() != HoldingStatus.MATURED && h.status() != HoldingStatus.EXITED) {
+				invested = invested.plus(amount);
+			}
 			locked = locked.plus(stillLocked);
 			if (h.status() == HoldingStatus.ACTIVE) {
 				active++;
@@ -114,6 +117,8 @@ public class WithdrawalOverviewService {
 		Money earned = sum(earnings.rentPaid(), code, zero).plus(sum(earnings.capitalReturned(), code, zero))
 			.plus(sum(earnings.referralEarned(), code, zero));
 		Map<EarningsBalance, Withdrawal> open = withdrawals.findByUserIdAndStatusIn(userId, WithdrawalStatus.OPEN).stream()
+			// An early exit's settlement is paid on its own; it does not stop the wallet's withdrawals.
+			.filter(w -> w.getEarlyExitId() == null)
 			.filter(w -> code.equals(w.getCurrency()))
 			.collect(Collectors.toMap(Withdrawal::getBalance, Function.identity(), (a, b) -> a));
 		List<WithdrawalOverview.Wallet> wallets = new ArrayList<>();
