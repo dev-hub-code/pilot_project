@@ -5,6 +5,7 @@ import com.sealease.backend.bankaccount.service.BankAccountService;
 import com.sealease.backend.common.money.Money;
 import com.sealease.backend.common.money.MoneyProperties;
 import com.sealease.backend.common.money.MoneyResponse;
+import com.sealease.backend.demo.service.DemoViewService;
 import com.sealease.backend.earning.dto.EarningsSummary;
 import com.sealease.backend.earning.dto.LeaseRentResponse;
 import com.sealease.backend.earning.service.PayoutService;
@@ -42,6 +43,8 @@ import java.util.stream.Collectors;
  *
  * <p>Principal is never withdrawable: an investment either earns rent only (its principal stays invested), or, under
  * earlier terms, pays its principal back month by month into the wallet, from where it is withdrawn like any earnings.
+ *
+ * <p>A demo account's dashboard is worked out from its dummy orders and payouts, as its other pages are.
  */
 @Service
 public class WithdrawalOverviewService {
@@ -55,10 +58,11 @@ public class WithdrawalOverviewService {
 	private final ReferralSchemeService schemes;
 	private final MoneyProperties money;
 	private final Clock clock;
+	private final DemoViewService demo;
 
 	public WithdrawalOverviewService(PayoutService payouts, HoldingService holdings, BankAccountService bankAccounts,
 			WithdrawalRepository withdrawals, WithdrawalSettingsService settings, ReferralPayoutModeService payoutModes,
-			ReferralSchemeService schemes, MoneyProperties money, Clock clock) {
+			ReferralSchemeService schemes, MoneyProperties money, Clock clock, DemoViewService demo) {
 		this.payouts = payouts;
 		this.holdings = holdings;
 		this.bankAccounts = bankAccounts;
@@ -68,6 +72,7 @@ public class WithdrawalOverviewService {
 		this.schemes = schemes;
 		this.money = money;
 		this.clock = clock;
+		this.demo = demo;
 	}
 
 	@Transactional(readOnly = true)
@@ -75,8 +80,9 @@ public class WithdrawalOverviewService {
 		Currency currency = money.defaultCurrency();
 		String code = currency.getCurrencyCode();
 		Money zero = Money.zero(currency);
-		EarningsSummary earnings = payouts.summary(userId);
-		List<HoldingResponse> investments = holdings.portfolio(userId).holdings().stream()
+		boolean isDemo = demo.isDemo(userId);
+		EarningsSummary earnings = isDemo ? demo.summary(userId) : payouts.summary(userId);
+		List<HoldingResponse> investments = (isDemo ? demo.portfolio(userId) : holdings.portfolio(userId)).holdings().stream()
 			.filter(h -> code.equals(h.amount().currency()))
 			.toList();
 		Map<UUID, LeaseRentResponse> leases = earnings.leases().stream()

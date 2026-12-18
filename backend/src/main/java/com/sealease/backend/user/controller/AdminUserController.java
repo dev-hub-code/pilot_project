@@ -6,6 +6,7 @@ import com.sealease.backend.permission.PermissionCode;
 import com.sealease.backend.security.AuthenticatedUser;
 import com.sealease.backend.user.dto.AdminUserDetail;
 import com.sealease.backend.user.dto.AdminUserSummary;
+import com.sealease.backend.user.dto.ChangeInvestorTypeRequest;
 import com.sealease.backend.user.dto.UserKind;
 import com.sealease.backend.user.dto.UserSearchCriteria;
 import com.sealease.backend.user.entity.KycStatus;
@@ -20,6 +21,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -79,6 +81,18 @@ public class AdminUserController {
 	public AdminUserDetail reactivate(AuthenticatedUser actor, @PathVariable UUID userId,
 			@Valid @RequestBody ReasonRequest request) {
 		return forViewer(actor, administration.reactivate(actor.userId(), userId, request.reason()));
+	}
+
+	/**
+	 * Switches an investor between online and network, or changes whether a network investor's signups join the
+	 * network. Refused while they have an order awaiting payment or a withdrawal in progress.
+	 */
+	@PutMapping("/{userId}/investor-type")
+	@PreAuthorize("hasAuthority('INVESTOR_TYPE_CHANGE')")
+	public AdminUserDetail changeInvestorType(AuthenticatedUser actor, @PathVariable UUID userId,
+			@Valid @RequestBody ChangeInvestorTypeRequest request) {
+		return forViewer(actor, administration.changeInvestorType(actor.userId(), userId, request.investorType(),
+				request.signupsJoinNetwork(), request.reason()));
 	}
 
 	/** Reopens a closed account. If its deletion was scheduled, that is cancelled. */
