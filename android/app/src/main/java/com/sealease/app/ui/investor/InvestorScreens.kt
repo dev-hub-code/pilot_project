@@ -30,6 +30,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.unit.dp
+import com.sealease.app.data.EarlyExit
 import com.sealease.app.data.Holding
 import com.sealease.app.data.LeaseAgreement
 import com.sealease.app.data.LeaseRent
@@ -78,10 +79,13 @@ private data class PortfolioView(
     val portfolio: com.sealease.app.data.Portfolio,
     val earnings: com.sealease.app.data.EarningsSummary,
     val agreements: Map<String, LeaseAgreement>,
+    /** Each investment's latest early exit request. */
+    val exits: Map<String, EarlyExit>,
 )
 
 /** Filters as on the web's portfolio: null is "All". */
-private val HOLDING_FILTERS = listOf(null to "All", "ACTIVE" to "Running", "AWAITING_ACCEPTANCE" to "Needs acceptance", "MATURED" to "Completed")
+private val HOLDING_FILTERS = listOf(null to "All", "ACTIVE" to "Running", "AWAITING_ACCEPTANCE" to "Needs acceptance", "MATURED" to "Completed",
+    "EXITED" to "Exited early")
 
 /** The investor's investments, their terms, returns so far and agreements. As the web's /portfolio. */
 @Composable
@@ -92,13 +96,18 @@ fun PortfolioScreen(
     orders: () -> Unit,
     openAgreement: (String) -> Unit,
     openAgreementPdf: (String) -> Unit,
+    openEarlyExit: (String) -> Unit,
 ) {
     val loader = rememberLoader("portfolio") {
         coroutineScope {
             val portfolio = async { api.portfolio() }
             val earnings = async { api.earnings() }
             val agreements = async { api.agreements() }
-            PortfolioView(portfolio.await(), earnings.await(), agreements.await().associateBy { it.holdingId })
+            // Optional: the investments show without it.
+            val exits = async { runCatching { api.earlyExits() }.getOrDefault(emptyList()) }
+            PortfolioView(portfolio.await(), earnings.await(), agreements.await().associateBy { it.holdingId },
+                // Latest first, so the first one per investment is the one that counts.
+                exits.await().groupBy { it.holdingId }.mapValues { it.value.first() })
         }
     }
     RefreshOnResume(loader)
@@ -133,7 +142,8 @@ fun PortfolioScreen(
             val shown = if (filter == null) holdings else holdings.filter { it.status == filter }
             if (shown.isEmpty()) item { EmptyNote("No investments here. Choose another filter to see your other investments.") }
             items(shown, key = { it.id }) { h ->
-                HoldingCard(h, leases[h.id], view.agreements[h.id], openAgreement = { openAgreement(h.id) }, openPdf = { openAgreementPdf(h.id) })
+                HoldingCard(h, leases[h.id], view.agreements[h.id], view.exits[h.id], openAgreement = { openAgreement(h.id) },
+                    openPdf = { openAgreementPdf(h.id) }, openEarlyExit = { openEarlyExit(h.id) })
             }
         }
         item {
@@ -143,7 +153,15 @@ fun PortfolioScreen(
 }
 
 @Composable
-private fun HoldingCard(h: Holding, lease: LeaseRent?, agreement: LeaseAgreement?, openAgreement: () -> Unit, openPdf: () -> Unit) {
+private fun HoldingCard(
+    h: Holding,
+    lease: LeaseRent?,
+    agreement: LeaseAgreement?,
+    exit: EarlyExit?,
+    openAgreement: () -> Unit,
+    openPdf: () -> Unit,
+    openEarlyExit: () -> Unit,
+) {
     val awaiting = h.status == "AWAITING_ACCEPTANCE"
     SectionCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -170,6 +188,17 @@ private fun HoldingCard(h: Holding, lease: LeaseRent?, agreement: LeaseAgreement
             Button(onClick = openAgreement, modifier = Modifier.fillMaxWidth()) { Text("Accept agreement") }
         } else if (agreement != null) {
             OutlinedButton(onClick = openPdf, modifier = Modifier.fillMaxWidth()) { Text("Agreement ${agreement.agreementNumber}") }
+        }
+        if (h.status == "ACTIVE") {
+            when {
+                exit?.status == "OFFERED" -> Button(onClick = openEarlyExit, modifier = Modifier.fillMaxWidth()) { Text("Settlement offered: review it") }
+                exit?.status == "REQUESTED" -> OutlinedButton(onClick = openEarlyExit, modifier = Modifier.fillMaxWidth()) {
+                    Text("Early exit requested · returns on hold")
+                }
+                else -> TextButton(onClick = openEarlyExit, modifier = Modifier.fillMaxWidth()) { Text("Early exit") }
+            }
+        } else if (h.status == "EXITED" && exit != null) {
+            TextButton(onClick = openEarlyExit, modifier = Modifier.fillMaxWidth()) { Text("Early exit details") }
         }
     }
 }
@@ -404,6 +433,9 @@ fun WithdrawalDetailScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostS
                     }
                 }
             }
+        }
+        if (w.earlyExitId != null) {
+            item { Hint("This withdrawal pays your early exit settlement. Your investment has ended, so it cannot be cancelled.") }
         }
         if (w.cancellable) {
             item {

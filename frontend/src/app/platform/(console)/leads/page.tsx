@@ -88,7 +88,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/platform/l
                 </span>
               </div>
               <p className={`mt-2 font-display text-3xl font-semibold tracking-tight tabular-nums ${p.leads === 0 ? "text-muted" : ""}`}>{p.leads.toLocaleString("en-IN")}</p>
-              <p className="truncate text-xs text-muted">{p.value.map((m) => formatMoney(m, { compact: true })).join(" · ") || "—"}</p>
+              <p className="truncate text-xs text-muted">{p.value.map((m) => formatMoney(m)).join(" · ") || "—"}</p>
             </Link>
           );
         })}

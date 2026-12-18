@@ -8,6 +8,7 @@ import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { yearsLabel } from "@/features/orders/lease-years";
 import { BuyUnitsForm } from "@/features/plans/buy-units-form";
+import { planRate } from "@/features/plans/rate";
 import { PRODUCT_STATUS_LABEL } from "@/features/plans/labels";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { BackendError } from "@/lib/server/backend-client";
@@ -16,7 +17,7 @@ import { onboardingHref } from "@/lib/server/onboarding";
 import { isUuid } from "@/lib/server/routes/document-proxy";
 import type { PaymentMethods } from "@/types/order";
 import type { PlanDetail, PlanQuote } from "@/types/plan";
-import { formatMoney, formatPercent } from "@/utils/money";
+import { formatMoney } from "@/utils/money";
 
 export const metadata: Metadata = { title: "Plan" };
 
@@ -57,7 +58,8 @@ export default async function PlanPage({ params }: PageProps<"/invest/[id]">) {
         <div className="space-y-8">
           <dl className="grid grid-cols-2 gap-px border border-border bg-border">
             <Fact label="Tenure" value={yearsLabel(plan.tenureYears)} />
-            <Fact label="Returns a year" value={formatPercent(plan.annualReturnPercent)} emphasis />
+            <Fact label={plan.audience === "NETWORK" ? "Returns a month" : "Returns a year"}
+              value={planRate(plan.annualReturnPercent, plan.audience).value} emphasis />
             <Fact label="Price of 1 unit" value={formatMoney(plan.unitPrice)} />
             <Fact label="Minimum" value={plan.minUnits === 1 ? "1 unit" : `${plan.minUnits} units`} />
           </dl>
@@ -74,7 +76,7 @@ export default async function PlanPage({ params }: PageProps<"/invest/[id]">) {
         </div>
 
         <section className="space-y-5 rounded-xl border border-border bg-surface p-6 lg:sticky lg:top-6 lg:self-start" aria-label="Buy units">
-          <BuyUnitsForm productId={id} tenureYears={plan.tenureYears} initial={quote} idempotencyKey={randomUUID()}
+          <BuyUnitsForm productId={id} tenureYears={plan.tenureYears} audience={plan.audience} initial={quote} idempotencyKey={randomUUID()}
             canBuy={investor && eligibility.eligible} checkoutLimit={payment?.checkoutLimit}
             bankTransfer={(payment?.methods ?? []).includes("BANK_TRANSFER")}
             availableBalance={payment?.availableBalance} />

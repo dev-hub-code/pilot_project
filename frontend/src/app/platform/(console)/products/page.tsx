@@ -7,12 +7,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { AUDIENCE_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TONE } from "@/features/plans/labels";
+import { planRate } from "@/features/plans/rate";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { PageResponse } from "@/types/api";
 import type { Product, ProductStatus } from "@/types/plan";
 import { yearsLabel } from "@/features/orders/lease-years";
-import { formatMoney, formatPercent } from "@/utils/money";
+import { formatMoney } from "@/utils/money";
 import { ArrowUpRight, Globe, Network, Plus } from "lucide-react";
 import type { PlanAudience } from "@/types/plan";
 
@@ -87,8 +88,8 @@ export default async function ProductsPage({ searchParams }: PageProps<"/platfor
                         </div>
                         <p className={`mt-0.5 font-mono text-xs ${live ? "text-on-ink/60" : "text-muted"}`}>{p.code}</p>
                         <p className={`mt-2 font-display text-3xl font-semibold tracking-tight tabular-nums ${live ? "text-gold-on-ink" : ""}`}>
-                          {formatPercent(p.annualReturnPercent)}
-                          <span className={`ml-1.5 text-xs font-normal ${live ? "text-on-ink/60" : "text-muted"}`}>a year</span>
+                          {planRate(p.annualReturnPercent, p.audience).value}
+                          <span className={`ml-1.5 text-xs font-normal ${live ? "text-on-ink/60" : "text-muted"}`}>{planRate(p.annualReturnPercent, p.audience).per}</span>
                         </p>
                       </div>
                     </div>
@@ -100,7 +101,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/platfor
                       <div className="px-2 py-3">
                         <dt className="text-[11px] text-muted">Starts at</dt>
                         <dd className="mt-0.5 font-semibold tabular-nums">
-                          {formatMoney({ amount: (p.unitPrice * p.minUnits).toFixed(2), currency: p.currency }, { compact: true })}
+                          {formatMoney({ amount: (p.unitPrice * p.minUnits).toFixed(2), currency: p.currency })}
                         </dd>
                       </div>
                       <div className="px-2 py-3">

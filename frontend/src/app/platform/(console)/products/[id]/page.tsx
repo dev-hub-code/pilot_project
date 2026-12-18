@@ -7,6 +7,7 @@ import {
   cancelProductAction, closeProductAction, publishProductAction, reopenProductAction,
 } from "@/features/admin/investment-actions";
 import { ConfirmForm, ReasonForm } from "@/features/admin/decision-forms";
+import { planRate } from "@/features/plans/rate";
 import { AUDIENCE_LABEL, PRODUCT_STATUS_LABEL, PRODUCT_TONE } from "@/features/plans/labels";
 import { yearsLabel } from "@/features/orders/lease-years";
 import { Permission, hasPermission } from "@/lib/permissions";
@@ -67,7 +68,11 @@ export default async function ProductPage({ params }: PageProps<"/platform/produ
             <dl className="grid gap-4 text-sm sm:grid-cols-3">
               <Item label="Offered to">{AUDIENCE_LABEL[p.audience]}</Item>
               <Item label="Tenure">{yearsLabel(p.tenureYears)}</Item>
-              <Item label="Return a year">{formatPercent(p.annualReturnPercent)}</Item>
+              {p.audience === "NETWORK" ? (
+                <Item label="Return a month">{planRate(p.annualReturnPercent, p.audience).value} <span className="text-xs text-muted">({formatPercent(p.annualReturnPercent)} a year)</span></Item>
+              ) : (
+                <Item label="Return a year">{formatPercent(p.annualReturnPercent)}</Item>
+              )}
               <Item label="Price of 1 unit">{formatMoney({ amount: String(p.unitPrice), currency: p.currency })}</Item>
               <Item label="Minimum units">{p.minUnits}</Item>
             </dl>

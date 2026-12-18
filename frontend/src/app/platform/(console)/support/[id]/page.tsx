@@ -19,6 +19,8 @@ import { Thread } from "@/features/support/thread";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { BackendError } from "@/lib/server/backend-client";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
+import { EarlyExitPanel } from "@/features/early-exit/staff-panel";
+import type { EarlyExit } from "@/types/early-exit";
 import { isUuid } from "@/lib/server/routes/document-proxy";
 import type {
   Agent, ArticleSummary, EscalationLevel, KbPage, SlaTarget, SupportCategory, TicketContext, TicketDetail,
@@ -63,6 +65,13 @@ export default async function AdminTicketPage({ params, searchParams }: PageProp
   const financeOnly = !canManage && hasPermission(session.permissions, Permission.FINANCE_TICKET_HANDLE);
   const mine = t.assigneeId === session.userId;
   const canWork = canManage || (financeOnly && mine);
+  // An investment's ticket may be an early exit request.
+  const earlyExit = t.relatedType === "HOLDING"
+    ? await authFetch<EarlyExit>(`/api/v1/admin/support/tickets/${id}/early-exit`).catch((error: unknown) => {
+      if (error instanceof BackendError && error.status === 404) return null;
+      throw error;
+    })
+    : null;
   const open = t.status !== "CLOSED";
   const [agents, categories, levels, articles] = await Promise.all([
     canManage ? authFetch<Agent[]>("/api/v1/admin/support/agents") : Promise.resolve([] as Agent[]),
@@ -218,6 +227,12 @@ export default async function AdminTicketPage({ params, searchParams }: PageProp
 
         {/* Middle: the conversation */}
         <section aria-label="Conversation" className="order-1 min-w-0 space-y-6 xl:order-2">
+          {earlyExit && (
+            <EarlyExitPanel exit={earlyExit} ticketId={id} withFinance={t.team === "FINANCE"}
+              canOffer={t.team === "FINANCE" && hasPermission(session.permissions, Permission.FINANCE_TICKET_HANDLE)
+                && (!financeOnly || mine)}
+              canReject={canManage || (financeOnly && mine)} />
+          )}
           <Thread messages={detail.messages} events={detail.events} viewer="staff" attachmentHref={(a) => `/platform/support/${t.id}/attachments/${a}`} />
           {open && <LiveRefresh />}
           {canWork && open && (

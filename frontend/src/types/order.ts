@@ -179,7 +179,7 @@ export interface InvoiceLine {
 }
 
 /** AWAITING_ACCEPTANCE: paid; the term and payouts start when the investor accepts the agreement. */
-export type HoldingStatus = "AWAITING_ACCEPTANCE" | "ACTIVE" | "MATURED";
+export type HoldingStatus = "AWAITING_ACCEPTANCE" | "ACTIVE" | "MATURED" | "EXITED";
 
 /** One investment under a plan, with its term. */
 export interface Holding {

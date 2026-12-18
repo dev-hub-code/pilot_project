@@ -147,10 +147,15 @@ internal fun annualReturnPercent(holdings: List<Holding>): Double? {
     return active.sumOf { it.amount.value().toDouble() * it.monthlyRentPercent * 12 } / invested
 }
 
-/** "Across 5 active investments"; the total also counts ones not started or finished, so those are named too. */
-internal fun investmentsNote(active: Int, all: Int): String {
+/**
+ * "Across 5 active investments". The total counts the investments still held: running, or waiting for their agreement
+ * (named too). Completed and early-exited ones have paid their capital back, so they are left out of [all] and only
+ * counted in [ended].
+ */
+internal fun investmentsNote(active: Int, all: Int, ended: Int = 0): String {
     fun investments(n: Int) = if (n == 1) "investment" else "investments"
     return when {
+        all == 0 && ended > 0 -> "No running investments"
         all == 0 -> "No investments yet"
         active == all -> "Across $active active ${investments(active)}"
         else -> "Across $all ${investments(all)}, $active active"
@@ -228,7 +233,9 @@ fun InvestorHomeScreen(api: SeaLeaseApi, user: CurrentUser, snackbar: SnackbarHo
         item {
             TotalCard(
                 invested = shown(home.portfolio.totalsByCurrency),
-                note = investmentsNote(home.portfolio.activeHoldings, holdings.size),
+                note = holdings.count { it.status == "MATURED" || it.status == "EXITED" }.let { ended ->
+                    investmentsNote(home.portfolio.activeHoldings, holdings.size - ended, ended)
+                },
                 received = shown(home.earnings.rentPaid),
                 annualReturn = annualReturnPercent(holdings)?.let { formatPercent(it) } ?: "—",
                 hidden = hidden, onToggle = { hidden = !hidden },

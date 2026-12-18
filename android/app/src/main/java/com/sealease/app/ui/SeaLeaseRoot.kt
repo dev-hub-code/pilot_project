@@ -66,6 +66,8 @@ import com.sealease.app.ui.common.PdfScreen
 import com.sealease.app.ui.invest.PlanScreen
 import com.sealease.app.ui.invest.PlansScreen
 import com.sealease.app.ui.investor.AgreementScreen
+import com.sealease.app.ui.investor.EarlyExitActions
+import com.sealease.app.ui.investor.EarlyExitScreen
 import com.sealease.app.ui.investor.HomeActions
 import com.sealease.app.ui.investor.InvestorHomeScreen
 import com.sealease.app.ui.investor.RequestWithdrawalScreen
@@ -137,6 +139,7 @@ private val TITLES = mapOf(
     "invoice-pdf/{id}" to "Invoice",
     "agreement/{id}" to "Agreement",
     "agreement-pdf/{id}" to "Agreement",
+    "early-exit/{id}" to "Early exit",
     "withdrawal/{id}" to "Withdrawal",
     "withdrawal-receipt/{id}" to "Receipt",
     Routes.ACCOUNT to "Account",
@@ -320,7 +323,14 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
                     orders = { nav.navigate(Routes.ORDERS) },
                     openAgreement = { id -> nav.navigate("agreement/$id") },
                     openAgreementPdf = { id -> nav.navigate("agreement-pdf/$id") },
+                    openEarlyExit = { id -> nav.navigate("early-exit/$id") },
                 )
+            }
+            composable("early-exit/{id}") {
+                EarlyExitScreen(api, it.id(), snackbar, EarlyExitActions(
+                    ticket = { id -> nav.navigate("support-ticket/$id") },
+                    withdrawal = { id -> nav.navigate("withdrawal/$id") },
+                ))
             }
             composable(Routes.PLANS) { PlansScreen(api, snackbar) { id -> nav.navigate("plan/$id") } }
             composable("plan/{id}") {
@@ -514,6 +524,7 @@ private fun NavHostController.openLink(link: String): Boolean {
         ?: match("/orders")?.let { "order/$it" }
         ?: match("/invest")?.let { "plan/$it" }
         ?: Regex("^/portfolio/($ID)/agreement$").find(path)?.groupValues?.get(1)?.let { "agreement/$it" }
+        ?: Regex("^/portfolio/($ID)/early-exit$").find(path)?.groupValues?.get(1)?.let { "early-exit/$it" }
         ?: Routes.ORDERS.takeIf { path == "/orders" }
         ?: Routes.PORTFOLIO.takeIf { path == "/portfolio" }
         ?: Routes.VERIFICATION.takeIf { path == "/profile/verification" }
