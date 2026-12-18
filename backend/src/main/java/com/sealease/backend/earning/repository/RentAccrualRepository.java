@@ -30,13 +30,17 @@ public interface RentAccrualRepository extends JpaRepository<RentAccrual, UUID>,
 
 	/**
 	 * Leases with at least one whole hour (ended by {@code hour}) still to credit, of active accounts: a suspended or
-	 * disabled investor's rent is held back, and credited from where it stopped once the account is active again.
+	 * disabled investor's rent is held back, and credited from where it stopped once the account is active again. So is
+	 * the rent of an investment with an early exit in progress, until the investor declines it or it is turned down.
 	 */
 	@Query("""
 			select a.id from RentAccrual a
 			where a.completedAt is null and a.creditedUntil < :hour
 			  and exists (select u.id from User u where u.id = a.userId
 			              and u.status = com.sealease.backend.user.entity.UserStatus.ACTIVE)
+			  and not exists (select e.id from EarlyExit e where e.holdingId = a.holdingId
+			                  and e.status in (com.sealease.backend.earlyexit.entity.EarlyExitStatus.REQUESTED,
+			                                   com.sealease.backend.earlyexit.entity.EarlyExitStatus.OFFERED))
 			order by a.creditedUntil, a.id
 			""")
 	List<UUID> findUncreditedIds(@Param("hour") Instant hour, Pageable limit);
@@ -47,6 +51,9 @@ public interface RentAccrualRepository extends JpaRepository<RentAccrual, UUID>,
 			where a.completedAt is null and a.creditedUntil < :hour
 			  and exists (select u.id from User u where u.id = a.userId
 			              and u.status = com.sealease.backend.user.entity.UserStatus.ACTIVE)
+			  and not exists (select e.id from EarlyExit e where e.holdingId = a.holdingId
+			                  and e.status in (com.sealease.backend.earlyexit.entity.EarlyExitStatus.REQUESTED,
+			                                   com.sealease.backend.earlyexit.entity.EarlyExitStatus.OFFERED))
 			""")
 	List<RentAccrual> findBehind(@Param("hour") Instant hour);
 

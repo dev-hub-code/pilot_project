@@ -402,6 +402,39 @@ public class SupportService {
 	}
 
 	/**
+	 * Settles a ticket by the customer's own decision on it (e.g. accepting or declining an early exit offer): their
+	 * note is posted as their message and the ticket is marked resolved. Closed tickets are left alone. Caller's
+	 * transaction.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void resolveByCustomer(UUID customerId, UUID ticketId, String note) {
+		SupportTicket ticket = lock(ticketId);
+		if (!ticket.getUserId().equals(customerId) || ticket.getStatus() == TicketStatus.CLOSED) {
+			return;
+		}
+		Instant now = clock.instant();
+		post(ticket, customerId, false, false, note, List.of(), now);
+		TicketStatus previous = ticket.getStatus();
+		if (previous != TicketStatus.RESOLVED) {
+			ticket.resolve(now);
+			slaClock(ticket, previous, now);
+			event(ticket, customerId, false, TicketEventType.STATUS_CHANGED, previous, TicketStatus.RESOLVED, null, now);
+			automation.fire(AutomationTrigger.TICKET_RESOLVED, ticketId, "resolved:" + now.toEpochMilli());
+		}
+		tickets.flush();
+		if (ticket.getAssigneeId() != null) {
+			notifications.notify(ticket.getAssigneeId(), "TICKET_STATUS", ticket.getReference() + " was resolved", note,
+					"/platform/support/" + ticket.getId());
+		}
+	}
+
+	/** The team a ticket is with. */
+	@Transactional(readOnly = true)
+	public SupportTeam teamOf(UUID ticketId) {
+		return tickets.findById(ticketId).orElseThrow(() -> new ResourceNotFoundException("Ticket", ticketId)).getTeam();
+	}
+
+	/**
 	 * As {@link #resolveWithNote}, but only while the ticket is still open: for a note with nothing new to say once the
 	 * ticket is resolved (an investor submitting their documents again after a rejection). Caller's transaction.
 	 */

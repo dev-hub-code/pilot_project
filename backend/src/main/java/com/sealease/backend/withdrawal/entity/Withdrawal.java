@@ -159,6 +159,10 @@ public class Withdrawal extends BaseEntity {
 	@Column(name = "payout_provider", length = 30)
 	private String payoutProvider;
 
+	/** The early exit whose settlement this pays; null for any other withdrawal. */
+	@Column(name = "early_exit_id", updatable = false)
+	private UUID earlyExitId;
+
 	protected Withdrawal() {
 	}
 
@@ -247,6 +251,26 @@ public class Withdrawal extends BaseEntity {
 		w.statusChangedAt = now;
 		w.charge(fee, tax);
 		return w;
+	}
+
+	/**
+	 * An early exit's settlement, SUBMITTED for review like an investor's request, with no fee or tax: the amount
+	 * finance set is what is paid. By bank when {@code account} is given, otherwise in cash at the office.
+	 */
+	public static Withdrawal earlyExitSettlement(String reference, UUID userId, Money amount, String idempotencyKey,
+			EarningsBalance balance, UUID bankAccountId, String bankHolderName, String bankName, String bankAccountLast4,
+			int requiredApprovals, UUID earlyExitId, Instant now) {
+		Money zero = Money.zero(amount.currency());
+		Withdrawal w = bankAccountId == null
+				? requestedCash(reference, userId, amount, zero, zero, idempotencyKey, balance, requiredApprovals, now)
+				: requested(reference, userId, amount, zero, zero, idempotencyKey, balance, bankAccountId, bankHolderName,
+						bankName, bankAccountLast4, requiredApprovals, now);
+		w.earlyExitId = earlyExitId;
+		return w;
+	}
+
+	public UUID getEarlyExitId() {
+		return earlyExitId;
 	}
 
 	private void charge(Money fee, Money tax) {
