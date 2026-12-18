@@ -3,8 +3,9 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { yearsLabel } from "@/features/orders/lease-years";
 import type { PublicPlan } from "@/types/plan";
-import { formatMoney, formatPercent } from "@/utils/money";
+import { formatMoney } from "@/utils/money";
 import { PRODUCT_STATUS_LABEL } from "./labels";
+import { planRate } from "./rate";
 import { minimumAmount, planReturns } from "./returns";
 
 /** Grid columns for a list of plan cards: four to a row when that fills the rows evenly, otherwise three. */
@@ -31,6 +32,7 @@ export function PlanCard({ plan, href, action, highlight = false, headingLevel: 
   headingLevel?: "h2" | "h3";
 }) {
   const minimum = minimumAmount(plan);
+  const rate = planRate(plan.annualReturnPercent, plan.audience);
   // Worked out the way the backend does, so this matches what the order will pay.
   const returns = planReturns(plan, minimum);
   return (
@@ -62,10 +64,10 @@ export function PlanCard({ plan, href, action, highlight = false, headingLevel: 
         </Title>
         <p className="mt-1 flex items-baseline gap-2">
           <span className="font-display text-5xl font-semibold tracking-tight text-gold-on-ink tabular-nums">
-            {formatPercent(plan.annualReturnPercent)}
+            {rate.value}
           </span>
         </p>
-        <p className="mt-1 text-sm text-on-ink/70">a year, paid every month</p>
+        <p className="mt-1 text-sm text-on-ink/70">{rate.per === "a month" ? "a month, paid every month" : "a year, paid every month"}</p>
       </header>
 
       {/* ---- body: terms and what the minimum pays */}

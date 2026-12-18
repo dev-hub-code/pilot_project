@@ -190,6 +190,14 @@ public class RentAccrual extends BaseEntity {
 		}
 	}
 
+	/** Ends the lease where it was credited to: an early exit. Nothing more is credited. */
+	public void endEarly(Instant now) {
+		if (completedAt != null) {
+			throw new IllegalStateException("Rent of holding " + holdingId + " is already fully credited");
+		}
+		this.completedAt = now;
+	}
+
 	public boolean isCompleted() {
 		return completedAt != null;
 	}

@@ -76,11 +76,12 @@ public class DemoViewService {
 		Money total = Money.zero(book.currency());
 		int active = 0;
 		for (DemoBook.Order o : book.ownOrders()) {
-			total = total.plus(o.amount());
 			Money rent = o.monthlyRentPerUnit();
 			Money zero = Money.zero(book.currency());
 			boolean matured = !o.endsOn().isAfter(book.today());
+			// As for real investments: a matured one's capital has come back and no longer counts as invested.
 			if (!matured) {
+				total = total.plus(o.amount());
 				active += o.units();
 			}
 			for (int n = 0; n < o.units(); n++) {
@@ -162,7 +163,7 @@ public class DemoViewService {
 					account.map(a -> a.accountNumberMasked()).orElse(null), 0, 0, null, null, null, null, null, null,
 					null, "DEMO-" + suffix, null, null, null, paidAt, paidAt,
 					MoneyResponse.from(p.amount().minus(p.amount())), MoneyResponse.from(p.amount().minus(p.amount())),
-					MoneyResponse.from(p.amount()), null, null, null, false, paidAt, paidAt, null, null, null));
+					MoneyResponse.from(p.amount()), null, null, null, false, paidAt, paidAt, null, null, null, null));
 		}
 		withdrawals.sort(Comparator.comparing(WithdrawalResponse::createdAt).reversed());
 		return page(withdrawals, pageable);

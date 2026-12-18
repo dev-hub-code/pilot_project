@@ -146,6 +146,8 @@ class EarningsIntegrationTest {
 			.andExpect(jsonPath("$.nextCreditAt").doesNotExist());
 		mvc.perform(get("/api/v1/portfolio").header(HttpHeaders.AUTHORIZATION, investor.bearer()))
 			.andExpect(jsonPath("$.activeHoldings").value(0))
+			// Its capital has come back: no longer counted as invested.
+			.andExpect(jsonPath("$.totalsByCurrency[0].amount").value("0.00"))
 			.andExpect(jsonPath("$.holdings[0].status").value("MATURED"));
 		assertLedgerBalanced();
 	}

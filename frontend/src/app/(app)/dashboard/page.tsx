@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toneFor } from "@/components/ui/status-tones";
-import { ArrowDownToLine, BadgeCheck, ChartColumn, Coins, LifeBuoy, Network, Package, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowDownToLine, BadgeCheck, ChartColumn, Coins, Handshake, LifeBuoy, Network, Package, ShieldCheck, UserRound } from "lucide-react";
 import { AppDownload } from "@/features/dashboard/app-download";
 import { DashboardHero, type HeroAction } from "@/features/dashboard/dashboard-hero";
 import { monthColumns, monthKey } from "@/features/dashboard/months";
@@ -28,7 +28,7 @@ import type { CurrentUser } from "@/types/auth";
 import type { EarningsSummary, PayoutMonth } from "@/types/earning";
 import type { Money } from "@/types/plan";
 import type { Portfolio } from "@/types/order";
-import type { ReferralMonth, ReferralOverview } from "@/types/referral";
+import type { ReferralOverview } from "@/types/referral";
 import type { Profile } from "@/types/user";
 import { humanize } from "@/utils/format";
 import { formatMoney } from "@/utils/money";
@@ -50,10 +50,6 @@ const PAYOUT_SERIES: readonly ColumnSeries[] = [
 /** Plans pay rent only; capital appears only for units bought before that, so its series shows only then. */
 const RENT_SERIES = PAYOUT_SERIES.filter((s) => !s.key.startsWith("capital"));
 
-const REFERRAL_SERIES: readonly ColumnSeries[] = [
-  { key: "total", label: "Commission", fill: "fill-chart-3", swatch: "bg-chart-3" },
-];
-
 export default async function DashboardPage() {
   const credit = creditLabel(await getRentCredit());
   const [me, profile] = await Promise.all([
@@ -66,16 +62,15 @@ export default async function DashboardPage() {
   // The email reminder pops up once per sign-in; onboarding keeps asking after that.
   const emailPromptShown = (await cookies()).get(cookieNames().emailPrompt)?.value === (await requireSession()).sessionId;
   const investor = hasPermission(me.permissions, Permission.INVESTOR_PORTAL);
-  const [portfolio, earnings, payoutMonths, referralMonths, referrals] = investor
+  const [portfolio, earnings, payoutMonths, referrals] = investor
     ? await Promise.all([
       authFetch<Portfolio>("/api/v1/portfolio"),
       authFetch<EarningsSummary>("/api/v1/earnings/summary"),
       // The charts are a convenience: a failure there must not break the dashboard.
       authFetch<PayoutMonth[]>(`/api/v1/earnings/monthly?from=${monthKey(PAST)}&to=${monthKey(AHEAD)}`).catch(() => null),
-      authFetch<ReferralMonth[]>("/api/v1/referrals/monthly").catch(() => null),
       authFetch<ReferralOverview>("/api/v1/referrals/me").catch(() => null),
     ])
-    : [null, null, null, null, null];
+    : [null, null, null, null];
   const androidRelease = investor ? await getAndroidRelease() : null;
   // Only online investors request withdrawals; network investors are paid when our team makes one.
   const canWithdraw = referrals?.scheme === "ONLINE";
@@ -85,10 +80,10 @@ export default async function DashboardPage() {
     .reduce((total, w) => total + Number(w.amount.amount), 0);
   const canReinvest = canWithdraw && reinvestable > 0;
   const list = (amounts: Money[] | undefined) => (amounts && amounts.length > 0
-    ? amounts.map((m) => formatMoney(m, { compact: true })).join(" · ")
+    ? amounts.map((m) => formatMoney(m)).join(" · ")
     : "—");
   const invested = portfolio && portfolio.totalsByCurrency.length > 0
-    ? portfolio.totalsByCurrency.map((m) => formatMoney(m, { compact: true })).join(" · ")
+    ? portfolio.totalsByCurrency.map((m) => formatMoney(m)).join(" · ")
     : "—";
   // Only investments made before plans became returns-only return capital.
   const hasCapital = (earnings?.capitalReturned.length ?? 0) > 0
@@ -100,6 +95,8 @@ export default async function DashboardPage() {
       note: portfolio ? (holdingBreakdown(portfolio.holdings) || "No investments yet") : undefined },
     { label: "Returns earned", value: list(earnings?.rentPaid), icon: Coins, href: investor ? "/earnings" : undefined,
       note: monthlyIncome > 0 ? `${formatMoney({ amount: monthlyIncome.toFixed(2), currency: CURRENCY })} a month` : "Credited to your wallet" },
+    { label: "Referral commission", value: list(earnings?.referralEarned), icon: Handshake, href: investor ? "/referrals" : undefined,
+      note: referrals?.scheme === "ONLINE" ? "Earned on your referrals' first orders" : "Earned from your network so far" },
     { label: "Total withdrawn", value: list(earnings?.totalWithdrawn), icon: ArrowDownToLine, href: investor ? "/withdrawals" : undefined,
       note: earnings && earnings.withdrawalInProgress.length > 0 ? `${list(earnings.withdrawalInProgress)} in progress` : "Paid out to you so far" },
   ];
@@ -176,17 +173,6 @@ export default async function DashboardPage() {
               ]} />
             </Card>
           </section>
-
-          <Card title="Referral commission" description="Earned from your network, last six months" className={cardHover}
-            actions={<LinkButton href="/referrals" variant="secondary">Referrals</LinkButton>}>
-            {referralMonths && referralMonths.length > 0 ? (
-              <ColumnChart series={REFERRAL_SERIES} currency={CURRENCY} label="Referral commission by month"
-                data={monthColumns(referralMonths, PAST, 0, CURRENCY, (m) => ({ total: m.total }))} />
-            ) : (
-              <EmptyState title="No commission yet"
-                description="Share your referral link: you earn a share of what the people you invite invest, every month." />
-            )}
-          </Card>
         </>
       )}
 

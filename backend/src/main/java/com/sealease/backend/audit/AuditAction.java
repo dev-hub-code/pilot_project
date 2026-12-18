@@ -67,6 +67,17 @@ public enum AuditAction {
 	PRODUCT_LEASE_ACTIVATED,
 	PRODUCT_MATURED,
 	HOLDING_MATURED,
+	/** An investor asked to leave an investment early. */
+	EARLY_EXIT_REQUESTED,
+	/** Finance offered a settlement amount for an early exit. */
+	EARLY_EXIT_OFFERED,
+	/** The investor accepted the settlement: the investment ended and its withdrawal was made. */
+	EARLY_EXIT_ACCEPTED,
+	/** The investor declined the settlement, or withdrew the request: the investment carries on. */
+	EARLY_EXIT_DECLINED,
+	/** Staff turned an early exit request down: the investment carries on. */
+	EARLY_EXIT_REJECTED,
+	HOLDING_EXITED,
 	AGREEMENT_TEMPLATE_UPDATED,
 	/** A super administrator saved a new version of the terms and conditions. */
 	TERMS_UPDATED,

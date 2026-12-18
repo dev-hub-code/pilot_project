@@ -6,6 +6,7 @@ import com.sealease.backend.common.money.MoneyResponse;
 import com.sealease.backend.investment.entity.InvestmentProduct;
 import com.sealease.backend.investment.entity.ProductStatus;
 import com.sealease.backend.investment.entity.ProductTerms;
+import com.sealease.backend.referral.dto.ReferralScheme;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -17,6 +18,8 @@ public record PlanView(
 		String title,
 		String summary,
 		ProductStatus status,
+		/** The investor type it is offered to: network plans are shown with a monthly rate. */
+		ReferralScheme audience,
 		int tenureYears,
 		BigDecimal annualReturnPercent,
 		MoneyResponse unitPrice,
@@ -24,13 +27,13 @@ public record PlanView(
 
 	public static PlanView of(InvestmentProduct p) {
 		ProductTerms t = p.terms();
-		return new PlanView(p.getId(), p.getCode(), t.title(), t.summary(), p.getStatus(), t.tenureYears(),
+		return new PlanView(p.getId(), p.getCode(), t.title(), t.summary(), p.getStatus(), p.getAudience(), t.tenureYears(),
 				t.annualReturnPercent(), MoneyResponse.from(Money.of(t.unitPrice(), t.currency())), t.minUnits());
 	}
 
 	/** The same terms for anyone who is not signed in. */
 	public PlanView withoutId() {
-		return new PlanView(null, code, title, summary, status, tenureYears, annualReturnPercent, unitPrice, minUnits);
+		return new PlanView(null, code, title, summary, status, audience, tenureYears, annualReturnPercent, unitPrice, minUnits);
 	}
 
 }

@@ -8,6 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -369,6 +375,59 @@ private val MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
 internal fun formatMonth(month: String): String = runCatching { YearMonth.parse(month).format(MONTH) }.getOrDefault(month)
 
+private val SHORT_MONTH = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
+
+/** Months in the commission chart: the last five and this one, as the web's /referrals. */
+private const val COMMISSION_MONTHS = 6
+
+/**
+ * The commission of each of the last six months (UTC), oldest first; months without any are zero. Rupees only: the
+ * one currency commission is paid in.
+ */
+internal fun commissionMonths(monthly: List<ReferralMonth>, now: YearMonth, currency: String = "INR"): List<Pair<YearMonth, BigDecimal>> {
+    val byMonth = monthly.filter { it.total.currency == currency }
+        .groupBy({ it.month }, { it.total.amount.toBigDecimalOrNull() ?: BigDecimal.ZERO })
+        .mapValues { (_, amounts) -> amounts.fold(BigDecimal.ZERO, BigDecimal::add) }
+    return (COMMISSION_MONTHS - 1 downTo 0).map { back ->
+        val month = now.minusMonths(back.toLong())
+        month to (byMonth[month.toString()] ?: BigDecimal.ZERO)
+    }
+}
+
+/** Columns of the commission earned in each of the last six months; read out as one sentence. */
+@Composable
+private fun CommissionChart(monthly: List<ReferralMonth>, online: Boolean) = SectionCard("Referral commission") {
+    Hint("Earned from your network, last six months")
+    val months = commissionMonths(monthly, YearMonth.now(ZoneOffset.UTC))
+    val top = months.maxOf { it.second }
+    if (top.signum() <= 0) {
+        EmptyNote(if (online) "No commission yet. Share your referral link: you earn a one-time commission on the first order of each person you invite."
+            else "No commission yet. Share your referral link: you earn a share of what the people you invite invest, every month.")
+        return@SectionCard
+    }
+    val bar = MaterialTheme.colorScheme.primary
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    fun money(value: BigDecimal) = formatMoney(Money(value.toPlainString(), "INR")).removeSuffix(".00")
+    Text("${money(top)} in your best month", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = bar)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(140.dp).padding(vertical = 8.dp).clearAndSetSemantics {
+        contentDescription = "Referral commission by month: " + months.joinToString("; ") { (m, v) -> "${m.format(MONTH)} ${money(v)}" }
+    }) {
+        for (i in 0..3) (size.height * i / 3).let { y -> drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx()) }
+        val slot = size.width / months.size
+        val width = slot * 0.55f
+        months.forEachIndexed { i, (_, value) ->
+            val height = (size.height * value.toDouble() / top.toDouble()).toFloat()
+            if (height > 0f) {
+                drawRoundRect(bar, Offset(slot * i + (slot - width) / 2, size.height - height), Size(width, height),
+                    CornerRadius(3.dp.toPx(), 3.dp.toPx()))
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
+        months.forEach { (m, _) -> Hint(m.format(SHORT_MONTH), Modifier.weight(1f)) }
+    }
+}
+
 /**
  * The investor's referral link and code, and what their referrals earn them. Online investors earn once on each
  * person they invite; network investors earn monthly on four levels. As the web's /referrals.
@@ -416,6 +475,7 @@ fun ReferralsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openLevel: (I
                 }
             }
         }
+        item { CommissionChart(view.monthly, o.online) }
         if (o.online) {
             item { Text("People you invited", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
             val invited = view.members.filter { it.level == 1 }

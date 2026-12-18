@@ -70,6 +70,9 @@ public class Holding extends BaseEntity {
 	@Column(name = "matured_at")
 	private Instant maturedAt;
 
+	@Column(name = "exited_at")
+	private Instant exitedAt;
+
 	@Column(name = "assigned_at")
 	private Instant assignedAt;
 
@@ -110,6 +113,19 @@ public class Holding extends BaseEntity {
 		this.leaseStartsOn = leaseStartsOn;
 		this.leaseEndsOn = leaseStartsOn.plusMonths(tenureMonths);
 		this.status = HoldingStatus.ACTIVE;
+	}
+
+	/** Ended before its term: the investor accepted an early exit's settlement. */
+	public void exitEarly(Instant now) {
+		if (status != HoldingStatus.ACTIVE) {
+			throw new IllegalStateException("Holding " + getId() + " is " + status + ", not active");
+		}
+		this.status = HoldingStatus.EXITED;
+		this.exitedAt = now;
+	}
+
+	public Instant getExitedAt() {
+		return exitedAt;
 	}
 
 	/** The last payout of the tenure has been paid. */

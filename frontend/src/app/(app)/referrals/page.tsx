@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ColumnChart, type ColumnSeries } from "@/components/charts/column-chart";
 import { Card } from "@/components/ui/card";
 import { Cell, DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
+import { monthColumns } from "@/features/dashboard/months";
 import { DownlineTree } from "@/features/referrals/downline-tree";
 import { ShareLink } from "@/features/referrals/share-link";
 import { authFetch } from "@/lib/server/auth/session";
@@ -14,6 +16,13 @@ import { CURRENCY } from "@/lib/currency";
 import { formatMoney, formatPercent } from "@/utils/money";
 
 export const metadata: Metadata = { title: "Referrals" };
+
+/** The chart's months: the last five and this one. */
+const PAST = -5;
+
+const REFERRAL_SERIES: readonly ColumnSeries[] = [
+  { key: "total", label: "Commission", fill: "fill-chart-3", swatch: "bg-chart-3" },
+];
 
 export default async function ReferralsPage() {
   const [overview, downline, monthly] = await Promise.all([
@@ -73,6 +82,18 @@ export default async function ReferralsPage() {
             You earn {oneTime} of the first order of each person you invite, once, paid by SeaLease when its term starts{oneTimeExample ? ` (e.g. ${oneTimeExample})` : ""}. Their later orders, and the people they invite, earn you nothing more. Your referrals&apos;
             own income is never reduced.
           </p>
+
+          <Card title="Referral commission" description="Earned from your network, last six months">
+            {monthly.length > 0 ? (
+              <ColumnChart series={REFERRAL_SERIES} currency={CURRENCY} label="Referral commission by month"
+                data={monthColumns(monthly, PAST, 0, CURRENCY, (m) => ({ total: m.total }))} />
+            ) : (
+              <EmptyState title="No commission yet"
+                description={online
+                  ? "Share your referral link: you earn a one-time commission on the first order of each person you invite."
+                  : "Share your referral link: you earn a share of what the people you invite invest, every month."} />
+            )}
+          </Card>
           <section className="space-y-3">
             <h2 className="text-lg font-semibold tracking-tight">People you invited</h2>
             {invited.length === 0 ? (
@@ -117,6 +138,17 @@ export default async function ReferralsPage() {
             Each level&apos;s rate is a percentage of the referred investor&apos;s investment, paid to you every month of its tenure by SeaLease{example ? ` (e.g. ${example})` : ""}. Your referrals&apos;
             own income is never reduced. Rates in force since {formatDate(overview.ratesEffectiveFrom)}.
           </p>
+          <Card title="Referral commission" description="Earned from your network, last six months">
+            {monthly.length > 0 ? (
+              <ColumnChart series={REFERRAL_SERIES} currency={CURRENCY} label="Referral commission by month"
+                data={monthColumns(monthly, PAST, 0, CURRENCY, (m) => ({ total: m.total }))} />
+            ) : (
+              <EmptyState title="No commission yet"
+                description={online
+                  ? "Share your referral link: you earn a one-time commission on the first order of each person you invite."
+                  : "Share your referral link: you earn a share of what the people you invite invest, every month."} />
+            )}
+          </Card>
           <section className="space-y-3">
             <h2 className="text-lg font-semibold tracking-tight">Your network</h2>
             {downline.members.length === 0 ? (

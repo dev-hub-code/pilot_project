@@ -1,15 +1,17 @@
 package com.sealease.backend.investment;
 
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.not;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
+import com.jayway.jsonpath.JsonPath;
 import com.sealease.backend.support.IntegrationTest;
 import com.sealease.backend.support.OfferingFixtures;
 import com.sealease.backend.support.TestApi;
@@ -35,12 +37,12 @@ class OpenPlansIntegrationTest {
 		String open = code(offerings.plan());
 		String draft = code(offerings.draft("ONLINE", "2"));
 
-		// No sign-in: the open plan is listed, the draft is not.
+		// No sign-in: the open plan is listed, the draft is not (on any page: other tests add plans too).
 		mvc.perform(get("/api/v1/open/plans").param("size", "50"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.content[*].code").value(hasItem(open)))
-			.andExpect(jsonPath("$.content[*].code").value(not(hasItem(draft))))
 			.andExpect(jsonPath("$.content[0].status").value("OPEN"));
+		List<String> listed = listedCodes();
+		assertThat(listed).contains(open).doesNotContain(draft);
 		mvc.perform(get("/api/v1/open/plans/{code}", open))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.code").value(open))
@@ -63,6 +65,20 @@ class OpenPlansIntegrationTest {
 
 	private String code(UUID plan) {
 		return jdbc.queryForObject("SELECT code FROM investment_products WHERE id = ?", String.class, plan);
+	}
+
+
+	/** The codes of every open plan listed, over all the pages. */
+	private List<String> listedCodes() throws Exception {
+		List<String> codes = new ArrayList<>();
+		for (int page = 0; ; page++) {
+			String json = mvc.perform(get("/api/v1/open/plans").param("size", "50").param("page", String.valueOf(page)))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+			codes.addAll(JsonPath.read(json, "$.content[*].code"));
+			if (JsonPath.<Boolean>read(json, "$.last")) {
+				return codes;
+			}
+		}
 	}
 
 }

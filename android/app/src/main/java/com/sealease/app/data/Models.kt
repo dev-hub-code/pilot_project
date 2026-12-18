@@ -284,6 +284,38 @@ data class Holding(
     val confirmedAt: String? = null,
 )
 
+/**
+ * Asking to exit an investment early: REQUESTED (its returns on hold) → OFFERED (finance set a settlement) → ACCEPTED
+ * (investment ended, the settlement paid as a withdrawal) or DECLINED. Staff may turn a request down: REJECTED.
+ */
+@Serializable
+data class EarlyExit(
+    val id: String,
+    val holdingId: String,
+    val productTitle: String? = null,
+    val ticketId: String,
+    val status: String,
+    val reason: String = "",
+    val requestedAt: String,
+    val offer: Money? = null,
+    val offerNote: String? = null,
+    val offeredAt: String? = null,
+    val decidedAt: String? = null,
+    val decisionNote: String? = null,
+    val withdrawalId: String? = null,
+) {
+    val open: Boolean get() = status == "REQUESTED" || status == "OFFERED"
+}
+
+@Serializable
+data class EarlyExitRequestBody(val reason: String)
+
+@Serializable
+data class AcceptSettlementBody(val password: String)
+
+@Serializable
+data class DeclineEarlyExitBody(val note: String? = null)
+
 @Serializable
 data class Portfolio(
     val totalsByCurrency: List<Money> = emptyList(),
@@ -419,9 +451,14 @@ data class Withdrawal(
     val createdAt: String,
     val closedAt: String? = null,
     val statusChangedAt: String? = null,
+    /** Set when it pays an early exit's settlement: the investment has ended, so it cannot be cancelled. */
+    val earlyExitId: String? = null,
 ) {
-    /** The investor may still cancel it, until it is approved. Mirrors CANCELLABLE in frontend features/withdrawals/labels.ts. */
-    val cancellable: Boolean get() = status in setOf("SUBMITTED", "UNDER_REVIEW", "ON_HOLD", "PENDING_APPROVAL")
+    /**
+     * The investor may still cancel it, until it is approved, unless it is an early exit's settlement. Mirrors
+     * CANCELLABLE in frontend features/withdrawals/labels.ts.
+     */
+    val cancellable: Boolean get() = earlyExitId == null && status in setOf("SUBMITTED", "UNDER_REVIEW", "ON_HOLD", "PENDING_APPROVAL")
 }
 
 @Serializable
@@ -443,6 +480,8 @@ data class Plan(
     val title: String,
     val summary: String = "",
     val status: String,
+    /** The investor type it is offered to (ONLINE or NETWORK): network plans show their rate by the month. */
+    val audience: String? = null,
     val tenureYears: Int,
     /** Returns a year, as a percentage of the investment; paid monthly. */
     val annualReturnPercent: Double,

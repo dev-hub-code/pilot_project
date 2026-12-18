@@ -135,7 +135,39 @@ fun holdingStatusLabel(status: String): String = when (status) {
     "AWAITING_ACCEPTANCE" -> "Accept agreement"
     "ACTIVE" -> "Running"
     "MATURED" -> "Term completed"
+    "EXITED" -> "Exited early"
     else -> humanize(status)
+}
+
+/** Early exit wording, from frontend features/early-exit/labels.ts. */
+fun earlyExitStatusLabel(status: String): String = when (status) {
+    "REQUESTED" -> "Early exit requested"
+    "OFFERED" -> "Settlement offered"
+    "ACCEPTED" -> "Exited"
+    "DECLINED" -> "Declined"
+    "REJECTED" -> "Turned down"
+    else -> humanize(status)
+}
+
+fun earlyExitTone(status: String): Tone = when (status) {
+    "REQUESTED", "OFFERED" -> Tone.WARNING
+    "REJECTED" -> Tone.DANGER
+    else -> Tone.NEUTRAL
+}
+
+/** A plan's return as its investors read it, e.g. "2.00%" and "a month". */
+data class PlanRate(val value: String, val per: String)
+
+/**
+ * Network plans by the month, online plans by the year, as the web's features/plans/rate.ts. Plans store the yearly
+ * rate; a month is a twelfth of it, shown to 2 decimals or, when that would round, up to 4 ("2.0833%").
+ */
+fun planRate(annualReturnPercent: Double, audience: String?): PlanRate {
+    if (audience != "NETWORK") return PlanRate(formatPercent(annualReturnPercent), "a year")
+    val monthly = BigDecimal(annualReturnPercent.toString()).divide(BigDecimal(12), 4, java.math.RoundingMode.HALF_UP)
+    val value = if (monthly.setScale(2, java.math.RoundingMode.HALF_UP).compareTo(monthly) == 0) monthly.setScale(2).toPlainString()
+        else monthly.stripTrailingZeros().toPlainString()
+    return PlanRate("$value%", "a month")
 }
 
 fun planStatusLabel(status: String): String = when (status) {

@@ -64,7 +64,9 @@ public record WithdrawalResponse(
 		Instant paymentInitiatedAt,
 		String payoutProvider,
 		String investorCode,
-		String investorName) {
+		String investorName,
+		/** Set when it pays an early exit's settlement: it cannot be cancelled, as the investment has already ended. */
+		UUID earlyExitId) {
 
 	/** The same, with who the investor is (for staff lists). */
 	public WithdrawalResponse withInvestor(String code, String name) {
@@ -72,7 +74,7 @@ public record WithdrawalResponse(
 				bankName, bankAccountMasked, requiredApprovals, approvals, firstApprovedBy, firstApprovedAt, secondApprovedBy,
 				secondApprovedAt, rejectedBy, rejectionReason, batchId, payoutReference, failureReason, createdBy, ticketId,
 				createdAt, closedAt, fee, tax, net, reviewerId, reviewStartedAt, holdReason, infoRequested, statusChangedAt,
-				paymentInitiatedAt, payoutProvider, code, name);
+				paymentInitiatedAt, payoutProvider, code, name, earlyExitId);
 	}
 
 	public static WithdrawalResponse forStaff(Withdrawal w) {
@@ -94,7 +96,7 @@ public record WithdrawalResponse(
 				MoneyResponse.from(w.fee()), MoneyResponse.from(w.tax()), MoneyResponse.from(w.net()),
 				staff ? w.getReviewAssigneeId() : null, staff ? w.getReviewAssignedAt() : null, w.getHoldReason(),
 				w.isInfoRequested(), w.getStatusChangedAt(), w.getPaymentInitiatedAt(),
-				staff ? w.getPayoutProvider() : null, null, null);
+				staff ? w.getPayoutProvider() : null, null, null, w.getEarlyExitId());
 	}
 
 }
