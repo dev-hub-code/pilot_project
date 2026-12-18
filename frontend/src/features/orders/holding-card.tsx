@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowRight, CalendarRange, Download, FileSignature, Repeat } from "lucide-react";
+import { ArrowRight, CalendarRange, Download, FileSignature, LogOut, Repeat } from "lucide-react";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { formatPeriod, leasePercent } from "@/features/earnings/labels";
 import { yearsLabel } from "@/features/orders/lease-years";
 import type { LeaseAgreement } from "@/types/agreement";
 import type { LeaseRent } from "@/types/earning";
+import type { EarlyExit } from "@/types/early-exit";
 import type { Holding, HoldingStatus } from "@/types/order";
 import { formatMoney, formatPercent } from "@/utils/money";
 
@@ -13,20 +14,25 @@ export const HOLDING_LABEL: Record<HoldingStatus, string> = {
   AWAITING_ACCEPTANCE: "Accept agreement",
   ACTIVE: "Running",
   MATURED: "Term completed",
+  EXITED: "Exited early",
 };
 
 const HOLDING_TONE: Record<HoldingStatus, StatusTone> = {
   AWAITING_ACCEPTANCE: "warning",
   ACTIVE: "success",
   MATURED: "neutral",
+  EXITED: "neutral",
 };
 
 /** One investment in the portfolio: what was invested, what it pays, how far its term has come, and its agreement. */
-export function HoldingCard({ holding: h, lease, agreement }: {
+export function HoldingCard({ holding: h, lease, agreement, exit }: {
   holding: Holding;
   lease?: LeaseRent;
   agreement?: LeaseAgreement;
+  /** Its latest early exit request, if any. */
+  exit?: EarlyExit;
 }) {
+  const exitOpen = exit?.status === "REQUESTED" || exit?.status === "OFFERED";
   const awaiting = h.status === "AWAITING_ACCEPTANCE";
   const percent = lease ? leasePercent(lease) : 0;
   const term = h.tenureMonths % 12 === 0 ? yearsLabel(h.tenureMonths / 12) : `${h.tenureMonths} months`;
@@ -97,6 +103,20 @@ export function HoldingCard({ holding: h, lease, agreement }: {
               </a>
               <p className="text-center text-[11px] text-muted tabular-nums">Agreement {agreement.agreementNumber}</p>
             </div>
+          )}
+          {h.status === "ACTIVE" && (
+            exitOpen ? (
+              <Link href={`/portfolio/${h.id}/early-exit`}
+                className="mt-2 flex min-h-11 items-center justify-center gap-2 rounded-lg bg-amber-50 px-4 text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-300">
+                <LogOut aria-hidden="true" className="size-4" />
+                {exit?.status === "OFFERED" ? "Settlement offered: review it" : "Early exit requested · returns on hold"}
+              </Link>
+            ) : (
+              <Link href={`/portfolio/${h.id}/early-exit`}
+                className="mt-2 flex min-h-9 items-center justify-center gap-1.5 text-xs text-muted transition-colors hover:text-gold-text">
+                <LogOut aria-hidden="true" className="size-3.5" /> Early exit
+              </Link>
+            )
           )}
         </div>
       </div>

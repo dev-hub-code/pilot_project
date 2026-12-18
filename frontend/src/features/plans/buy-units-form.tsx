@@ -8,10 +8,11 @@ import { TextField } from "@/components/ui/text-field";
 import { placeOrderAction } from "@/features/orders/actions";
 import { overCheckoutLimit } from "@/features/orders/checkout-limit";
 import { yearsLabel } from "@/features/orders/lease-years";
-import type { Money, PlanQuote } from "@/types/plan";
-import { formatMoney, formatPercent } from "@/utils/money";
+import type { Money, PlanAudience, PlanQuote } from "@/types/plan";
+import { formatMoney } from "@/utils/money";
 import type { FormState } from "@/validators/form-state";
 import { quotePlanAction } from "./actions";
+import { planRate } from "./rate";
 
 const UNITS = /^\d{1,9}$/;
 const DEBOUNCE_MS = 350;
@@ -20,9 +21,10 @@ const DEBOUNCE_MS = 350;
  * The investor enters how many units to buy and sees what they cost and pay, worked out by the backend as they type.
  * With {@code canBuy} they accept the terms and place the order; otherwise the form is only an estimate.
  */
-export function BuyUnitsForm({ productId, tenureYears, initial, idempotencyKey, canBuy, checkoutLimit, bankTransfer = false, availableBalance }: {
+export function BuyUnitsForm({ productId, tenureYears, audience, initial, idempotencyKey, canBuy, checkoutLimit, bankTransfer = false, availableBalance }: {
   productId: string;
   tenureYears: number;
+  audience: PlanAudience;
   initial: PlanQuote;
   idempotencyKey: string;
   canBuy: boolean;
@@ -80,7 +82,7 @@ export function BuyUnitsForm({ productId, tenureYears, initial, idempotencyKey, 
           <Figure label="You invest" value={formatMoney(quote.amount)}
             note={`${quote.units} × ${formatMoney(quote.unitPrice)}`} />
           <Figure label="Returns every month" value={formatMoney(quote.monthlyReturns)}
-            note={`${formatPercent(quote.annualReturnPercent)} a year on ${formatMoney(quote.amount)}`} />
+            note={(({ value, per }) => `${value} ${per} on ${formatMoney(quote.amount)}`)(planRate(quote.annualReturnPercent, audience))} />
         </dl>
         <p className="border-t border-border pt-3 text-sm">
           Total returns over {yearsLabel(tenureYears)} ({quote.payouts} payouts):{" "}

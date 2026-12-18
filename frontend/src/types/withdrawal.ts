@@ -67,6 +67,8 @@ export interface Withdrawal {
   /** Staff lists only. */
   investorCode: string | null;
   investorName: string | null;
+  /** Set when it pays an early exit's settlement, which cannot be cancelled. */
+  earlyExitId?: string | null;
 }
 
 /** One step of a withdrawal's timeline. Investors see only their steps, without staff names. */
@@ -153,7 +155,7 @@ export interface WithdrawalOverview {
     holdingId: string;
     productCode: string;
     productTitle: string;
-    status: "AWAITING_ACCEPTANCE" | "ACTIVE" | "MATURED";
+    status: "AWAITING_ACCEPTANCE" | "ACTIVE" | "MATURED" | "EXITED";
     invested: Money;
     earned: Money;
     lockedPrincipal: Money;

@@ -10,10 +10,11 @@ export function holdingBreakdown(holdings: readonly Pick<Holding, "status">[]): 
     [count("ACTIVE"), "running"],
     [count("AWAITING_ACCEPTANCE"), "awaiting your acceptance"],
     [count("MATURED"), "completed"],
+    [count("EXITED"), "exited early"],
   ].filter(([n]) => Number(n) > 0).map(([n, label]) => `${n} ${label}`).join(" · ");
 }
 
-/** Investments the investor still holds: everything except completed leases. */
+/** Investments the investor still holds: everything except completed leases and early exits. */
 export function investmentsHeld(holdings: readonly Pick<Holding, "status">[]): number {
-  return holdings.filter((h) => h.status !== "MATURED").length;
+  return holdings.filter((h) => h.status !== "MATURED" && h.status !== "EXITED").length;
 }

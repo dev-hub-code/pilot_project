@@ -112,7 +112,12 @@ export default async function WithdrawalTrackingPage({ params }: PageProps<"/wit
                 {w.closedAt && w.status === "PAID" && <p className="text-muted">Paid {formatDateTime(w.closedAt)}</p>}
               </div>
             </div>
-            {CANCELLABLE.includes(w.status) && (
+            {w.earlyExitId && (
+              <p className="mt-5 border-t border-border pt-5 text-sm text-muted">
+                This withdrawal pays your early exit settlement. Your investment has ended, so it cannot be cancelled.
+              </p>
+            )}
+            {CANCELLABLE.includes(w.status) && !w.earlyExitId && (
               <div className="mt-5 border-t border-border pt-5">
                 <p className="mb-3 text-sm text-muted">Changed your mind? You can cancel until the withdrawal is approved.</p>
                 <CancelWithdrawalForm withdrawalId={w.id} />
