@@ -21,3 +21,10 @@ export const inviteInvestorSchema = z.object({
   lastName: z.string().trim().min(1, "Enter their last name").max(100),
   signupsJoinNetwork: z.boolean(),
 });
+
+/** An administrator switches an investor between online and network. */
+export const investorTypeSchema = z.object({
+  investorType: z.enum(["ONLINE", "NETWORK"], "Choose online or network"),
+  signupsJoinNetwork: z.boolean(),
+  reason: z.string().trim().min(3, "Give a reason").max(500),
+});

@@ -25,6 +25,7 @@ import type { PageResponse } from "@/types/api";
 import type { Role } from "@/types/auth";
 import type { AdminDownline, AdminReferralView } from "@/types/referral";
 import { DownlineView } from "@/features/admin/downline-view";
+import { InvestorTypeForm } from "@/features/admin/investor-type-form";
 import { MfaCard } from "@/features/admin/mfa-card";
 import { NomineeCard } from "@/features/admin/nominee-card";
 import type { AccountDeletion } from "@/types/privacy";
@@ -258,6 +259,15 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
                 {referral.totalEarned.length === 0 ? "—" : referral.totalEarned.map((m) => formatMoney(m)).join(" · ")}
               </Item>
             </dl>
+            {summary.investorType && can(Permission.INVESTOR_TYPE_CHANGE) && !isSelf && (
+              <details className="mt-5 border-t border-border pt-4">
+                <summary className="cursor-pointer text-sm font-medium text-gold-text">Change investor type…</summary>
+                <div className="mt-3">
+                  <InvestorTypeForm userId={id} current={summary.investorType}
+                    signupsJoinNetwork={referral.signupsJoinNetwork} />
+                </div>
+              </details>
+            )}
             {downline && (
               <div className="mt-5 space-y-2 border-t border-border pt-4">
                 <h3 className="text-xs font-medium tracking-[0.08em] text-muted uppercase">

@@ -26,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -205,7 +206,63 @@ class ReferralSchemeIntegrationTest {
 			.andExpect(status().isForbidden());
 	}
 
+	// --------------------------------------------------------------------- switched by administrators
+
+	@Test
+	void anAdministratorSwitchesAnInvestorBetweenOnlineAndNetwork() throws Exception {
+		Account investor = investors.approvedInvestor();
+		Account admin = api.staff("PLATFORM_ADMIN");
+
+		changeType(admin, investor, "NETWORK", true).andExpect(status().isOk())
+			.andExpect(jsonPath("$.summary.investorType").value("NETWORK"));
+		scheme(investor.id()).andExpect(jsonPath("$.scheme").value("NETWORK"))
+			.andExpect(jsonPath("$.signupsJoinNetwork").value(true));
+		// Their signups now join the network.
+		scheme(api.register(code(investor)).id()).andExpect(jsonPath("$.scheme").value("NETWORK"));
+
+		// Only the signup setting changes.
+		changeType(admin, investor, "NETWORK", false).andExpect(status().isOk());
+		scheme(investor.id()).andExpect(jsonPath("$.signupsJoinNetwork").value(false));
+
+		changeType(admin, investor, "ONLINE", false).andExpect(status().isOk())
+			.andExpect(jsonPath("$.summary.investorType").value("ONLINE"));
+		scheme(investor.id()).andExpect(jsonPath("$.scheme").value("ONLINE"));
+		assertThat(api.auditCount("INVESTOR_TYPE_CHANGED", investor.id())).isEqualTo(3);
+
+		// Nothing to change.
+		changeType(admin, investor, "ONLINE", false).andExpect(status().isUnprocessableContent());
+	}
+
+	@Test
+	void anInvestorIsNotSwitchedWhileAnOrderAwaitsPayment() throws Exception {
+		Account investor = investors.approvedInvestor();
+		investors.placeOrder(investor, offerings.plan(), 1);
+
+		changeType(admin, investor, "NETWORK", false).andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("awaiting payment")));
+		scheme(investor.id()).andExpect(jsonPath("$.scheme").value("ONLINE"));
+		assertThat(api.auditCount("INVESTOR_TYPE_CHANGED", investor.id())).isZero();
+	}
+
+	@Test
+	void onlyHoldersOfThePermissionSwitchInvestorsAndNeverStaff() throws Exception {
+		Account investor = investors.approvedInvestor();
+		changeType(api.staff("SUPPORT"), investor, "NETWORK", false).andExpect(status().isForbidden());
+
+		Account employee = api.staff("SUPPORT");
+		changeType(admin, employee, "NETWORK", false).andExpect(status().isUnprocessableContent());
+	}
+
 	// ----------------------------------------------------------------------------- helpers
+
+	private ResultActions changeType(Account actor, Account investor, String type, boolean signupsJoinNetwork)
+			throws Exception {
+		return mvc.perform(put("/api/v1/admin/users/{id}/investor-type", investor.id())
+			.header(HttpHeaders.AUTHORIZATION, actor.bearer()).contentType(MediaType.APPLICATION_JSON)
+			.content("""
+					{"investorType":"%s","signupsJoinNetwork":%s,"reason":"Client asked to move"}"""
+				.formatted(type, signupsJoinNetwork)));
+	}
 
 	private static UUID userId(String json) {
 		return UUID.fromString(JsonPath.read(json, "$.userId"));
