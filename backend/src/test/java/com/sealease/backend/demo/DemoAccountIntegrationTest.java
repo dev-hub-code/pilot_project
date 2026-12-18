@@ -147,6 +147,15 @@ class DemoAccountIntegrationTest {
 					.setScale(2).toPlainString()));
 		page(investor, "/api/v1/earnings/monthly?from=" + start.toString().substring(0, 7) + "&to=" + month)
 			.andExpect(jsonPath("$[0].rentPaid.amount").value(rent));
+		// The withdrawals dashboard shows the same dummy figures: all paid out, nothing pending.
+		page(investor, "/api/v1/withdrawals/overview")
+			.andExpect(jsonPath("$.withdrawn.amount")
+				.value(new BigDecimal(rent).multiply(BigDecimal.valueOf(4)).add(BigDecimal.valueOf(1000L * referralPayouts))
+					.setScale(2).toPlainString()))
+			.andExpect(jsonPath("$.pending.amount").value("0.00"))
+			.andExpect(jsonPath("$.totalInvestment.amount").value("100000.00"))
+			.andExpect(jsonPath("$.activePlans").value(1))
+			.andExpect(jsonPath("$.investments.length()").value(1));
 
 		// A real balance stays where it is: withdrawal runs leave demo accounts out.
 		new com.sealease.backend.support.InvestorFixtures(mvc, jdbc, new com.sealease.backend.support.TestApi(mvc, jdbc)).enrolInNetwork(investor);
