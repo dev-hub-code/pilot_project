@@ -49,9 +49,9 @@ import com.sealease.app.ui.common.StatusChip
 import com.sealease.app.ui.common.Tone
 import com.sealease.app.ui.common.compareTo
 import com.sealease.app.ui.common.formatMoney
-import com.sealease.app.ui.common.formatPercent
 import com.sealease.app.ui.common.minimumAmount
 import com.sealease.app.ui.common.planReturns
+import com.sealease.app.ui.common.planRate
 import com.sealease.app.ui.common.planStatusLabel
 import com.sealease.app.ui.common.rememberLoader
 import com.sealease.app.ui.common.yearsLabel
@@ -106,7 +106,9 @@ private fun PlanFacts(plans: List<Plan>) {
     val tenures = plans.map { it.tenureYears }
     val cheapest = plans.minBy { minimumAmount(it.unitPrice, it.minUnits).amount.toBigDecimal() }
     SectionCard {
-        Field("Returns up to", "${formatPercent(plans.maxOf { it.annualReturnPercent })} a year")
+        // Network investors see only network plans: their rate reads by the month.
+        val best = planRate(plans.maxOf { it.annualReturnPercent }, if (plans.all { it.audience == "NETWORK" }) "NETWORK" else "ONLINE")
+        Field("Returns up to", "${best.value} ${best.per}")
         Field("Tenures", if (tenures.min() == tenures.max()) yearsLabel(tenures.min()) else "${tenures.min()}–${tenures.max()} years")
         Field("Start from", formatMoney(minimumAmount(cheapest.unitPrice, cheapest.minUnits)))
     }
@@ -132,9 +134,10 @@ private fun PlanCard(plan: Plan, highlight: Boolean, onClick: () -> Unit) {
             }
         }
         Text(plan.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text(formatPercent(plan.annualReturnPercent), style = MaterialTheme.typography.headlineMedium,
+        val rate = planRate(plan.annualReturnPercent, plan.audience)
+        Text(rate.value, style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-        Hint("a year, paid every month")
+        Hint("${rate.per}, paid every month")
         if (plan.summary.isNotBlank()) Text(plan.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
         Field("Price per unit", formatMoney(plan.unitPrice))
         Field("Minimum units", plan.minUnits.toString())
@@ -176,7 +179,7 @@ fun PlanScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostState, openOr
         item {
             SectionCard {
                 Field("Tenure", yearsLabel(plan.tenureYears))
-                Field("Returns a year", formatPercent(plan.annualReturnPercent))
+                Field(if (plan.audience == "NETWORK") "Returns a month" else "Returns a year", planRate(plan.annualReturnPercent, plan.audience).value)
                 Field("Price of 1 unit", formatMoney(plan.unitPrice))
                 Field("Minimum", if (plan.minUnits == 1) "1 unit" else "${plan.minUnits} units")
             }
@@ -271,7 +274,8 @@ private fun BuyUnits(
         BigFigure("You invest", formatMoney(quote.amount))
         Hint("${quote.units} × ${formatMoney(quote.unitPrice)}")
         BigFigure("Returns every month", formatMoney(quote.monthlyReturns))
-        Hint("${formatPercent(quote.annualReturnPercent)} a year on ${formatMoney(quote.amount)}")
+        val rate = planRate(quote.annualReturnPercent, plan.audience)
+        Hint("${rate.value} ${rate.per} on ${formatMoney(quote.amount)}")
         Field("Total returns over ${yearsLabel(plan.tenureYears)} (${quote.payouts} payouts)", formatMoney(quote.totalReturns))
         checkoutLimitNote(quote.amount, payment)?.takeIf { canBuy }?.let { Notice(Tone.WARNING, it) }
         quote.problems.forEach { Text("• $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }

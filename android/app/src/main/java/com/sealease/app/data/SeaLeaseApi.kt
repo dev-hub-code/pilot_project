@@ -170,6 +170,23 @@ class SeaLeaseApi(private val client: ApiClient) {
 
     suspend fun earnings(): EarningsSummary = client.get("/api/v1/earnings/summary")
 
+    // ---------------------------------------------------------------------------------------------- early exit
+
+    /** The investor's early exit requests, latest first. */
+    suspend fun earlyExits(): List<EarlyExit> = client.get("/api/v1/early-exits")
+
+    /** Asks to exit a running investment early: opens a support ticket and puts its returns on hold. */
+    suspend fun requestEarlyExit(holdingId: String, reason: String): EarlyExit =
+        client.post("/api/v1/holdings/${seg(holdingId)}/early-exit", EarlyExitRequestBody(reason.trim()))
+
+    /** Accepts finance's settlement, confirmed with the password: the investment ends and the amount is withdrawn. */
+    suspend fun acceptEarlyExit(id: String, password: String): EarlyExit =
+        client.post("/api/v1/early-exits/${seg(id)}/accept", AcceptSettlementBody(password))
+
+    /** Declines the offer, or withdraws the request before one is made: the investment carries on. */
+    suspend fun declineEarlyExit(id: String, note: String?): EarlyExit =
+        client.post("/api/v1/early-exits/${seg(id)}/decline", DeclineEarlyExitBody(note?.trim()?.ifEmpty { null }))
+
     /** Returns by month, from and to "yyyy-MM" (both included, 36 months at most); months without any are left out. */
     suspend fun payoutMonths(from: String, to: String): List<PayoutMonth> =
         client.get("/api/v1/earnings/monthly", mapOf("from" to from, "to" to to))

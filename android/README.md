@@ -4,9 +4,9 @@ The investors' app (native: Kotlin, Jetpack Compose). Staff work on the website 
 it would a wrong password, as the website's investor sign-in does.
 
 - **Home**: total invested, returns received, annual return, monthly and total rent, referral earnings, the next payout, a chart of returns, the investments; orders to pay, agreements to accept and account setup when they need attention.
-- **Portfolio**: investments, term progress, accept and download agreements.
+- **Portfolio**: investments, term progress, accept and download agreements, ask to exit an investment early and accept or decline the settlement offered.
 - **Explore**: plans, live quote, place an order.
-- **More**: Withdrawals (wallets, request with a quote and password, cancel, answer a reviewer, receipt, payout choice); Earnings (wallet, returns by investment); Orders (pay, cancel, invoice); Statements (any period; view the PDF, save the CSV); Referrals (share link, levels, monthly commission); Account; Help & support (articles, requests with photos, replies, reopen, close, rating).
+- **More**: Withdrawals (wallets, request with a quote and password, cancel, answer a reviewer, receipt, payout choice); Earnings (wallet, returns by investment); Orders (pay, cancel, invoice); Statements (any period; view the PDF, save the CSV); Referrals (share link, levels, a chart of the last six months' commission, monthly commission); Account; Help & support (articles, requests with photos, replies, reopen, close, rating).
 - **Top bar**: Alerts (with the unread count) and Account (email confirmation, personal details, identity verification with Aadhaar/PAN/signature photos, bank accounts, notifications, password, privacy rights).
 
 Document photos (KYC, bank proof) are taken or chosen

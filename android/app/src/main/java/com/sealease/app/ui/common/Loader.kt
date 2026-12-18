@@ -2,7 +2,7 @@ package com.sealease.app.ui.common
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -85,7 +85,9 @@ class Loader<T>(private val load: suspend () -> T) : ViewModel() {
  */
 @Composable
 fun RefreshOnResume(loader: Loader<*>) {
-    var shown by remember { mutableStateOf(false) }
+    // Saved, not just remembered: opening another screen on top disposes this one, and a plain remember would come
+    // back as "not shown yet" and skip the reload it is here for.
+    var shown by rememberSaveable { mutableStateOf(false) }
     LifecycleResumeEffect(loader) {
         if (shown) loader.refresh() else shown = true
         onPauseOrDispose { }
