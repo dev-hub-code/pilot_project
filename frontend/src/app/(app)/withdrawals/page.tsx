@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  ArrowDownToLine, Banknote, ChevronRight, Clock, Coins, Landmark, Layers, Lock, Percent, ShieldCheck, TrendingUp, Wallet,
+  ArrowDownToLine, Banknote, ChevronRight, Clock, Landmark, Lock, Percent, ShieldCheck, Wallet,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,7 +14,7 @@ import { EARNINGS_BALANCE_LABEL, nextCreditNote } from "@/features/earnings/labe
 import { investorStatusLabel, WITHDRAWAL_TONE } from "@/features/withdrawals/labels";
 import { ReferralModeForm } from "@/features/withdrawals/referral-mode-form";
 import { WithdrawalRequestForm, type RequestableWallet } from "@/features/withdrawals/request-form";
-import { MetricCard, STATUS_ICON } from "@/features/withdrawals/ui";
+import { STATUS_ICON } from "@/features/withdrawals/ui";
 import { CURRENCY } from "@/lib/currency";
 import { authFetch } from "@/lib/server/auth/session";
 import { onboardingHref } from "@/lib/server/onboarding";
@@ -118,17 +118,6 @@ export default async function WithdrawalsPage({ searchParams }: PageProps<"/with
             ))}
           </ul>
         </div>
-      </section>
-
-      {/* Portfolio metrics */}
-      <section aria-label="Your investments at a glance" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard icon={Layers} label="Total investment" value={formatMoney(overview.totalInvestment)} />
-        <MetricCard icon={TrendingUp} label="Total interest earned" value={formatMoney(overview.totalEarned)}
-          note="Returns and referral commission" accent="text-emerald-700 bg-emerald-500/10 dark:text-emerald-400" />
-        <MetricCard icon={Lock} label="Locked investment" value={formatMoney(overview.locked)}
-          note="Principal under your plans' terms" accent="text-slate-600 bg-slate-500/10 dark:text-slate-300" />
-        <MetricCard icon={Coins} label="Active plans" value={overview.activePlans}
-          note={`${overview.investments.length} investment${overview.investments.length === 1 ? "" : "s"} in all`} accent="text-amber-700 bg-amber-500/10 dark:text-amber-400" />
       </section>
 
       {/* Request */}
