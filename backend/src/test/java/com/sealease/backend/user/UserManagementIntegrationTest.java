@@ -419,7 +419,7 @@ class UserManagementIntegrationTest {
 				"<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8));
 		submitKyc(investor, Map.of("aadhaarFront", png(), "aadhaarBack", png(), "panCard", html))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("Document KYC_PAN_CARD must be a JPG or PNG image"));
+			.andExpect(jsonPath("$.message").value("Document KYC_PAN_CARD must be a PDF, JPG or PNG file"));
 
 		// Numbers are checked: 12 digits for Aadhaar, and the PAN format.
 		submitKyc(investor, "2345 6789 012", IndianIdFixtures.pan(), validKycFiles())
@@ -563,16 +563,17 @@ class UserManagementIntegrationTest {
 	}
 
 	@Test
-	void uploadsAreJpgOrPngImagesOfAtMostTwoMegabytes() throws Exception {
+	void uploadsArePdfJpgOrPngOfAtMostTwoMegabytes() throws Exception {
 		Account investor = api.register();
 		completePersonalDetails(investor);
 
-		// A genuine PDF is refused, like anything that is not a JPG or PNG image.
-		var pdf = new MockMultipartFile("panCard", "pan.pdf", "application/pdf",
-				"%PDF-1.4 e-PAN".getBytes(StandardCharsets.US_ASCII));
-		submitKyc(investor, Map.of("aadhaarFront", png(), "aadhaarBack", png(), "panCard", pdf))
+		// The signature is drawn into the agreement, so it must be an image: a PDF is refused.
+		var pdfSignature = new MockMultipartFile("signature", "signature.pdf", "application/pdf",
+				"%PDF-1.4 signature".getBytes(StandardCharsets.US_ASCII));
+		submitKyc(investor, null, null, Map.of("signature", pdfSignature))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.message").value("Document KYC_PAN_CARD must be a JPG or PNG image"));
+			.andExpect(jsonPath("$.message").value("Document KYC_SIGNATURE must be a JPG or PNG image"));
+
 
 		// Over 2 MB is refused.
 		byte[] large = new byte[2 * 1024 * 1024 + 1];
@@ -590,6 +591,14 @@ class UserManagementIntegrationTest {
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.status").value("DRAFT"))
 			.andExpect(jsonPath("$.documents[*].purpose").value(org.hamcrest.Matchers.contains("KYC_SIGNATURE")));
+
+		// Identity documents may be a PDF, such as an e-PAN or an e-Aadhaar.
+		var pdf = new MockMultipartFile("panCard", "pan.pdf", "application/pdf",
+				"%PDF-1.4 e-PAN".getBytes(StandardCharsets.US_ASCII));
+		submitKyc(investor, null, IndianIdFixtures.pan(), Map.of("panCard", pdf))
+			.andExpect(status().is2xxSuccessful())
+			.andExpect(jsonPath("$.documents[*].purpose")
+				.value(org.hamcrest.Matchers.containsInAnyOrder("KYC_SIGNATURE", "KYC_PAN_CARD")));
 	}
 
 	@Test
@@ -894,6 +903,21 @@ class UserManagementIntegrationTest {
 		mvc.perform(passbook.header(HttpHeaders.AUTHORIZATION, investor.bearer()))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.proofType").value("PASSBOOK"));
+
+		// A statement may be a PDF, as banks send them; the verifier gets it back as one.
+		var pdfStatement = multipart("/api/v1/users/me/bank-accounts")
+			.file(new MockMultipartFile("account", "", MediaType.APPLICATION_JSON_VALUE, """
+					{"accountHolderName":"Test Investor","country":"IN","currency":"INR",
+					 "accountNumber":"50100099990002","routingCode":"HDFC0001234"}""".getBytes(StandardCharsets.UTF_8)))
+			.file(new MockMultipartFile("proof", "statement.pdf", "application/pdf",
+					"%PDF-1.4 statement".getBytes(StandardCharsets.US_ASCII)))
+			.param("proofType", "BANK_STATEMENT");
+		String pdfAccountId = JsonPath.read(mvc.perform(pdfStatement.header(HttpHeaders.AUTHORIZATION, investor.bearer()))
+			.andExpect(status().isCreated())
+			.andReturn().getResponse().getContentAsString(), "$.id");
+		mvc.perform(get("/api/v1/admin/bank-accounts/{id}/proof", pdfAccountId).header(HttpHeaders.AUTHORIZATION, finance.bearer()))
+			.andExpect(status().isOk())
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentType("application/pdf"));
 
 		String accountId = JsonPath.read(addBank(investor, "50100012345678", "HDFC0001234")
 			.andExpect(status().isCreated())

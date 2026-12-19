@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { CalendarClock, FileSignature, Layers, Percent, Wallet, WalletCards, type LucideIcon } from "lucide-react";
 import { PortPhoto } from "@/components/brand/port-photo";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -41,12 +40,11 @@ function facts(plans: readonly Plan[]): { icon: LucideIcon; label: string; value
   ];
 }
 
-/** The plans for the investor's type, shortest tenure first; closed ones on their own tab. */
+/** The open plans for the investor's type, shortest tenure first. Closed plans are not shown to investors. */
 export default async function PlansPage({ searchParams }: PageProps<"/invest">) {
   const params = await searchParams;
-  const closed = params.status === "CLOSED";
   const page = Math.max(0, Number.parseInt(String(params.page ?? "0"), 10) || 0);
-  const query = new URLSearchParams({ page: String(page), size: "12", status: closed ? "CLOSED" : "OPEN" });
+  const query = new URLSearchParams({ page: String(page), size: "12", status: "OPEN" });
   const reinvesting = params.reinvest === "1";
   const [plans, payment] = await Promise.all([
     authFetch<PageResponse<Plan>>(`/api/v1/plans?${query}`),
@@ -54,8 +52,8 @@ export default async function PlansPage({ searchParams }: PageProps<"/invest">) 
     reinvesting ? authFetch<PaymentMethods>("/api/v1/payments/methods").catch(() => null) : Promise.resolve(null),
   ]);
   const available = payment?.methods.includes("WALLET") ? payment.availableBalance : undefined;
-  const summary = closed ? null : facts(plans.content);
-  const top = closed ? undefined : highestReturnCode(plans.content);
+  const summary = facts(plans.content);
+  const top = highestReturnCode(plans.content);
 
   return (
     <div className="space-y-8">
@@ -106,24 +104,12 @@ export default async function PlansPage({ searchParams }: PageProps<"/invest">) 
         </div>
       )}
 
-      {/* ------------------------------------------------------------------- tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <nav aria-label="Filter plans" className="inline-flex rounded-xl border border-border bg-surface p-1 text-sm shadow-sm">
-          {[{ href: "/invest", label: "Open for investment", on: !closed }, { href: "/invest?status=CLOSED", label: "Closed", on: closed }].map((tab) => (
-            <Link key={tab.href} href={tab.href} aria-current={tab.on ? "page" : undefined}
-              className={`rounded-lg px-4 py-2 font-medium transition-colors duration-200 ${tab.on
-                ? "bg-ink text-on-ink shadow-sm dark:bg-gold dark:text-on-gold"
-                : "text-muted hover:bg-background hover:text-foreground"}`}>
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
-        {plans.totalElements > 0 && (
-          <p className="text-sm text-muted">
-            {plans.totalElements} {plans.totalElements === 1 ? "plan" : "plans"} {closed ? "closed" : "open to you"}
-          </p>
-        )}
-      </div>
+      {/* ------------------------------------------------------------------ count */}
+      {plans.totalElements > 0 && (
+        <p className="text-sm text-muted">
+          {plans.totalElements} {plans.totalElements === 1 ? "plan" : "plans"} open to you
+        </p>
+      )}
 
       {/* ------------------------------------------------------------------ plans */}
       {plans.content.length === 0 ? (
@@ -137,10 +123,10 @@ export default async function PlansPage({ searchParams }: PageProps<"/invest">) 
           ))}
         </ul>
       )}
-      <Pagination page={plans} basePath="/invest" params={{ status: closed ? "CLOSED" : undefined }} />
+      <Pagination page={plans} basePath="/invest" params={{}} />
 
       {/* ------------------------------------------------------------ how to invest */}
-      {!closed && plans.content.length > 0 && (
+      {plans.content.length > 0 && (
         <section aria-labelledby="how-title" className="rounded-3xl border border-border bg-surface p-6 shadow-sm sm:p-8">
           <h2 id="how-title" className="text-lg font-semibold tracking-tight">How investing works</h2>
           <ol className="mt-6 grid gap-6 md:grid-cols-3">

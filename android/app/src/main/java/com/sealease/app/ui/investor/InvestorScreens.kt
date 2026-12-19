@@ -1,62 +1,67 @@
 package com.sealease.app.ui.investor
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sealease.app.data.EarlyExit
 import com.sealease.app.data.Holding
 import com.sealease.app.data.LeaseAgreement
-import com.sealease.app.data.LeaseRent
-import com.sealease.app.ui.common.Hint
-import com.sealease.app.ui.common.Notice
-import com.sealease.app.ui.common.RefreshOnResume
-import com.sealease.app.ui.common.Tone
-import com.sealease.app.ui.common.compareTo
-import com.sealease.app.ui.common.formatPercent
-import com.sealease.app.ui.common.holdingStatusLabel
-import com.sealease.app.ui.common.isPositive
-import com.sealease.app.ui.common.termLabel
-import kotlin.math.roundToInt
 import com.sealease.app.data.SeaLeaseApi
 import com.sealease.app.data.Withdrawal
+import com.sealease.app.ui.account.FormSection
 import com.sealease.app.ui.common.BigFigure
 import com.sealease.app.ui.common.ConfirmDialog
 import com.sealease.app.ui.common.EmptyNote
 import com.sealease.app.ui.common.Field
+import com.sealease.app.ui.common.Hint
 import com.sealease.app.ui.common.LoadedList
+import com.sealease.app.ui.common.Notice
+import com.sealease.app.ui.common.RefreshOnResume
 import com.sealease.app.ui.common.SectionCard
 import com.sealease.app.ui.common.StatusChip
+import com.sealease.app.ui.common.Tone
+import com.sealease.app.ui.common.compareTo
 import com.sealease.app.ui.common.formatDate
 import com.sealease.app.ui.common.formatDateTime
 import com.sealease.app.ui.common.formatMoney
+import com.sealease.app.ui.common.formatRupees
+import com.sealease.app.ui.common.holdingStatusLabel
+import com.sealease.app.ui.common.isPositive
 import com.sealease.app.ui.common.rememberLoader
+import com.sealease.app.ui.common.sum
 import com.sealease.app.ui.common.toneFor
 import com.sealease.app.ui.common.withdrawalStatusLabel
 import kotlinx.coroutines.async
@@ -67,12 +72,15 @@ import kotlinx.coroutines.coroutineScope
 internal fun AgreementPrompt(holdings: List<Holding>, open: (String) -> Unit) {
     val toAccept = holdings.filter { it.status == "AWAITING_ACCEPTANCE" }
     val first = toAccept.firstOrNull() ?: return
-    Notice(Tone.WARNING) {
-        Text(if (toAccept.size == 1) "An investment agreement is waiting for you." else "${toAccept.size} investment agreements are waiting for you.",
-            fontWeight = FontWeight.SemiBold)
-        Text("Your returns start once you accept the agreement.", style = MaterialTheme.typography.bodySmall)
-        TextButton(onClick = { open(first.id) }) { Text("Review and accept") }
-    }
+    val one = toAccept.size == 1
+    ActionCard(
+        Icons.Filled.Description,
+        title = if (one) "Accept your agreement" else "${toAccept.size} agreements to accept",
+        about = toAccept.mapNotNull { it.productTitle ?: it.productCode }.distinct().joinToString(", "),
+        amount = formatRupees(sum(toAccept.map { it.amount })),
+        note = "Your payment is confirmed. Returns start once you accept.",
+        button = if (one) "Review and accept" else "Review the first one",
+    ) { open(first.id) }
 }
 
 private data class PortfolioView(
@@ -116,16 +124,9 @@ fun PortfolioScreen(
         val holdings = view.portfolio.holdings
         val leases = view.earnings.leases.associateBy { it.holdingId }
         item {
-            SectionCard {
-                BigFigure("Total invested", formatMoney(view.portfolio.totalsByCurrency))
-                Field("Active plans", view.portfolio.activeHoldings.toString())
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = invest, modifier = Modifier.weight(1f)) { Text("Invest more") }
-                    OutlinedButton(onClick = orders, modifier = Modifier.weight(1f)) { Text("Orders") }
-                }
-            }
+            PortfolioHeader(view.portfolio, view.earnings.rentPaid, invest, orders)
         }
-        item { AgreementPrompt(holdings, openAgreement) }
+        if (holdings.any { it.status == "AWAITING_ACCEPTANCE" }) item { AgreementPrompt(holdings, openAgreement) }
         if (holdings.isEmpty()) {
             item { EmptyNote("No investments yet. Your investments appear here once your payment is confirmed.") }
         } else {
@@ -148,57 +149,6 @@ fun PortfolioScreen(
         }
         item {
             Hint("Once your payment is confirmed, your investment agreement is issued. When you accept the agreement, the term starts at the next full hour and returns are credited to your wallet from then on.")
-        }
-    }
-}
-
-@Composable
-private fun HoldingCard(
-    h: Holding,
-    lease: LeaseRent?,
-    agreement: LeaseAgreement?,
-    exit: EarlyExit?,
-    openAgreement: () -> Unit,
-    openPdf: () -> Unit,
-    openEarlyExit: () -> Unit,
-) {
-    val awaiting = h.status == "AWAITING_ACCEPTANCE"
-    SectionCard {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(h.productTitle ?: h.productCode ?: "Plan", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            StatusChip(holdingStatusLabel(h.status), toneFor(h.status))
-        }
-        BigFigure("Invested", formatMoney(h.amount))
-        Hint("${formatPercent(h.monthlyRentPercent * 12)} a year · ${termLabel(h.tenureMonths)}")
-        Field("Paid monthly", formatMoney(h.monthlyPayout ?: h.monthlyRent))
-        if (h.monthlyCapitalReturn?.isPositive == true) {
-            Hint("${formatMoney(h.monthlyRent)} returns + ${formatMoney(h.monthlyCapitalReturn)} capital")
-        }
-        Field("Term", if (h.leaseStartsOn != null && h.leaseEndsOn != null) "${formatDate(h.leaseStartsOn)} – ${formatDate(h.leaseEndsOn)}"
-            else "Starts when you accept the agreement")
-        if (lease != null) {
-            val percent = leasePercent(lease)
-            Field("Term elapsed", "${percent.roundToInt()}%")
-            LinearProgressIndicator(progress = { (percent / 100).toFloat() }, modifier = Modifier.fillMaxWidth())
-            Hint("${formatMoney(lease.rentCredited)} of ${formatMoney(lease.totalRent)}")
-        } else if (awaiting) {
-            Hint("Accept your investment agreement to start the term. Returns begin at the next full hour after you accept.")
-        }
-        if (awaiting) {
-            Button(onClick = openAgreement, modifier = Modifier.fillMaxWidth()) { Text("Accept agreement") }
-        } else if (agreement != null) {
-            OutlinedButton(onClick = openPdf, modifier = Modifier.fillMaxWidth()) { Text("Agreement ${agreement.agreementNumber}") }
-        }
-        if (h.status == "ACTIVE") {
-            when {
-                exit?.status == "OFFERED" -> Button(onClick = openEarlyExit, modifier = Modifier.fillMaxWidth()) { Text("Settlement offered: review it") }
-                exit?.status == "REQUESTED" -> OutlinedButton(onClick = openEarlyExit, modifier = Modifier.fillMaxWidth()) {
-                    Text("Early exit requested · returns on hold")
-                }
-                else -> TextButton(onClick = openEarlyExit, modifier = Modifier.fillMaxWidth()) { Text("Early exit") }
-            }
-        } else if (h.status == "EXITED" && exit != null) {
-            TextButton(onClick = openEarlyExit, modifier = Modifier.fillMaxWidth()) { Text("Early exit details") }
         }
     }
 }
@@ -248,66 +198,62 @@ fun WithdrawalsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, go: Withdra
             }
         }
         item {
-            SectionCard {
-                BigFigure("Available to withdraw", formatMoney(o.available))
-                Field("Pending withdrawal", formatMoney(o.pending))
-                Field("Total withdrawn", formatMoney(o.withdrawn))
-                Field("Minimum withdrawal", formatMoney(o.minimum))
-                HorizontalDivider()
-                o.wallets.filter { it.available.isPositive || it.openWithdrawalId != null }.ifEmpty { o.wallets.take(1) }.forEach { w ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(walletLabel(w.balance), style = MaterialTheme.typography.bodyMedium)
-                            if (w.openWithdrawalId != null) {
-                                TextButton(onClick = { go.open(w.openWithdrawalId) }) { Text("${w.openWithdrawalReference} in progress") }
-                            } else Hint("Ready to withdraw")
-                        }
-                        Text(formatMoney(w.available), fontWeight = FontWeight.SemiBold)
-                    }
+            OverviewHeader(Icons.Filled.AccountBalanceWallet, "Available to withdraw", formatMoney(o.available),
+                if (o.canRequest) "Minimum withdrawal ${formatMoney(o.minimum)}" else "Paid out to you when our team makes a withdrawal") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HeaderFigure("Pending", formatMoney(o.pending), Modifier.weight(1f))
+                    HeaderFigure("Total withdrawn", formatMoney(o.withdrawn), Modifier.weight(1f))
                 }
                 if (o.canRequest && kycApproved && requestable) {
-                    Button(onClick = go.request, modifier = Modifier.fillMaxWidth()) { Text("Withdraw funds") }
+                    HeaderButton("Withdraw funds", main = true, Modifier.fillMaxWidth(), go.request)
                 } else if (o.canRequest && kycApproved) {
-                    Hint("A wallet needs at least ${formatMoney(o.minimum)} and no withdrawal already in progress.")
-                } else if (!o.canRequest) {
-                    Hint("Your returns and referral earnings are paid out when our team makes a withdrawal.")
+                    Text("To withdraw, a wallet needs at least ${formatMoney(o.minimum)} and no withdrawal already in progress.",
+                        style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
                 }
-                if (o.canRequest && o.bankAccounts.isEmpty() && o.payoutMethod != "OFFICE_CASH") {
-                    Notice(Tone.WARNING) {
-                        Text("You need a verified bank account to withdraw.")
-                        TextButton(onClick = go.bankAccounts) { Text("Add one") }
-                    }
+            }
+        }
+        if (o.canRequest && o.bankAccounts.isEmpty() && o.payoutMethod != "OFFICE_CASH") {
+            item {
+                Notice(Tone.WARNING) {
+                    Text("You need a verified bank account to withdraw.")
+                    TextButton(onClick = go.bankAccounts) { Text("Add one") }
+                }
+            }
+        }
+        val wallets = o.wallets.filter { it.available.isPositive || it.openWithdrawalId != null }.ifEmpty { o.wallets.take(1) }
+        if (wallets.isNotEmpty()) {
+            item { SectionTitle("Your wallets") }
+            item {
+                RowsCard(wallets) { w ->
+                    ListRow(Icons.Filled.AccountBalanceWallet, walletLabel(w.balance),
+                        if (w.openWithdrawalId != null) "${w.openWithdrawalReference} in progress" else if (w.available.isPositive) "In this wallet now" else "Empty for now",
+                        onClick = w.openWithdrawalId?.let { open -> { go.open(open) } }) { RowAmount(formatMoney(w.available)) }
                 }
             }
         }
         item {
-            SectionCard("Your investments") {
-                Field("Total investment", formatMoney(o.totalInvestment))
-                Field("Total earned", formatMoney(o.totalEarned))
-                Field("Locked investment", formatMoney(o.locked))
-                Field("Active plans", o.activePlans.toString())
+            FormSection(Icons.AutoMirrored.Filled.TrendingUp, "Your investments",
+                if (o.activePlans == 1) "1 active plan" else "${o.activePlans} active plans") {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Figure("Total invested", formatMoney(o.totalInvestment), Modifier.weight(1f))
+                    Figure("Total earned", formatMoney(o.totalEarned), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
+                }
+                Figure("Locked investment", formatMoney(o.locked), Modifier.fillMaxWidth())
             }
         }
         if (o.investments.isNotEmpty()) {
-            item { Text("Withdrawal eligibility by investment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            items(o.investments, key = { "inv-" + it.holdingId }) { i ->
-                SectionCard {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(i.productTitle ?: i.productCode ?: "Plan", fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                        StatusChip(holdingStatusLabel(i.status), toneFor(i.status))
-                    }
-                    Field("Earned (withdrawable)", formatMoney(i.earned))
-                    Field("Locked", formatMoney(i.lockedPrincipal))
-                    Hint(listOfNotNull(i.lockReason, i.nextUnlock?.let { "Next on ${formatDate(it)}." },
-                        i.leaseEndsOn?.let { "Term ends ${formatDate(it)}." }).joinToString(" "))
-                }
-            }
+            item { SectionTitle("What you can withdraw, by investment") }
+            item { RowsCard(o.investments) { InvestmentEligibility(it) } }
         }
-        item { Text("Withdrawal history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        item { SectionTitle("Withdrawal history") }
         if (view.history.content.isEmpty()) {
-            item { EmptyNote(if (o.canRequest) "No withdrawals yet. Withdrawals you request appear here." else "No withdrawals yet. Your earnings are paid out when our team next makes a withdrawal.") }
+            item {
+                EmptyCard(Icons.Filled.History, "No withdrawals yet",
+                    if (o.canRequest) "Withdrawals you request appear here." else "Your earnings are paid out when our team next makes a withdrawal.")
+            }
+        } else {
+            item { RowsCard(view.history.content) { w -> WithdrawalRow(w) { go.open(w.id) } } }
         }
-        items(view.history.content, key = { it.id }) { WithdrawalRow(it) { go.open(it.id) } }
         view.mode?.let { mode ->
             item { PayoutModeCard(mode, view.policy, o.bankAccounts.any { it.primary }, loader.busy) { chosen ->
                 loader.act(
@@ -328,10 +274,10 @@ private fun PayoutModeCard(
     busy: Boolean,
     choose: (String) -> Unit,
 ) {
-    SectionCard("How you are paid") {
+    FormSection(Icons.Filled.AccountBalance, "How you are paid") {
         if (!mode.changeable) {
             Hint("Your returns and referral earnings are always paid by bank transfer.")
-            return@SectionCard
+            return@FormSection
         }
         var chosen by rememberSaveable(mode.mode) { mutableStateOf(if (bankAvailable) mode.mode else "OFFICE_CASH") }
         Hint("One choice covers your returns and referral earnings. You can change it at any time; it applies to withdrawals made from then on.")
@@ -355,15 +301,28 @@ private fun PayoutModeCard(
 }
 
 @Composable
-private fun WithdrawalRow(w: Withdrawal, onClick: () -> Unit) {
-    SectionCard(onClick = onClick) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(formatMoney(w.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            StatusChip(withdrawalStatusLabel(w.status, w.infoRequested), toneFor(w.status))
-        }
-        Text("${w.reference} · ${formatDate(w.createdAt)}", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun WithdrawalRow(w: Withdrawal, onClick: () -> Unit) =
+    ListRow(Icons.Filled.AccountBalance, w.reference, formatDate(w.createdAt), onClick) {
+        RowAmount(formatMoney(w.amount))
+        StatusChip(withdrawalStatusLabel(w.status, w.infoRequested), toneFor(w.status))
     }
+
+/** What one investment has earned for withdrawal, and what of it stays locked and until when. */
+@Composable
+private fun InvestmentEligibility(i: com.sealease.app.data.WithdrawalInvestment) = Column(
+    Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(i.productTitle ?: i.productCode ?: "Plan", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f).padding(end = 8.dp))
+        StatusChip(holdingStatusLabel(i.status), toneFor(i.status))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Figure("Earned (withdrawable)", formatMoney(i.earned), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
+        Figure("Locked", formatMoney(i.lockedPrincipal), Modifier.weight(1f))
+    }
+    val note = listOfNotNull(i.lockReason?.let { it.trimEnd('.') + "." }, i.nextUnlock?.let { "Next on ${formatDate(it)}." }, i.leaseEndsOn?.let { "Term ends ${formatDate(it)}." })
+    if (note.isNotEmpty()) Hint(note.joinToString(" "))
 }
 
 private data class WithdrawalView(val withdrawal: Withdrawal, val timeline: List<com.sealease.app.data.WithdrawalEvent>)

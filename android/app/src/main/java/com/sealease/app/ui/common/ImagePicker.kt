@@ -4,10 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -42,16 +42,26 @@ const val MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 /** Long side of an uploaded photo: documents stay readable, files stay small. */
 private const val MAX_SIDE_PX = 2400
 
-/** The image chosen for an upload, with a preview, or why it could not be used. */
-class PickedImage(val upload: UploadImage, val preview: Bitmap)
+/** The file chosen for an upload, with a preview (an image, or a PDF's first page when it can be drawn). */
+class PickedImage(val upload: UploadImage, val preview: Bitmap?)
+
+/** A PDF chosen for an upload that could not be used, and why. */
+private class UnusableFile(message: String) : Exception(message)
 
 /**
- * Choose a photo from the gallery or take one with the camera, for a document upload. Whatever is chosen is turned
- * into a JPEG of at most 2 MB (phone photos are larger), which also leaves out the photo's metadata, such as where it
- * was taken. Shows the chosen image under the buttons.
+ * Choose a file or take an image with the camera, for a document upload. An image is turned into a JPEG of at most
+ * 2 MB (phone photos are larger), which also leaves out its metadata, such as where it was taken. With [allowPdf], a
+ * PDF (an e-PAN, a bank statement) is sent as it is, if it is at most 2 MB. Shows the chosen file under the buttons.
  */
 @Composable
-fun ImageField(label: String, picked: PickedImage?, error: String?, onPicked: (PickedImage?) -> Unit, onError: (String) -> Unit) {
+fun ImageField(
+    label: String,
+    picked: PickedImage?,
+    error: String?,
+    onPicked: (PickedImage?) -> Unit,
+    onError: (String) -> Unit,
+    allowPdf: Boolean = false,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
@@ -60,14 +70,19 @@ fun ImageField(label: String, picked: PickedImage?, error: String?, onPicked: (P
     fun use(uri: Uri, cleanup: () -> Unit = {}) {
         working = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { prepare(context, uri, label) }.getOrNull() }
+            val result = withContext(Dispatchers.IO) { runCatching { prepare(context, uri, label, allowPdf) } }
             cleanup()
             working = false
-            if (result == null) onError("This image could not be read. Choose a JPG or PNG photo.") else onPicked(result)
+            result.fold(onPicked) { e ->
+                onError((e as? UnusableFile)?.message
+                    ?: if (allowPdf) "This file could not be read. Choose a PDF, JPG or PNG file." else "This image could not be read. Choose a JPG or PNG image.")
+            }
         }
     }
 
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { use(it) } }
+    // The system's file picker: Files, Downloads, Drive and the gallery, limited to what this upload takes.
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { use(it) } }
+    val types = if (allowPdf) arrayOf("application/pdf", "image/*") else arrayOf("image/*")
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val file = capture ?: return@rememberLauncherForActivityResult
         if (taken) use(Uri.fromFile(file)) { file.delete() } else file.delete()
@@ -76,9 +91,9 @@ fun ImageField(label: String, picked: PickedImage?, error: String?, onPicked: (P
     Text(label, style = MaterialTheme.typography.labelLarge)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
-            onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onClick = { files.launch(types) },
             enabled = !working, modifier = Modifier.weight(1f),
-        ) { Text("Choose photo") }
+        ) { Text("Choose file") }
         OutlinedButton(
             onClick = {
                 val file = File(File(context.cacheDir, "captures").apply { mkdirs() }, "capture-${System.nanoTime()}.jpg")
@@ -86,21 +101,62 @@ fun ImageField(label: String, picked: PickedImage?, error: String?, onPicked: (P
                 camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
             },
             enabled = !working, modifier = Modifier.weight(1f),
-        ) { Text("Take photo") }
+        ) { Text("Take image") }
     }
+    Hint(if (allowPdf) "PDF, JPG or PNG, up to 2 MB" else "JPG or PNG image")
     when {
-        working -> Hint("Preparing the image…")
+        working -> Hint("Preparing the file…")
         picked != null -> {
-            Image(picked.preview.asImageBitmap(), contentDescription = "$label, chosen", contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp))
-            Hint("${picked.upload.bytes.size / 1024} KB, ready to upload")
+            picked.preview?.let {
+                Image(it.asImageBitmap(), contentDescription = "$label, chosen", contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp))
+            }
+            val kind = if (picked.upload.mimeType == PDF_TYPE) "PDF, " else ""
+            Hint("$kind${picked.upload.bytes.size / 1024} KB, ready to upload")
         }
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 }
 
+private const val PDF_TYPE = "application/pdf"
+
+/** A PDF as it is (checked to be one, and small enough), or an image made ready by [prepareImage]. */
+private fun prepare(context: Context, uri: Uri, label: String, allowPdf: Boolean): PickedImage {
+    val head = ByteArray(5)
+    val read = context.contentResolver.openInputStream(uri)?.use { input ->
+        var n = 0
+        while (n < head.size) { val r = input.read(head, n, head.size - n); if (r < 0) break; n += r }
+        n
+    } ?: error("unreadable file")
+    if (read < head.size) error("not a document")
+    val isPdf = head.contentEquals("%PDF-".toByteArray(Charsets.US_ASCII))
+    if (!isPdf) return prepareImage(context, uri, label)
+    if (!allowPdf) throw UnusableFile("A PDF can't be used here. Choose a JPG or PNG image.")
+    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("unreadable file")
+    if (bytes.size > MAX_UPLOAD_BYTES) throw UnusableFile("This PDF is larger than 2 MB. Choose a smaller file, or take an image instead.")
+    return PickedImage(UploadImage(fileName(label, "pdf"), PDF_TYPE, bytes), runCatching { firstPage(context, uri) }.getOrNull())
+}
+
+/** The PDF's first page as a picture, for the preview. */
+private fun firstPage(context: Context, uri: Uri): Bitmap? =
+    context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+        PdfRenderer(descriptor).use { renderer ->
+            if (renderer.pageCount == 0) return null
+            renderer.openPage(0).use { page ->
+                val scale = 900f / maxOf(page.width, page.height)
+                val bitmap = Bitmap.createBitmap((page.width * scale).toInt(), (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(android.graphics.Color.WHITE)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                bitmap
+            }
+        }
+    }
+
+private fun fileName(label: String, extension: String) =
+    label.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "document" } + "." + extension
+
 /** Decodes the image (turned the right way up), scales it down, and saves it as a JPEG under the size limit. */
-private fun prepare(context: Context, uri: Uri, label: String): PickedImage {
+private fun prepareImage(context: Context, uri: Uri, label: String): PickedImage {
     val bitmap = decode(context, uri)
     val scale = minOf(1f, MAX_SIDE_PX.toFloat() / maxOf(bitmap.width, bitmap.height))
     var image = if (scale < 1f) {
@@ -113,8 +169,7 @@ private fun prepare(context: Context, uri: Uri, label: String): PickedImage {
             out.toByteArray()
         }
         if (bytes.size <= MAX_UPLOAD_BYTES) {
-            val name = label.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "document" } + ".jpg"
-            return PickedImage(UploadImage(name, "image/jpeg", bytes), image)
+            return PickedImage(UploadImage(fileName(label, "jpg"), "image/jpeg", bytes), image)
         }
         // Still too large: lower the quality first, then the size.
         if (quality > 60) quality -= 10

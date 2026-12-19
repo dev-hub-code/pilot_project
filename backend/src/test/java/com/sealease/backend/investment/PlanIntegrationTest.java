@@ -75,6 +75,9 @@ class PlanIntegrationTest {
 
 		publish(productId).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN"));
 		publish(productId).andExpect(status().isConflict());
+		// Someone orders while it is open: their order still links to the plan once it closes.
+		Account buyer = approvedInvestor();
+		new InvestorFixtures(mvc, jdbc, api).placeOrder(buyer, java.util.UUID.fromString(productId), 1);
 		update(productId, planBody("ONLINE", "5", 5, 2)).andExpect(status().isUnprocessableContent());
 		cancel(productId).andExpect(status().isUnprocessableContent());
 
@@ -82,7 +85,14 @@ class PlanIntegrationTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("CLOSED"))
 			.andExpect(jsonPath("$.closedAt").isNotEmpty());
-		plan(productId, investor).andExpect(status().isOk())
+		// Investors no longer see a closed plan: not in the list, even when asked for, nor its page.
+		plan(productId, investor).andExpect(status().isNotFound());
+		mvc.perform(get("/api/v1/plans").param("status", "CLOSED").header(HttpHeaders.AUTHORIZATION, investor.bearer()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.content").isEmpty());
+		mvc.perform(get("/api/v1/plans").header(HttpHeaders.AUTHORIZATION, investor.bearer()))
+			.andExpect(jsonPath("$.content[?(@.id == '%s')]".formatted(productId)).isEmpty());
+		plan(productId, buyer).andExpect(status().isOk())
 			.andExpect(jsonPath("$.eligibility.eligible").value(false))
 			.andExpect(jsonPath("$.eligibility.reasons", hasItem("This plan is not accepting investments")));
 		assertThat(api.auditCount("PRODUCT_CLOSED", productId)).isEqualTo(1);

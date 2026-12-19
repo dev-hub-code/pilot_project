@@ -42,8 +42,17 @@ public class DocumentService {
 
 	private static final Logger LOG = LoggerFactory.getLogger(DocumentService.class);
 
-	/** What a new upload may be; PDFs stored before this rule still load. */
-	private static final java.util.Set<String> UPLOADABLE_TYPES = java.util.Set.of("image/jpeg", "image/png");
+	/** What a new upload may be: a JPG or PNG image. */
+	private static final java.util.Set<String> IMAGE_TYPES = java.util.Set.of("image/jpeg", "image/png");
+	/** Identity and bank documents may also be a PDF, as people often have them (an e-PAN, a bank statement). */
+	private static final java.util.Set<String> DOCUMENT_TYPES = java.util.Set.of("application/pdf", "image/jpeg", "image/png");
+	/**
+	 * The uploads that may be a PDF. Not the signature, which is drawn into the lease agreement and so must be an
+	 * image, nor support attachments, which are shown as images.
+	 */
+	private static final java.util.Set<DocumentPurpose> PDF_ALLOWED = java.util.EnumSet.of(DocumentPurpose.KYC_AADHAAR_CARD,
+			DocumentPurpose.KYC_AADHAAR_FRONT, DocumentPurpose.KYC_AADHAAR_BACK, DocumentPurpose.KYC_PAN_CARD,
+			DocumentPurpose.BANK_STATEMENT, DocumentPurpose.CANCELLED_CHEQUE, DocumentPurpose.BANK_PASSBOOK);
 	private static final byte[] PDF = { '%', 'P', 'D', 'F', '-' };
 	private static final byte[] JPEG = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF };
 	private static final byte[] PNG = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
@@ -98,8 +107,9 @@ public class DocumentService {
 		}
 		String contentType = detectContentType(bytes);
 		// Set.of rejects null lookups, so an unrecognised file is checked first.
-		if (contentType == null || !UPLOADABLE_TYPES.contains(contentType)) {
-			throw invalid(purpose, "must be a JPG or PNG image");
+		boolean pdfAllowed = PDF_ALLOWED.contains(purpose);
+		if (contentType == null || !(pdfAllowed ? DOCUMENT_TYPES : IMAGE_TYPES).contains(contentType)) {
+			throw invalid(purpose, pdfAllowed ? "must be a PDF, JPG or PNG file" : "must be a JPG or PNG image");
 		}
 		byte[] encrypted = encryptor.encryptBytes(bytes, context(ownerUserId, purpose));
 		String key = null;

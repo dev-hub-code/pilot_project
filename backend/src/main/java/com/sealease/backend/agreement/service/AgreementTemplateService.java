@@ -60,13 +60,13 @@ public class AgreementTemplateService {
 				history);
 	}
 
-	/** Saves new wording as the next version, in force from now on. Unknown placeholders are refused. */
+	/** Saves new wording as the next version, in force from now on. Unknown or broken placeholders are refused. */
 	@Transactional
 	public AgreementTemplateView.Version save(UUID actorId, AgreementTemplateRequest request) {
 		String title = request.title().strip();
 		String body = normalise(request.body());
-		Placeholder.requireKnown(title);
-		Placeholder.requireKnown(body);
+		Placeholder.requireValid(title);
+		Placeholder.requireValid(body);
 		int next = templates.findTopByOrderByVersionDesc().map(AgreementTemplate::getVersion).orElse(0) + 1;
 		AgreementTemplate saved = templates.saveAndFlush(new AgreementTemplate(next, title, body, actorId, clock.instant()));
 		audit.record(AuditRecord.of(actorId, AuditAction.AGREEMENT_TEMPLATE_UPDATED, ENTITY, saved.getId())
@@ -76,8 +76,8 @@ public class AgreementTemplateService {
 
 	/** The wording filled in with example values; nothing is saved. */
 	public AgreementPreview preview(AgreementTemplateRequest request) {
-		Placeholder.requireKnown(request.title());
-		Placeholder.requireKnown(request.body());
+		Placeholder.requireValid(request.title());
+		Placeholder.requireValid(request.body());
 		Map<Placeholder, String> examples = Placeholder.examples();
 		return new AgreementPreview(Placeholder.fill(request.title().strip(), examples),
 				Placeholder.fill(normalise(request.body()), examples));
