@@ -10,6 +10,9 @@ class SeaLeaseApi(private val client: ApiClient) {
 
     suspend fun me(): CurrentUser = client.get("/api/v1/auth/me")
 
+    /** The platform's track record, as the website's About section shows it. */
+    suspend fun platformStats(): PlatformStats = client.getPublic("/api/v1/public/stats")
+
     // ---------- Two-step sign-in ----------
 
     /** The second step of a sign-in: a code from the authenticator app, or a recovery code. */
@@ -224,7 +227,7 @@ class SeaLeaseApi(private val client: ApiClient) {
 
     // ---------- Plans ----------
 
-    /** The plans open to this investor (status OPEN) or closed to new investment (CLOSED), shortest tenure first. */
+    /** The plans open to this investor (status OPEN), shortest tenure first. Investors are not shown closed plans. */
     suspend fun plans(status: String, page: Int = 0): PageResponse<Plan> =
         client.get("/api/v1/plans", mapOf("status" to status, "page" to "$page", "size" to "50"))
 
@@ -386,15 +389,15 @@ data class KycPart(val field: String, val label: String, val missing: String)
 /** The three documents of identity verification, and their images: the Aadhaar card has two, its front and back. */
 enum class KycDocumentKind(val label: String, val parts: List<KycPart>) {
     AADHAAR("Aadhaar", listOf(
-        KycPart("aadhaarFront", "Aadhaar card, front", "Choose or take a photo of the front of your Aadhaar card"),
-        KycPart("aadhaarBack", "Aadhaar card, back", "Choose or take a photo of the back of your Aadhaar card"),
+        KycPart("aadhaarFront", "Aadhaar card, front", "Choose a file or take an image of the front of your Aadhaar card"),
+        KycPart("aadhaarBack", "Aadhaar card, back", "Choose a file or take an image of the back of your Aadhaar card"),
     )),
-    PAN("PAN", listOf(KycPart("panCard", "PAN card", "Choose or take a photo of your PAN card"))),
-    SIGNATURE("signature", listOf(KycPart("signature", "Signature", "Choose or take a photo of your signature"))),
+    PAN("PAN", listOf(KycPart("panCard", "PAN card", "Choose a file or take an image of your PAN card"))),
+    SIGNATURE("signature", listOf(KycPart("signature", "Signature", "Choose or take an image of your signature"))),
 }
 
 @kotlinx.serialization.Serializable
 private data class KycNumbers(val aadhaarNumber: String? = null, val panNumber: String? = null)
 
-/** An image ready to upload: a JPEG or PNG of at most 2 MB (see ui/common/ImagePicker). */
+/** A file ready to upload: a JPEG, or a PDF where the document allows one, of at most 2 MB (see ui/common/ImagePicker). */
 class UploadImage(val fileName: String, val mimeType: String, val bytes: ByteArray)

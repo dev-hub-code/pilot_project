@@ -25,6 +25,12 @@ public interface InvestmentProductRepository
 
 	Optional<InvestmentProduct> findByCode(String code);
 
+	/** Whether the user has ever ordered units of the plan (paid or not). */
+	@Query(value = """
+			select exists (select 1 from order_items i join orders o on o.id = i.order_id
+			where o.user_id = :userId and i.product_id = :productId)""", nativeQuery = true)
+	boolean hasOrdered(@Param("userId") UUID userId, @Param("productId") UUID productId);
+
 	@Query(value = "select nextval('investment_product_code_seq')", nativeQuery = true)
 	long nextCodeNumber();
 

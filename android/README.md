@@ -5,11 +5,11 @@ it would a wrong password, as the website's investor sign-in does.
 
 - **Home**: total invested, returns received, annual return, monthly and total rent, referral earnings, the next payout, a chart of returns, the investments; orders to pay, agreements to accept and account setup when they need attention.
 - **Portfolio**: investments, term progress, accept and download agreements, ask to exit an investment early and accept or decline the settlement offered.
-- **Explore**: plans, live quote, place an order.
+- **Explore**: open plans (closed ones are not listed), live quote, place an order.
 - **More**: Withdrawals (wallets, request with a quote and password, cancel, answer a reviewer, receipt, payout choice); Earnings (wallet, returns by investment); Orders (pay, cancel, invoice); Statements (any period; view the PDF, save the CSV); Referrals (share link, levels, a chart of the last six months' commission, monthly commission); Account; Help & support (articles, requests with photos, replies, reopen, close, rating).
-- **Top bar**: Alerts (with the unread count) and Account (email confirmation, personal details, identity verification with Aadhaar/PAN/signature photos, bank accounts, notifications, password, privacy rights).
+- **Top bar**: Alerts (with the unread count) and Account (email confirmation, personal details, identity verification with Aadhaar and PAN as a photo or PDF, and a signature photo, bank accounts, notifications, password, privacy rights).
 
-Document photos (KYC, bank proof) are taken or chosen
+Identity and bank documents may be a PDF. Document photos (KYC, bank proof) are taken or chosen
 in the app and saved as JPEGs under the backend's 2 MB limit, which also drops their metadata.
 
 ## Paying for an order

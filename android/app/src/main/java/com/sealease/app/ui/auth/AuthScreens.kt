@@ -3,13 +3,11 @@ package com.sealease.app.ui.auth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.clearText
@@ -31,17 +29,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sealease.app.data.ApiException
 import com.sealease.app.data.SeaLeaseApi
 import com.sealease.app.data.Session
-import com.sealease.app.ui.common.LogoMark
+import com.sealease.app.ui.common.Wordmark
 import kotlinx.coroutines.launch
 
 /** Runs one sign-in step at a time and turns its failure into a message. */
@@ -61,17 +56,6 @@ internal fun AuthFrame(title: String, subtitle: String? = null, onBack: (() -> U
         Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
         if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         content()
-    }
-}
-
-/** The logo: the mark and the spaced-out name, as on the website. */
-@Composable
-private fun Wordmark() {
-    Row(Modifier.clearAndSetSemantics { contentDescription = "SeaLease" },
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        LogoMark(Modifier.size(width = 55.dp, height = 44.dp))
-        Text("SEALEASE", style = MaterialTheme.typography.titleLarge, letterSpacing = 5.sp,
-            color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

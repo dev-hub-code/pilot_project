@@ -9,7 +9,7 @@ import { TextField } from "@/components/ui/text-field";
 import { COUNTRY_OPTIONS } from "@/lib/countries";
 import { CURRENCY } from "@/lib/currency";
 import type { FormState } from "@/validators/form-state";
-import { ACCEPTED_FILE_TYPES } from "@/validators/profile";
+import { DOCUMENT_FILE_RULES, DOCUMENT_FILE_TYPES } from "@/validators/profile";
 import { upperCase } from "@/utils/input";
 import type { IfscLookup } from "@/types/user";
 import { addBankAccountAction, lookupIfscAction } from "./actions";
@@ -88,8 +88,8 @@ export function BankAccountForm({ holderName }: { holderName: string }) {
         <SelectField label="Proof of account" name="proofType" placeholder="Select…" options={PROOF_TYPES}
           defaultValue={v("proofType")} error={e.proofType} />
         <div className="sm:col-span-2 lg:col-span-3">
-          <FileField label="Bank statement, cancelled cheque or passbook" name="proof" accept={ACCEPTED_FILE_TYPES} required
-            hint="Showing your name, the account number and the IFSC (for a passbook, its first page). JPG or PNG image, up to 2 MB (re-select after an error)"
+          <FileField label="Bank statement, cancelled cheque or passbook" name="proof" accept={DOCUMENT_FILE_TYPES} required
+            hint={`Showing your name, the account number and the IFSC (for a passbook, its first page). ${DOCUMENT_FILE_RULES} (re-select after an error)`}
             error={e.proof} />
         </div>
       </div>
