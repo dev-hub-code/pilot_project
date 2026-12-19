@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { connection } from "next/server";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Download } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { LandingHeader } from "@/components/layout/landing-header";
 import { LandingMenu } from "@/components/layout/landing-menu";
@@ -45,8 +46,12 @@ export default async function Home() {
   await connection();
   const [stats, phoneCountries, plans, rentCredit, privacy, androidRelease] = await Promise.all([getPlatformStats(), getPhoneCountries(),
     getPublicPlans(), getRentCredit(), getPrivacyNotice(), getAndroidRelease()]);
+  // Android phones download straight away; iPhones, which cannot run the app, are not pushed towards it.
+  const userAgent = (await headers()).get("user-agent") ?? "";
+  const onAndroid = /Android/i.test(userAgent);
+  const promotedRelease = /iPhone|iPad|iPod/i.test(userAgent) ? null : androidRelease;
   // The app's link joins the menu only while a release is published.
-  const nav = androidRelease ? [...NAV.slice(0, -2), { href: "#app", label: "App" }, ...NAV.slice(-2)] : NAV;
+  const nav = androidRelease ? [...NAV.slice(0, -2), { href: "#app", label: "Get App" }, ...NAV.slice(-2)] : NAV;
   const credit = creditLabel(rentCredit);
 
   return (
@@ -70,12 +75,20 @@ export default async function Home() {
               Get Started
               <ArrowRight aria-hidden="true" className="-mr-1 size-4 transition-transform duration-300 group-hover:translate-x-0.5" />
             </Link>
+            {promotedRelease && (
+              // From `xl` the menu bar's own "Get App" link shows instead.
+              <a href="#app" aria-label="Get the Android app"
+                className="hidden h-10 items-center justify-center gap-1.5 rounded-full bg-ink px-3 text-sm font-semibold text-on-ink transition hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-offset-2 focus-visible:outline-none min-[360px]:inline-flex xl:hidden dark:bg-on-ink dark:text-ink">
+                <Download aria-hidden="true" className="size-4" />
+                <span className="hidden min-[390px]:inline">App</span>
+              </a>
+            )}
             <LandingMenu links={nav} />
           </nav>
         </LandingHeader>
 
         <main id="main">
-          <Hero facts={planFacts(plans)} credit={credit} />
+          <Hero facts={planFacts(plans)} credit={credit} release={promotedRelease} onAndroid={onAndroid} />
           <BusinessOverview stats={stats} />
           <HowItWorks credit={credit} />
           <ContainerCategories />
@@ -87,7 +100,7 @@ export default async function Home() {
           <Faq />
           <Contact countries={phoneCountries} privacyVersion={privacy?.version ?? null} />
         </main>
-        <Footer privacy={privacy !== null} />
+        <Footer privacy={privacy !== null} app={androidRelease !== null} />
       </div>
     </div>
   );

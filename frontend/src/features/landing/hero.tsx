@@ -1,12 +1,23 @@
-import { CalendarClock, Coins, Percent, Wallet } from "lucide-react";
+import { CalendarClock, Coins, Download, Percent, Wallet } from "lucide-react";
 import { LogoMark } from "@/components/brand/logo";
 import { PortPhoto } from "@/components/brand/port-photo";
+import type { AndroidRelease } from "@/lib/server/android-app";
+import { formatFileSize } from "@/utils/format";
 import { formatMoney } from "@/utils/money";
 import { CtaLink, Pill, gutter } from "./landing-ui";
 import type { PlanFacts } from "./plan-facts";
 
-/** The opening screen: the promise, one main action, the key risk in plain words, and the live plan terms. */
-export function Hero({ facts, credit }: { facts: PlanFacts; credit: string }) {
+/**
+ * The opening screen: the promise, the main action and the app, the key risk in plain words, and the live plan terms.
+ */
+export function Hero({ facts, credit, release, onAndroid }: {
+  facts: PlanFacts;
+  credit: string;
+  /** The app to offer, or null to leave it out. */
+  release: AndroidRelease | null;
+  /** The visitor can install the app here, so the button downloads it; others go to the app section. */
+  onAndroid: boolean;
+}) {
   return (
     <section aria-labelledby="hero-heading" className="relative isolate overflow-hidden pt-28 lg:pt-36">
       <div className={`grid items-center gap-12 lg:grid-cols-[1.25fr_1fr] ${gutter}`}>
@@ -22,11 +33,23 @@ export function Hero({ facts, credit }: { facts: PlanFacts; credit: string }) {
             your term, under an agreement in your name.
           </p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-            <CtaLink href="#plans">Explore Plans</CtaLink>
+            <CtaLink href="#plans" className="w-full min-[480px]:w-auto">Explore Plans</CtaLink>
+            {release && (
+              <CtaLink href={onAndroid ? release.url : "#app"} download={onAndroid} tone="secondary" arrow={false}
+                className="w-full min-[480px]:w-auto">
+                <Download aria-hidden="true" className="size-4" /> {onAndroid ? "Download the app" : "Get the Android app"}
+              </CtaLink>
+            )}
             <a href="#how-it-works"
               className="text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-brass focus-visible:outline-none">
               How it works
             </a>
+            {release && onAndroid && (
+              <p className="text-sm text-muted">
+                App: {formatFileSize(release.sizeBytes)} ·{" "}
+                <a href="#app" className="font-medium text-foreground underline underline-offset-2">How to install</a>
+              </p>
+            )}
           </div>
           <p className="max-w-lg border-l-2 border-brass pl-4 text-xs leading-relaxed text-muted">
             Monthly returns from real container leasing income, with every term shown before you invest: your return
