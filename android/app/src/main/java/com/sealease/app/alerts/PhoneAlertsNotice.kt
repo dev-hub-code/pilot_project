@@ -4,8 +4,9 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatterySaver
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -14,8 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.sealease.app.SeaLeaseApp
-import com.sealease.app.ui.common.Notice
-import com.sealease.app.ui.common.Tone
+import com.sealease.app.ui.investor.ActionCard
 
 /** What stops the phone from ringing for alerts, and the button that puts it right; nothing when all is well. */
 @Composable
@@ -34,13 +34,21 @@ fun PhoneAlertsNotice() {
         if (!granted) open(alerts.settingsIntent())
     }
     when {
-        !allowed -> Notice(Tone.WARNING) {
-            Text("Your phone doesn't ring for new alerts. Turn on notifications to hear about them when SeaLease is closed.")
-            TextButton(onClick = { if (alerts.canAsk) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else open(alerts.settingsIntent()) }) { Text("Turn on notifications") }
-        }
-        !unrestricted -> Notice(Tone.WARNING) {
-            Text("To save battery, your phone may delay alerts for hours when SeaLease is closed.")
-            TextButton(onClick = { open(alerts.unrestrictedIntent()) }) { Text("Allow in the background") }
-        }
+        !allowed -> ActionCard(
+            Icons.Filled.NotificationsOff,
+            title = "Turn on notifications",
+            about = "Your phone doesn't ring for new alerts",
+            amount = "",
+            note = "Hear about payments, returns and replies even when SeaLease is closed.",
+            button = "Turn on notifications",
+        ) { if (alerts.canAsk) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else open(alerts.settingsIntent()) }
+        !unrestricted -> ActionCard(
+            Icons.Filled.BatterySaver,
+            title = "Get your alerts on time",
+            about = "Battery saving may delay them for hours",
+            amount = "",
+            note = "Let SeaLease run in the background to get alerts sooner when it is closed.",
+            button = "Allow in the background",
+        ) { open(alerts.unrestrictedIntent()) }
     }
 }

@@ -3,35 +3,51 @@ package com.sealease.app.ui.support
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,12 +62,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sealease.app.data.ApiException
 import com.sealease.app.data.Article
@@ -65,8 +85,11 @@ import com.sealease.app.data.TicketDetail
 import com.sealease.app.data.TicketEvent
 import com.sealease.app.data.TicketFeedback
 import com.sealease.app.data.TicketMessage
+import com.sealease.app.ui.account.FormSection
+import com.sealease.app.ui.account.OnboardingBrand
+import com.sealease.app.ui.account.OnboardingButton
+import com.sealease.app.ui.account.OnboardingInk
 import com.sealease.app.ui.common.ConfirmDialog
-import com.sealease.app.ui.common.EmptyNote
 import com.sealease.app.ui.common.ErrorState
 import com.sealease.app.ui.common.Hint
 import com.sealease.app.ui.common.ImageField
@@ -77,7 +100,6 @@ import com.sealease.app.ui.common.PdfScreen
 import com.sealease.app.ui.common.PickedImage
 import com.sealease.app.ui.common.PickerField
 import com.sealease.app.ui.common.RefreshOnResume
-import com.sealease.app.ui.common.SectionCard
 import com.sealease.app.ui.common.StatusChip
 import com.sealease.app.ui.common.Step
 import com.sealease.app.ui.common.Steps
@@ -86,6 +108,14 @@ import com.sealease.app.ui.common.formatDate
 import com.sealease.app.ui.common.formatDateTime
 import com.sealease.app.ui.common.formatMoney
 import com.sealease.app.ui.common.rememberLoader
+import com.sealease.app.ui.investor.ActionCard
+import com.sealease.app.ui.investor.EmptyCard
+import com.sealease.app.ui.investor.HeaderButton
+import com.sealease.app.ui.investor.ListRow
+import com.sealease.app.ui.investor.OverviewHeader
+import com.sealease.app.ui.investor.PlainCard
+import com.sealease.app.ui.investor.RowsCard
+import com.sealease.app.ui.investor.SectionTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -185,71 +215,90 @@ fun SupportScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, go: SupportActi
     var query by rememberSaveable { mutableStateOf("") }
     LoadedList(loader, snackbar) { view ->
         item {
-            SectionCard("How can we help?") {
-                Hint("Find an answer in our help articles, or ask our support team.")
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it.take(200) },
-                    placeholder = { Text("e.g. withdrawal, KYC, agreement") }, singleLine = true,
-                    trailingIcon = { IconButton(onClick = { go.articles(query, null) }) { Icon(Icons.Filled.Search, "Search help articles") } },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { go.articles(query, null) }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                val topics = view.categories.filter { it.articles > 0 }
-                if (topics.isNotEmpty()) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        topics.forEach { c -> AssistChip(onClick = { go.articles(null, c.code) }, label = { Text("${c.name} (${c.articles})") }) }
-                    }
-                }
-                Button(onClick = go.newTicket, modifier = Modifier.fillMaxWidth()) { Text("New request") }
+            OverviewHeader(Icons.AutoMirrored.Filled.HelpOutline, "Help & support", "How can we help?",
+                "Find an answer in our help articles, or ask our support team.", MaterialTheme.typography.headlineSmall) {
+                SearchField(query, { query = it.take(200) }) { go.articles(query, null) }
+                HeaderButton("New request", main = false, Modifier.fillMaxWidth(), go.newTicket)
             }
         }
         val awaiting = view.tickets.content.filter { it.status == "WAITING_ON_CUSTOMER" }
-        if (awaiting.isNotEmpty()) {
+        awaiting.firstOrNull()?.let { first ->
             item {
-                Notice(Tone.WARNING) {
-                    Text(if (awaiting.size == 1) "Our team is waiting for your reply" else "Our team is waiting for your reply on ${awaiting.size} requests",
-                        fontWeight = FontWeight.SemiBold)
-                    awaiting.forEach { t -> TextButton(onClick = { go.ticket(t.id) }) { Text("${t.reference} · ${t.subject}") } }
+                ActionCard(Icons.AutoMirrored.Filled.Chat,
+                    title = if (awaiting.size == 1) "We need your reply" else "${awaiting.size} requests need your reply",
+                    about = first.reference, amount = "", note = first.subject,
+                    button = if (awaiting.size == 1) "Read and reply" else "Open the latest") { go.ticket(first.id) }
+            }
+        }
+        val topics = view.categories.filter { it.articles > 0 }
+        if (topics.isNotEmpty()) {
+            item { SectionTitle("Browse by topic") }
+            items(topics.chunked(2), key = { "t-" + it.first().code }) { pair ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { c -> TopicTile(c, Modifier.weight(1f).fillMaxHeight()) { go.articles(null, c.code) } }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
-        item { Text("Your requests", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-        if (view.tickets.content.isEmpty()) item { EmptyNote("No requests yet. Ask our support team anything with New request.") }
-        items(view.tickets.content, key = { it.id }) { t -> TicketRow(t) { go.ticket(t.id) } }
+        item { SectionTitle("Your requests") }
+        if (view.tickets.content.isEmpty()) {
+            item { EmptyCard(Icons.AutoMirrored.Filled.Chat, "No requests yet", "Ask our support team anything with New request. Their replies appear here.") }
+        } else {
+            item { RowsCard(view.tickets.content) { t -> TicketRow(t) { go.ticket(t.id) } } }
+        }
         if (view.popular.isNotEmpty()) {
-            item { Text("Popular articles", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            items(view.popular, key = { "p-" + it.id }) { a -> ArticleRow(a) { go.article(a.slug) } }
+            item { SectionTitle("Popular articles") }
+            item { RowsCard(view.popular) { a -> ArticleRow(a) { go.article(a.slug) } } }
         }
         val popularIds = view.popular.map { it.id }.toSet()
         val fresh = view.recent.filter { it.id !in popularIds }
         if (fresh.isNotEmpty()) {
-            item { Text("Recently updated", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            items(fresh, key = { "r-" + it.id }) { a -> ArticleRow(a) { go.article(a.slug) } }
+            item { SectionTitle("Recently updated") }
+            item { RowsCard(fresh) { a -> ArticleRow(a) { go.article(a.slug) } } }
         }
     }
 }
 
+/** The article search, white on the dark header in light and dark. */
 @Composable
-private fun TicketRow(t: Ticket, open: () -> Unit) {
-    val done = t.status == "RESOLVED" || t.status == "CLOSED"
-    SectionCard(onClick = open) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(t.subject, fontWeight = if (done) FontWeight.Normal else FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            StatusChip(ticketStatusLabel(t.status), ticketTone(t.status))
-        }
-        Hint("${t.reference} · ${categoryLabel(t.category)} · ${formatDateTime(t.lastMessageAt ?: t.createdAt)}")
+private fun SearchField(query: String, onChange: (String) -> Unit, search: () -> Unit) = OutlinedTextField(
+    value = query, onValueChange = onChange,
+    placeholder = { Text("e.g. withdrawal, KYC, agreement") }, singleLine = true,
+    trailingIcon = { IconButton(onClick = search) { Icon(Icons.Filled.Search, "Search help articles") } },
+    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    keyboardActions = KeyboardActions(onSearch = { search() }),
+    shape = RoundedCornerShape(14.dp),
+    colors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+        focusedTextColor = OnboardingInk, unfocusedTextColor = OnboardingInk, cursorColor = OnboardingBrand,
+        focusedPlaceholderColor = OnboardingInk.copy(alpha = 0.6f), unfocusedPlaceholderColor = OnboardingInk.copy(alpha = 0.6f),
+        focusedTrailingIconColor = OnboardingBrand, unfocusedTrailingIconColor = OnboardingBrand,
+        focusedBorderColor = Color.White, unfocusedBorderColor = Color.White,
+    ),
+    modifier = Modifier.fillMaxWidth(),
+)
+
+@Composable
+private fun TopicTile(c: KbCategory, modifier: Modifier, open: () -> Unit) = Card(
+    onClick = open, modifier = modifier, shape = RoundedCornerShape(20.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(c.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Hint("${c.articles} article" + if (c.articles.toLong() == 1L) "" else "s")
     }
 }
 
 @Composable
-private fun ArticleRow(a: ArticleSummary, open: () -> Unit) {
-    SectionCard(onClick = open) {
-        Text(a.title, fontWeight = FontWeight.Medium)
-        if (a.summary.isNotBlank()) Hint(a.summary)
-        a.categoryName?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
+private fun TicketRow(t: Ticket, open: () -> Unit) =
+    ListRow(Icons.AutoMirrored.Filled.Chat, t.subject, "${t.reference} · ${formatDateTime(t.lastMessageAt ?: t.createdAt)}", open) {
+        StatusChip(ticketStatusLabel(t.status), ticketTone(t.status))
     }
-}
+
+@Composable
+private fun ArticleRow(a: ArticleSummary, open: () -> Unit) =
+    ListRow(Icons.AutoMirrored.Filled.Article, a.title, a.summary.ifBlank { a.categoryName.orEmpty() }, open)
 
 /** Help articles matching a search or in a topic. */
 @Composable
@@ -269,8 +318,8 @@ fun ArticlesScreen(api: SeaLeaseApi, query: String?, category: String?, snackbar
                 else -> "All articles"
             })
         }
-        if (page.content.isEmpty()) item { EmptyNote("No articles found. Try other words, or ask our support team with a new request.") }
-        items(page.content, key = { it.id }) { a -> ArticleRow(a) { open(a.slug) } }
+        if (page.content.isEmpty()) item { EmptyCard(Icons.Filled.Search, "No articles found", "Try other words, or ask our support team with a new request.") }
+        else item { RowsCard(page.content) { a -> ArticleRow(a) { open(a.slug) } } }
     }
 }
 
@@ -302,40 +351,55 @@ fun ArticleScreen(api: SeaLeaseApi, slug: String, snackbar: SnackbarHostState, o
     LoadedList(loader, snackbar) { article: Article ->
         val a = article.summary
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                a.categoryName?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
-                Text(a.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Hint("Updated ${formatDate(a.updatedAt ?: a.publishedAt)}")
-            }
+            OverviewHeader(Icons.AutoMirrored.Filled.Article, a.categoryName ?: "Help article", a.title,
+                "Updated ${formatDate(a.updatedAt ?: a.publishedAt)}", MaterialTheme.typography.titleLarge)
         }
-        items(articleBlocks(article.body)) { block ->
-            when (block) {
-                is ArticleBlock.Heading -> Text(block.text, fontWeight = FontWeight.SemiBold,
-                    style = if (block.major) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium)
-                is ArticleBlock.Bullets -> Column { block.items.forEach { Text("•  $it", style = MaterialTheme.typography.bodyLarge) } }
-                is ArticleBlock.Numbered -> Column { block.items.forEachIndexed { i, it -> Text("${i + 1}.  $it", style = MaterialTheme.typography.bodyLarge) } }
-                is ArticleBlock.Paragraph -> Text(block.lines.joinToString("\n"), style = MaterialTheme.typography.bodyLarge)
+        item {
+            PlainCard {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    articleBlocks(article.body).forEach { ArticleBlockView(it) }
+                }
             }
         }
         item {
-            SectionCard("Was this article helpful?") {
+            FormSection(Icons.Filled.ThumbUp, "Was this article helpful?") {
                 if (voted) Hint("Thanks: this helps us improve our articles.")
                 else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(true to "Yes", false to "No").forEach { (helpful, label) ->
                         OutlinedButton(onClick = {
                             loader.act(null, { api.articleFeedback(slug, helpful) }, onDone = { voted = true },
                                 onError = { voted = true }, reload = false)
-                        }, enabled = !loader.busy, modifier = Modifier.weight(1f)) { Text(label) }
+                        }, enabled = !loader.busy, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp)) { Text(label) }
                     }
                 }
                 TextButton(onClick = ask) { Text("Still need help? Ask our support team") }
             }
         }
         if (article.related.isNotEmpty()) {
-            item { Text("Related articles", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            items(article.related, key = { it.id }) { r -> ArticleRow(r) { open(r.slug) } }
+            item { SectionTitle("Related articles") }
+            item { RowsCard(article.related) { r -> ArticleRow(r) { open(r.slug) } } }
         }
     }
+}
+
+@Composable
+private fun ArticleBlockView(block: ArticleBlock) {
+    val body = MaterialTheme.typography.bodyMedium
+    when (block) {
+        is ArticleBlock.Heading -> Text(block.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp).semantics { heading() },
+            style = if (block.major) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
+        is ArticleBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { block.items.forEach { ListLine("•", it) } }
+        is ArticleBlock.Numbered -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { block.items.forEachIndexed { i, it -> ListLine("${i + 1}.", it) } }
+        is ArticleBlock.Paragraph -> Text(block.lines.joinToString("\n"), style = body)
+    }
+}
+
+/** A list item whose later lines stay clear of its mark. */
+@Composable
+private fun ListLine(mark: String, text: String) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+    Text(mark, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.widthIn(min = 24.dp))
+    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
 }
 
 // ------------------------------------------------------------------------------------------------- new request
@@ -350,7 +414,7 @@ private data class NewTicketView(val categories: List<SupportCategory>, val rela
 private fun Attachments(files: MutableList<PickedImage>, error: String?, onError: (String?) -> Unit) {
     files.forEachIndexed { i, f ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(f.preview.asImageBitmap(), contentDescription = "Attachment ${i + 1}", contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp))
+            f.preview?.let { Image(it.asImageBitmap(), contentDescription = "Attachment ${i + 1}", contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp)) }
             Text("Photo ${i + 1} · ${f.upload.bytes.size / 1024} KB", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = { files.removeAt(i) }) { Text("Remove") }
         }
@@ -403,9 +467,8 @@ fun NewTicketScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, opened: (Stri
     }
 
     LoadedList(loader, snackbar) { view ->
-        item { Hint("Tell us what you need; you can attach screenshots or statements.") }
         item {
-            SectionCard {
+            FormSection(Icons.AutoMirrored.Filled.HelpOutline, "What do you need help with?", "Our support team replies in the app") {
                 OutlinedTextField(subject, { subject = it.take(200); errors = errors - "subject" }, label = { Text("Subject") }, singleLine = true,
                     isError = errors["subject"] != null, supportingText = errors["subject"]?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth())
                 if (suggestions.isNotEmpty()) {
@@ -428,28 +491,34 @@ fun NewTicketScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, opened: (Stri
                     PickerField("About one of these (optional)", view.related.firstOrNull { "${it.type}:${it.id}" == relatedKey }?.label.orEmpty(),
                         options, { it.label }, { relatedKey = if (it.type.isEmpty()) null else "${it.type}:${it.id}" })
                 }
+            }
+        }
+        item {
+            FormSection(Icons.Filled.Edit, "Tell us more", "You can attach screenshots or statements") {
                 OutlinedTextField(message, { message = it.take(8000); errors = errors - "message" }, label = { Text("Message") }, minLines = 5,
                     isError = errors["message"] != null, supportingText = errors["message"]?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth())
                 Attachments(files, errors["files"]) { e -> errors = if (e == null) errors - "files" else errors + ("files" to e) }
-                Button(
-                    onClick = {
-                        errors = buildMap {
-                            if (subject.trim().length < 3) put("subject", "Give your question a short subject")
-                            if (category == null) put("category", "Choose what it is about")
-                            if (message.isBlank()) put("message", "Describe what you need")
-                        }
-                        if (errors.isNotEmpty()) return@Button
-                        val related = view.related.firstOrNull { "${it.type}:${it.id}" == relatedKey }
-                        loader.act(null, {
-                            api.openTicket(subject, category!!, subcategory, related?.type, related?.id, message, files.map { it.upload })
-                        }, onDone = { detail -> opened(detail.ticket.id) }, onError = { e ->
-                            errors = e.fieldErrors.ifEmpty { mapOf("message" to e.message.orEmpty()) }
-                        }, reload = false)
-                    },
-                    enabled = !loader.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (loader.busy) "Sending…" else "Send request") }
             }
+        }
+        item {
+            OnboardingButton(if (loader.busy) "Sending…" else "Send request", enabled = !loader.busy) {
+                errors = buildMap {
+                    if (subject.trim().length < 3) put("subject", "Give your question a short subject")
+                    if (category == null) put("category", "Choose what it is about")
+                    if (message.isBlank()) put("message", "Describe what you need")
+                }
+                if (errors.isNotEmpty()) return@OnboardingButton
+                val related = view.related.firstOrNull { "${it.type}:${it.id}" == relatedKey }
+                loader.act(null, {
+                    api.openTicket(subject, category!!, subcategory, related?.type, related?.id, message, files.map { it.upload })
+                }, onDone = { detail -> opened(detail.ticket.id) }, onError = { e ->
+                    errors = e.fieldErrors.ifEmpty { mapOf("message" to e.message.orEmpty()) }
+                }, reload = false)
+            }
+        }
+        // The button is below the fields: say here too when something above needs fixing.
+        if (errors.isNotEmpty()) {
+            item { Text("Please check the fields marked in red above.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }
     }
 }
@@ -473,21 +542,26 @@ fun SupportTicketScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostStat
         val finished = t.status == "RESOLVED" || t.status == "CLOSED"
         val agent = view.detail.events.lastOrNull { it.type == "ASSIGNED" }?.agentName
         item {
-            SectionCard {
-                Text(t.subject, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusChip(ticketStatusLabel(t.status), ticketTone(t.status))
-                    Text(t.reference, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+            OverviewHeader(Icons.AutoMirrored.Filled.Chat, t.reference, t.subject,
+                listOfNotNull(categoryLabel(t.category), t.subcategoryName, t.relatedLabel).joinToString(" · "), MaterialTheme.typography.titleLarge)
+        }
+        item {
+            PlainCard {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Status", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        StatusChip(ticketStatusLabel(t.status), ticketTone(t.status))
+                    }
+                    StatusTracker(t, agent)
                 }
-                Hint(listOfNotNull(categoryLabel(t.category), t.subcategoryName, t.relatedLabel).joinToString(" · "))
-                HorizontalDivider()
-                StatusTracker(t, agent)
             }
         }
+        item { SectionTitle("Conversation") }
         items(timeline(view.detail), key = { it.first }) { (_, entry) ->
             when (entry) {
-                is TicketMessage -> MessageCard(entry) { att -> openAttachment(att.id, att.filename, att.contentType) }
-                is TicketEvent -> Hint("${formatDateTime(entry.createdAt)} · ${describeEvent(entry)}", Modifier.padding(horizontal = 8.dp))
+                is TicketMessage -> MessageBubble(entry) { att -> openAttachment(att.id, att.filename, att.contentType) }
+                is TicketEvent -> Text("${describeEvent(entry)}\n${formatDateTime(entry.createdAt)}", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
             }
         }
         if (finished) {
@@ -510,13 +584,13 @@ fun SupportTicketScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostStat
                 }
             }
             if (t.status == "RESOLVED") {
-                item { OutlinedButton(onClick = { closing = true }, enabled = !loader.busy, modifier = Modifier.fillMaxWidth()) { Text("All sorted? Close request") } }
+                item { TextButton(onClick = { closing = true }, enabled = !loader.busy, modifier = Modifier.fillMaxWidth()) { Text("All sorted? Close request") } }
             }
         } else {
             item {
                 ReplyCard("Reply", null, "Send", "Sent.", loader, attachments = true) { body, files -> api.replyToTicket(id, body, files) }
             }
-            item { OutlinedButton(onClick = { closing = true }, enabled = !loader.busy, modifier = Modifier.fillMaxWidth()) { Text("All sorted? Close request") } }
+            item { TextButton(onClick = { closing = true }, enabled = !loader.busy, modifier = Modifier.fillMaxWidth()) { Text("All sorted? Close request") } }
         }
     }
     if (closing) {
@@ -554,13 +628,29 @@ private fun StatusTracker(t: Ticket, agent: String?) {
     Hint("Last update ${formatDateTime(t.lastMessageAt ?: t.createdAt)}")
 }
 
+/** A message as a chat bubble: the investor's own on the right in blue, our team's on the left. */
 @Composable
-private fun MessageCard(m: TicketMessage, open: (com.sealease.app.data.TicketAttachment) -> Unit) {
-    val title = (if (m.fromStaff) m.authorName ?: "SeaLease support" else "You") + " · " + formatDateTime(m.createdAt)
-    SectionCard(title) {
-        Text(m.body, style = MaterialTheme.typography.bodyMedium)
-        m.attachments.forEach { a ->
-            TextButton(onClick = { open(a) }) { Text("📎 ${a.filename} (${formatBytes(a.sizeBytes)})") }
+private fun MessageBubble(m: TicketMessage, open: (com.sealease.app.data.TicketAttachment) -> Unit) {
+    val mine = !m.fromStaff
+    val corner = 18.dp
+    Column(Modifier.fillMaxWidth().padding(start = if (mine) 40.dp else 0.dp, end = if (mine) 0.dp else 40.dp),
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Hint((if (mine) "You" else m.authorName ?: "SeaLease support") + " · " + formatDateTime(m.createdAt))
+        Surface(
+            color = if (mine) OnboardingBrand else MaterialTheme.colorScheme.surface,
+            contentColor = if (mine) Color.White else MaterialTheme.colorScheme.onSurface,
+            border = if (mine) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(corner, corner, if (mine) 4.dp else corner, if (mine) corner else 4.dp),
+        ) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(m.body, style = MaterialTheme.typography.bodyMedium)
+                m.attachments.forEach { a ->
+                    Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { open(a) }, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(18.dp))
+                        Text("${a.filename} (${formatBytes(a.sizeBytes)})", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
         }
     }
 }
@@ -582,21 +672,17 @@ private fun ReplyCard(
     val files = remember { mutableStateListOf<PickedImage>() }
     var error by remember { mutableStateOf<String?>(null) }
     var fileError by remember { mutableStateOf<String?>(null) }
-    SectionCard(title) {
+    FormSection(Icons.Filled.Edit, title) {
         hint?.let { Hint(it) }
         OutlinedTextField(body, { body = it.take(8000); error = null }, minLines = 3, label = { Text("Message") },
             isError = error != null, supportingText = error?.let { { Text(it) } }, modifier = Modifier.fillMaxWidth())
         if (attachments) Attachments(files, fileError) { fileError = it }
-        Button(
-            onClick = {
-                if (body.isBlank()) { error = "Write a message"; return@Button }
-                val uploads = files.map { it.upload }
-                loader.act(success, { send(body, uploads) }, onDone = { body = ""; files.clear() },
-                    onError = { e -> error = e.fieldErrors["body"] ?: e.fieldErrors["reason"] ?: e.message })
-            },
-            enabled = !loader.busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (loader.busy) "Sending…" else button) }
+        OnboardingButton(if (loader.busy) "Sending…" else button, enabled = !loader.busy) {
+            if (body.isBlank()) { error = "Write a message"; return@OnboardingButton }
+            val uploads = files.map { it.upload }
+            loader.act(success, { send(body, uploads) }, onDone = { body = ""; files.clear() },
+                onError = { e -> error = e.fieldErrors["body"] ?: e.fieldErrors["reason"] ?: e.message })
+        }
     }
 }
 
@@ -605,9 +691,8 @@ private fun RatingCard(loader: Loader<*>, rate: suspend (Int, String?) -> Any) {
     var rating by rememberSaveable { mutableStateOf(0) }
     var comment by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    SectionCard("How did we do?") {
-        Hint("Your rating helps us improve our support.")
-        Row {
+    FormSection(Icons.Filled.Star, "How did we do?", "Your rating helps us improve our support") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             (1..5).forEach { n ->
                 IconButton(onClick = { rating = n; error = null }) {
                     Icon(if (n <= rating) Icons.Filled.Star else Icons.Outlined.StarOutline, "$n of 5",
@@ -617,14 +702,10 @@ private fun RatingCard(loader: Loader<*>, rate: suspend (Int, String?) -> Any) {
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         OutlinedTextField(comment, { comment = it.take(1000) }, label = { Text("Comment (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-        Button(
-            onClick = {
-                if (rating == 0) { error = "Choose a rating"; return@Button }
-                loader.act("Thank you for your feedback.", { rate(rating, comment) }, onError = { e -> error = e.message })
-            },
-            enabled = !loader.busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Send rating") }
+        OnboardingButton("Send rating", enabled = !loader.busy) {
+            if (rating == 0) { error = "Choose a rating"; return@OnboardingButton }
+            loader.act("Thank you for your feedback.", { rate(rating, comment) }, onError = { e -> error = e.message })
+        }
     }
 }
 

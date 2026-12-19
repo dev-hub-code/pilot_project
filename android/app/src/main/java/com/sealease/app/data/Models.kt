@@ -13,6 +13,16 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Money(val amount: String, val currency: String)
 
+/** The platform's public track record (GET /api/v1/public/stats), counted from the books. */
+@Serializable
+data class PlatformStats(
+    val paidToInvestors: Money,
+    val investors: Long = 0,
+    val units: Long = 0,
+    /** Missing from an older backend. */
+    val invested: Money? = null,
+)
+
 @Serializable
 data class PageResponse<T>(
     val content: List<T> = emptyList(),

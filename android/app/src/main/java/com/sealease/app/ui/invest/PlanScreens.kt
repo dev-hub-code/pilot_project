@@ -1,19 +1,33 @@
 package com.sealease.app.ui.invest
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,10 +40,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sealease.app.data.ApiException
 import com.sealease.app.data.Money
 import com.sealease.app.data.PaymentMethod
@@ -38,62 +59,48 @@ import com.sealease.app.data.Plan
 import com.sealease.app.data.PlanDetail
 import com.sealease.app.data.PlanQuote
 import com.sealease.app.data.SeaLeaseApi
-import com.sealease.app.ui.common.BigFigure
+import com.sealease.app.ui.account.FormSection
+import com.sealease.app.ui.account.OnboardingAccent
+import com.sealease.app.ui.account.OnboardingBrand
+import com.sealease.app.ui.account.OnboardingButton
+import com.sealease.app.ui.account.OnboardingInk
 import com.sealease.app.ui.common.EmptyNote
-import com.sealease.app.ui.common.Field
 import com.sealease.app.ui.common.Hint
 import com.sealease.app.ui.common.LoadedList
 import com.sealease.app.ui.common.Notice
-import com.sealease.app.ui.common.SectionCard
-import com.sealease.app.ui.common.StatusChip
 import com.sealease.app.ui.common.Tone
 import com.sealease.app.ui.common.compareTo
 import com.sealease.app.ui.common.formatMoney
 import com.sealease.app.ui.common.minimumAmount
-import com.sealease.app.ui.common.planReturns
 import com.sealease.app.ui.common.planRate
 import com.sealease.app.ui.common.planStatusLabel
 import com.sealease.app.ui.common.rememberLoader
 import com.sealease.app.ui.common.yearsLabel
+import java.util.UUID
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import java.util.UUID
 
 /** The plan's terms and risk disclosure, on the website. */
 const val TERMS_URL = "https://www.sealease.in/terms"
 
 private const val QUOTE_DEBOUNCE_MS = 350L
 
-/** The plans for the investor's type, shortest tenure first; closed ones on their own tab. As the web's /invest. */
+/** The open plans for the investor's type, shortest tenure first. Closed plans are not shown. As the web's /invest. */
 @Composable
 fun PlansScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, open: (String) -> Unit) {
-    var closed by rememberSaveable { mutableStateOf(false) }
-    val loader = rememberLoader(if (closed) "plans-closed" else "plans-open") { api.plans(if (closed) "CLOSED" else "OPEN") }
+    val loader = rememberLoader("plans-open") { api.plans("OPEN") }
     LoadedList(loader, snackbar) { page ->
-        item {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf(false to "Open for investment", true to "Closed").forEachIndexed { index, (value, label) ->
-                    SegmentedButton(
-                        selected = closed == value, onClick = { closed = value },
-                        shape = SegmentedButtonDefaults.itemShape(index, 2),
-                    ) { Text(label) }
-                }
-            }
-        }
-        if (!closed && page.content.isNotEmpty()) item { PlanFacts(page.content) }
+        if (page.content.isNotEmpty()) item { PlanFacts(page.content) }
         if (page.content.isEmpty()) item { EmptyNote("No plans here right now. New plans are added regularly.") }
-        val top = if (closed) null else highestReturnCode(page.content)
+        val top = highestReturnCode(page.content)
         items(page.content, key = { it.id }) { plan -> PlanCard(plan, highlight = plan.code == top) { open(plan.id) } }
-        if (!closed && page.content.isNotEmpty()) {
+        if (page.content.isNotEmpty()) {
             item {
-                SectionCard("How investing works") {
-                    Text("1. Choose your units", fontWeight = FontWeight.SemiBold)
-                    Hint("Open a plan and enter how many units to buy to see your exact returns.")
-                    Text("2. Pay for your order", fontWeight = FontWeight.SemiBold)
-                    Hint("Pay online, by bank, in cash at our office, or from your balance when reinvesting.")
-                    Text("3. Accept and earn", fontWeight = FontWeight.SemiBold)
-                    Hint("Accept your investment agreement and returns start at the next full hour.")
+                FormSection(Icons.Filled.Route, "How investing works") {
+                    PlanStep(1, "Choose your units", "Open a plan and enter how many units to buy to see your exact returns.")
+                    PlanStep(2, "Pay for your order", "Pay online, by bank, in cash at our office, or from your balance when reinvesting.")
+                    PlanStep(3, "Accept and earn", "Accept your investment agreement and returns start at the next full hour.")
                 }
             }
         }
@@ -105,13 +112,85 @@ fun PlansScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, open: (String) ->
 private fun PlanFacts(plans: List<Plan>) {
     val tenures = plans.map { it.tenureYears }
     val cheapest = plans.minBy { minimumAmount(it.unitPrice, it.minUnits).amount.toBigDecimal() }
-    SectionCard {
-        // Network investors see only network plans: their rate reads by the month.
-        val best = planRate(plans.maxOf { it.annualReturnPercent }, if (plans.all { it.audience == "NETWORK" }) "NETWORK" else "ONLINE")
-        Field("Returns up to", "${best.value} ${best.per}")
-        Field("Tenures", if (tenures.min() == tenures.max()) yearsLabel(tenures.min()) else "${tenures.min()}–${tenures.max()} years")
-        Field("Start from", formatMoney(minimumAmount(cheapest.unitPrice, cheapest.minUnits)))
+    // Network investors see only network plans: their rate reads by the month.
+    val best = planRate(plans.maxOf { it.annualReturnPercent }, if (plans.all { it.audience == "NETWORK" }) "NETWORK" else "ONLINE")
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)).padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Stat("Returns up to", best.value, best.per, Modifier.weight(1f))
+        Stat("Tenures", if (tenures.min() == tenures.max()) "${tenures.min()}" else "${tenures.min()}–${tenures.max()}",
+            if (tenures.max() == 1) "year" else "years", Modifier.weight(0.8f))
+        Stat("Start from", formatMoney(minimumAmount(cheapest.unitPrice, cheapest.minUnits)), "minimum", Modifier.weight(1.2f))
     }
+}
+
+/** One figure with its label above and its unit below. */
+@Composable
+private fun Stat(label: String, value: String, unit: String, modifier: Modifier = Modifier) =
+    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+/** A numbered step: what to do, and a line about it. */
+@Composable
+private fun PlanStep(number: Int, title: String, body: String) = Row(Modifier.fillMaxWidth()) {
+    Box(Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+        Text("$number", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+    Column(Modifier.weight(1f).padding(start = 12.dp, top = 3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Hint(body)
+    }
+}
+
+/** The dark top of a plan, on its card and its own screen: the tenure, the name and the return. */
+@Composable
+private fun PlanHeader(plan: Plan, highlight: Boolean, modifier: Modifier = Modifier) = Box(
+    modifier.fillMaxWidth().background(Brush.linearGradient(listOf(OnboardingInk, OnboardingBrand))),
+) {
+    // Decoration only: the tenure pill says the same.
+    Text("${plan.tenureYears}Y", fontSize = 96.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.07f),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp).clearAndSetSemantics {})
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            HeaderPill(yearsLabel(plan.tenureYears), Color.White.copy(alpha = 0.14f), Color.White)
+            when {
+                plan.status != "OPEN" -> HeaderPill(planStatusLabel(plan.status), Color.White.copy(alpha = 0.14f), Color.White)
+                highlight -> HeaderPill("Highest return", OnboardingAccent, OnboardingInk)
+            }
+        }
+        Text(plan.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Color.White,
+            modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+        val rate = planRate(plan.annualReturnPercent, plan.audience)
+        Text(rate.value, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = OnboardingAccent)
+        Text("${rate.per}, paid every month", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
+    }
+}
+
+@Composable
+private fun HeaderPill(text: String, background: Color, color: Color) =
+    Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color,
+        modifier = Modifier.clip(CircleShape).background(background).padding(horizontal = 10.dp, vertical = 4.dp))
+
+/** What an investment pays: the monthly amount large, then the total over the term. */
+@Composable
+private fun ReturnsPanel(label: String, monthly: Money, total: String) = Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(14.dp),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+) {
+    val color = MaterialTheme.colorScheme.onPrimaryContainer
+    Text(label, style = MaterialTheme.typography.labelMedium, color = color)
+    Row {
+        Text(formatMoney(monthly), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = color,
+            modifier = Modifier.alignByBaseline())
+        Text(" / month", style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.alignByBaseline())
+    }
+    Text(total, style = MaterialTheme.typography.bodySmall, color = color)
 }
 
 /** The plan with the highest return, when exactly one plan has it. */
@@ -121,31 +200,37 @@ private fun highestReturnCode(plans: List<Plan>): String? {
     return plans.singleOrNull { it.annualReturnPercent == top }?.code
 }
 
+/** A plan in the list: its return and what it takes to start. The description and earnings are on its own screen. */
 @Composable
 private fun PlanCard(plan: Plan, highlight: Boolean, onClick: () -> Unit) {
     val minimum = minimumAmount(plan.unitPrice, plan.minUnits)
-    val returns = planReturns(plan.annualReturnPercent, plan.tenureYears, minimum)
-    SectionCard(onClick = onClick) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(yearsLabel(plan.tenureYears), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            when {
-                plan.status != "OPEN" -> StatusChip(planStatusLabel(plan.status), Tone.NEUTRAL)
-                highlight -> StatusChip("Highest return", Tone.SUCCESS)
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        PlanHeader(plan, highlight)
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Stat("Starts at", formatMoney(minimum), unitsLabel(plan.minUnits), Modifier.weight(1f))
+                Stat("Price per unit", formatMoney(plan.unitPrice), "each", Modifier.weight(1f))
+            }
+            // Looks like a button, but the whole card is the one thing to tap.
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OnboardingBrand).padding(vertical = 14.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("View plan", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color.White,
+                    modifier = Modifier.padding(start = 8.dp).size(18.dp))
             }
         }
-        Text(plan.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        val rate = planRate(plan.annualReturnPercent, plan.audience)
-        Text(rate.value, style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-        Hint("${rate.per}, paid every month")
-        if (plan.summary.isNotBlank()) Text(plan.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
-        Field("Price per unit", formatMoney(plan.unitPrice))
-        Field("Minimum units", plan.minUnits.toString())
-        Field("Starts at", formatMoney(minimum))
-        Field("On the minimum", "${formatMoney(returns.monthly)} / month")
-        Hint("${formatMoney(returns.overTerm)} in total over ${yearsLabel(plan.tenureYears)}, paid to you as monthly income: your complete return")
     }
 }
+
+private fun unitsLabel(units: Int) = if (units == 1) "1 unit" else "$units units"
 
 private data class PlanView(val detail: PlanDetail, val quote: PlanQuote, val payment: PaymentMethods?)
 
@@ -170,23 +255,18 @@ fun PlanScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostState, openOr
         val plan = view.detail.plan
         val eligibility = view.detail.eligibility
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (plan.status != "OPEN") StatusChip(planStatusLabel(plan.status), Tone.NEUTRAL)
-                Text(plan.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                if (plan.summary.isNotBlank()) Hint(plan.summary)
-            }
+            PlanHeader(plan, highlight = false, Modifier.clip(RoundedCornerShape(24.dp)))
         }
-        item {
-            SectionCard {
-                Field("Tenure", yearsLabel(plan.tenureYears))
-                Field(if (plan.audience == "NETWORK") "Returns a month" else "Returns a year", planRate(plan.annualReturnPercent, plan.audience).value)
-                Field("Price of 1 unit", formatMoney(plan.unitPrice))
-                Field("Minimum", if (plan.minUnits == 1) "1 unit" else "${plan.minUnits} units")
+        if (plan.summary.isNotBlank()) {
+            item {
+                FormSection(Icons.Filled.Info, "About this plan") {
+                    Text(plan.summary, style = MaterialTheme.typography.bodyLarge)
+                }
             }
         }
         item {
             BuyUnits(
-                api, plan, view.quote, view.payment, canBuy = eligibility.eligible, busy = loader.busy,
+                api, plan, view.quote, view.payment, canBuy = eligibility.eligible, listedReasons = eligibility.reasons, busy = loader.busy,
                 invest = { units ->
                     loader.act(null, { api.placeOrder(id, units, orderKey) }, onDone = { openOrder(it.id) }, reload = false)
                 },
@@ -195,25 +275,13 @@ fun PlanScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostState, openOr
         if (!eligibility.eligible) {
             item {
                 if (plan.status == "OPEN") {
-                    SectionCard("Before you can invest") {
+                    FormSection(Icons.Filled.VerifiedUser, "Before you can invest") {
                         eligibility.reasons.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
-                        Button(onClick = openVerification, modifier = Modifier.fillMaxWidth()) { Text("Complete onboarding") }
+                        OnboardingButton("Complete onboarding", onClick = openVerification)
                     }
                 } else {
                     Notice(Tone.NEUTRAL, "This plan is not accepting investments.")
                 }
-            }
-        }
-        item {
-            SectionCard("How it works") {
-                listOf(
-                    "Enter how many units to buy.",
-                    "Pay within 30 minutes: online, by bank transfer, or as your account allows.",
-                    "Once your payment is confirmed, accept your investment agreement. Your term starts at the next full hour.",
-                    "Your rate is locked in the day you invest. You receive a fixed monthly income in your wallet for the whole tenure, and these payments are your complete return.",
-                    "Your returns come from real shipping containers that SeaLease leases to businesses.",
-                    "Every payment is credited to your wallet and follows your signed agreement, so you can track each one.",
-                ).forEachIndexed { i, line -> Text("${i + 1}. $line", style = MaterialTheme.typography.bodyMedium) }
             }
         }
     }
@@ -227,6 +295,8 @@ private fun BuyUnits(
     initial: PlanQuote,
     payment: PaymentMethods?,
     canBuy: Boolean,
+    /** Why the investor may not buy yet, which the card below lists: not repeated here. */
+    listedReasons: List<String>,
     busy: Boolean,
     invest: (Int) -> Unit,
 ) {
@@ -259,7 +329,7 @@ private fun BuyUnits(
     }
 
     val upToDate = !pending && error == null && units.toIntOrNull() == quote.units
-    SectionCard("Buy units") {
+    FormSection(Icons.Filled.ShoppingCart, "Buy units", "${formatMoney(plan.unitPrice)} each, from ${unitsLabel(plan.minUnits)}") {
         OutlinedTextField(
             value = units,
             onValueChange = { units = it.filter(Char::isDigit).take(9) },
@@ -268,17 +338,28 @@ private fun BuyUnits(
             supportingText = error?.let { { Text(it) } },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth(),
         )
+        // Quick picks: the minimum, and a few times it.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(1, 2, 5).map { (plan.minUnits * it).toString() }.forEach { pick ->
+                FilterChip(selected = units == pick, onClick = { units = pick }, label = { Text(unitsLabel(pick.toInt())) })
+            }
+        }
         if (pending) LinearProgressIndicator(Modifier.fillMaxWidth())
-        BigFigure("You invest", formatMoney(quote.amount))
-        Hint("${quote.units} × ${formatMoney(quote.unitPrice)}")
-        BigFigure("Returns every month", formatMoney(quote.monthlyReturns))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("You invest", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Hint("${quote.units} × ${formatMoney(quote.unitPrice)}")
+            }
+            Text(formatMoney(quote.amount), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        }
         val rate = planRate(quote.annualReturnPercent, plan.audience)
-        Hint("${rate.value} ${rate.per} on ${formatMoney(quote.amount)}")
-        Field("Total returns over ${yearsLabel(plan.tenureYears)} (${quote.payouts} payouts)", formatMoney(quote.totalReturns))
+        ReturnsPanel("You earn, at ${rate.value} ${rate.per}", quote.monthlyReturns,
+            "${formatMoney(quote.totalReturns)} in total over ${yearsLabel(plan.tenureYears)} (${quote.payouts} payouts)")
         checkoutLimitNote(quote.amount, payment)?.takeIf { canBuy }?.let { Notice(Tone.WARNING, it) }
-        quote.problems.forEach { Text("• $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        quote.problems.filterNot { it in listedReasons }.forEach { Text("• $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
 
         if (canBuy) {
             val uri = LocalUriHandler.current
@@ -288,13 +369,10 @@ private fun BuyUnits(
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             }
             TextButton(onClick = { uri.openUri(TERMS_URL) }) { Text("Read the terms and risk disclosure") }
-            Button(
-                onClick = { invest(quote.units) },
+            OnboardingButton(
+                if (busy) "Placing order…" else if (upToDate && quote.valid) "Invest ${formatMoney(quote.amount)}" else "Invest",
                 enabled = upToDate && quote.valid && accepted && !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (busy) "Placing order…" else if (upToDate && quote.valid) "Invest ${formatMoney(quote.amount)}" else "Invest")
-            }
+            ) { invest(quote.units) }
             Hint("You then have 30 minutes to pay. Once your payment is confirmed, you accept your investment agreement to start your returns.")
         }
     }

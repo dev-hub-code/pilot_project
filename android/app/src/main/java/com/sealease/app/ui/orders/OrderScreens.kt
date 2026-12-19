@@ -8,13 +8,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -32,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -47,10 +51,10 @@ import com.sealease.app.data.SeaLeaseApi
 import com.sealease.app.data.SubmitDepositRequest
 import com.sealease.app.payments.CheckoutOutcome
 import com.sealease.app.payments.GatewayCheckout
+import com.sealease.app.ui.account.OnboardingButton
 import com.sealease.app.ui.common.BigFigure
 import com.sealease.app.ui.common.ConfirmDialog
 import com.sealease.app.ui.common.CopyField
-import com.sealease.app.ui.common.EmptyNote
 import com.sealease.app.ui.common.Field
 import com.sealease.app.ui.common.FormField
 import com.sealease.app.ui.common.Hint
@@ -79,9 +83,16 @@ import com.sealease.app.ui.common.rememberLoader
 import com.sealease.app.ui.common.sum
 import com.sealease.app.ui.common.times
 import com.sealease.app.ui.common.toneFor
+import com.sealease.app.ui.investor.EmptyCard
+import com.sealease.app.ui.investor.HeaderButton
+import com.sealease.app.ui.investor.ListRow
+import com.sealease.app.ui.investor.OverviewHeader
+import com.sealease.app.ui.investor.RowAmount
+import com.sealease.app.ui.investor.RowsCard
+import com.sealease.app.ui.investor.SectionTitle
+import java.util.UUID
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import java.util.UUID
 
 private fun planNames(order: Order) = order.items.map { it.productTitle }.distinct().joinToString(", ")
 
@@ -99,38 +110,34 @@ fun OrdersScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, open: (String) -
     RefreshOnResume(loader)
     LoadedList(loader, snackbar) { page ->
         val pending = page.content.filter { it.payable }
-        if (pending.isNotEmpty()) {
-            item {
-                Notice(Tone.WARNING) {
-                    Text(if (pending.size == 1) "1 order is waiting for payment" else "${pending.size} orders are waiting for payment",
-                        fontWeight = FontWeight.SemiBold)
-                    pending.forEach { o ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("${planNames(o)} · ${formatMoney(o.total)}", style = MaterialTheme.typography.bodyMedium)
-                                Text("${o.orderNumber} · pay by ${formatDateTime(o.expiresAt)}", style = MaterialTheme.typography.bodySmall)
-                            }
-                            TextButton(onClick = { open(o.id) }) { Text("Pay now") }
-                        }
-                    }
+        items(pending, key = { it.id }) { o ->
+            OverviewHeader(Icons.Filled.Schedule, "Waiting for payment", formatMoney(o.total),
+                listOfNotNull(planNames(o), unitsLabel(o)).joinToString(" · ")) {
+                Text("Pay by ${formatDateTime(o.expiresAt)} · ${o.orderNumber}", style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.8f))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HeaderButton("Pay now", main = true, Modifier.weight(1f)) { open(o.id) }
+                    HeaderButton("Cancel", main = false, Modifier.weight(1f)) { if (!loader.busy) cancelling = o }
                 }
             }
         }
         if (page.content.isEmpty()) {
-            item { EmptyNote("No orders yet. Orders appear here once you invest in a plan.") }
-            item { Button(onClick = invest, modifier = Modifier.fillMaxWidth()) { Text("See the plans") } }
-        }
-        items(page.content, key = { it.id }) { o ->
-            SectionCard(onClick = { open(o.id) }) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(planNames(o), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
-                        color = if (o.closed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                    StatusChip(orderStatusLabel(o.status), toneFor(o.status))
+            item {
+                EmptyCard(Icons.AutoMirrored.Filled.ReceiptLong, "No orders yet", "Orders appear here once you invest in a plan.") {
+                    OnboardingButton("See the plans", onClick = invest)
                 }
-                Text(formatMoney(o.total), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Hint(listOfNotNull(o.orderNumber, formatDateTime(o.createdAt), unitsLabel(o)).joinToString(" · "))
-                if (o.payable) {
-                    TextButton(onClick = { cancelling = o }, enabled = !loader.busy) { Text("Cancel") }
+            }
+        }
+        val others = page.content.filterNot { it.payable }
+        if (others.isNotEmpty()) {
+            item { SectionTitle(if (pending.isEmpty()) "Your orders" else "Other orders") }
+            item {
+                RowsCard(others) { o ->
+                    ListRow(Icons.AutoMirrored.Filled.ReceiptLong, planNames(o),
+                        listOfNotNull(formatDate(o.createdAt), unitsLabel(o)).joinToString(" · ") + "\n" + o.orderNumber, onClick = { open(o.id) }) {
+                        RowAmount(formatMoney(o.total))
+                        StatusChip(orderStatusLabel(o.status), toneFor(o.status))
+                    }
                 }
             }
         }
