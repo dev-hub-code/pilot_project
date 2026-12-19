@@ -41,10 +41,16 @@ public class PlatformStatsService {
 		Object[] holdings = entityManager.createQuery(
 				"select count(h), count(distinct h.userId) from Holding h", Object[].class)
 			.getSingleResult();
+		// Everything invested through the platform, matured and exited investments included: a track record.
+		BigDecimal invested = entityManager.createQuery(
+				"select sum(h.amount) from Holding h where h.currency = :currency", BigDecimal.class)
+			.setParameter("currency", currency)
+			.getSingleResult();
 
 		BigDecimal total = payouts[1] == null ? BigDecimal.ZERO : (BigDecimal) payouts[1];
 		Money paid = Money.of(total, money.defaultCurrency());
-		return new PlatformStats(MoneyResponse.from(paid), (Long) payouts[0], (Long) holdings[1], (Long) holdings[0]);
+		return new PlatformStats(MoneyResponse.from(paid), (Long) payouts[0], (Long) holdings[1], (Long) holdings[0],
+				MoneyResponse.from(Money.of(invested == null ? BigDecimal.ZERO : invested, money.defaultCurrency())));
 	}
 
 }
