@@ -31,6 +31,7 @@ const FOOTER_LINKS: { heading: string; links: { href: string; label: string }[] 
       { href: "/plans", label: "All plans" },
       { href: "/register", label: "Create an account" },
       { href: "/login", label: "Sign in" },
+      { href: "#app", label: "Android app" },
     ],
   },
   {
@@ -53,8 +54,11 @@ const FOOTER_LINKS: { heading: string; links: { href: string; label: string }[] 
   },
 ];
 
-/** @param privacy a privacy notice is published, so link to it */
-export function Footer({ privacy }: { privacy: boolean }) {
+/**
+ * @param privacy a privacy notice is published, so link to it
+ * @param app the Android app is published, so link to its section
+ */
+export function Footer({ privacy, app }: { privacy: boolean; app: boolean }) {
   return (
     <footer className={`bg-ink pt-14 pb-8 text-on-ink ${gutter}`}>
       <div className="grid gap-10 lg:grid-cols-[1.4fr_2fr]">
@@ -70,7 +74,7 @@ export function Footer({ privacy }: { privacy: boolean }) {
             <div key={group.heading}>
               <h2 className="text-xs font-semibold tracking-widest text-brass-on-ink uppercase">{group.heading}</h2>
               <ul className="mt-4 space-y-2.5 text-sm">
-                {group.links.filter((link) => privacy || link.href !== "/privacy").map((link) => (
+                {group.links.filter((link) => (privacy || link.href !== "/privacy") && (app || link.href !== "#app")).map((link) => (
                   <li key={link.href}>
                     {link.href.startsWith("#") ? (
                       <a href={link.href} className="text-on-ink/75 transition-colors hover:text-on-ink focus-visible:ring-2 focus-visible:ring-brass-on-ink focus-visible:outline-none">{link.label}</a>
