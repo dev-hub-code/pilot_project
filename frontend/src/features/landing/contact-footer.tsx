@@ -3,6 +3,7 @@ import { Logo } from "@/components/brand/logo";
 import { InterestForm } from "@/features/leads/interest-form";
 import type { Country } from "@/types/location";
 import { Heading, Pill, Section, glass, gutter } from "./landing-ui";
+import { COMPANY } from "./overview";
 
 /** The enquiry form: it creates a lead for the sales team (POST /api/v1/public/leads). */
 export function Contact({ countries, privacyVersion }: { countries: Country[]; privacyVersion: number | null }) {
@@ -84,7 +85,8 @@ export function Footer({ privacy }: { privacy: boolean }) {
         </nav>
       </div>
       <div className="mt-12 space-y-3 border-t border-on-ink/10 pt-6 text-xs leading-relaxed text-on-ink/60">
-        <p>© {new Date().getFullYear()} Leasefleet Solutions Pvt. Ltd. All rights reserved.</p>
+        <p>© {new Date().getFullYear()} {COMPANY.name}. All rights reserved.</p>
+        <p>CIN {COMPANY.cin} · Registered office: {COMPANY.registeredOffice}</p>
       </div>
     </footer>
   );

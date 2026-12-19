@@ -9,6 +9,8 @@ import com.sealease.backend.common.money.MoneyResponse;
  * @param unitsEarning    units whose rent has started being credited
  * @param investors       investors who have bought at least one unit
  * @param units           units bought by investors, on lease or matured
+ * @param invested        what investors have put into those units, in all
  */
-public record PlatformStats(MoneyResponse paidToInvestors, long unitsEarning, long investors, long units) {
+public record PlatformStats(MoneyResponse paidToInvestors, long unitsEarning, long investors, long units,
+		MoneyResponse invested) {
 }
