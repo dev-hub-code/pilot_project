@@ -129,6 +129,7 @@ private fun OfferCard(exit: EarlyExit, busy: Boolean, accept: (String, (com.seal
         exit.offerNote?.let { Hint(it) }
         Text("If you accept, this investment ends now and the amount is paid to you as a withdrawal, with no fee or tax taken " +
             "from it. Returns already credited to your wallet stay yours.", style = MaterialTheme.typography.bodyMedium)
+        Notice(Tone.WARNING, "Returns on hold since you asked to exit are not paid if you accept.")
         val password = rememberTextFieldState()
         var error by remember { mutableStateOf<String?>(null) }
         var confirming by rememberSaveable { mutableStateOf(false) }
@@ -146,7 +147,7 @@ private fun OfferCard(exit: EarlyExit, busy: Boolean, accept: (String, (com.seal
             modifier = Modifier.fillMaxWidth(),
         ) { Text(if (busy) "Accepting…" else "Accept $amount") }
         if (confirming) {
-            ConfirmDialog("Accept the settlement?", "Accept $amount and end this investment? This cannot be undone.", "Accept",
+            ConfirmDialog("Accept the settlement?", "Accept $amount and end this investment? Returns on hold are not paid. This cannot be undone.", "Accept",
                 onDismiss = { confirming = false }) {
                 confirming = false
                 accept(password.text.toString()) { e -> error = e.fieldErrors["password"] ?: e.message }
@@ -182,7 +183,8 @@ private fun RequestForm(title: String, again: Boolean, busy: Boolean, submit: (S
     SectionCard(if (again) "Ask again" else "Ask to exit early") {
         Hint("Your request opens a support ticket. Finance looks at your investment and offers a settlement amount, which you can accept or decline.")
         Notice(Tone.WARNING, "While your request is open, this investment's returns (and your referrers' commission on them) are on hold. " +
-            "If you decline the offer or the request does not go ahead, the investment carries on and the held-back returns are credited.")
+            "If you accept a settlement, the returns on hold are not paid. If you decline the offer or the request does not go ahead, " +
+            "the investment carries on and the held-back returns are credited.")
         var reason by rememberSaveable { mutableStateOf("") }
         var error by remember { mutableStateOf<String?>(null) }
         var confirming by rememberSaveable { mutableStateOf(false) }

@@ -199,7 +199,7 @@ public class EarlyExitService {
 				(revised ? "We have revised the settlement for your early exit to " : "We can settle your early exit at ")
 						+ settlement.display() + "." + (said == null ? "" : "\n\n" + said)
 						+ "\n\nAccept or decline it under Portfolio. Until you decide, this investment's returns stay on hold;"
-						+ " if you decline, it carries on and the returns held back are credited.",
+						+ " if you accept, they are not paid; if you decline, it carries on and the returns held back are credited.",
 				false, List.of());
 		audit.record(AuditRecord.of(actorId, AuditAction.EARLY_EXIT_OFFERED, ENTITY, exitId)
 			.withNewValue(said == null ? Map.of("amount", settlement.toString(), "revised", revised)

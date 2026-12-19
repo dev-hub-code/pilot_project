@@ -36,7 +36,7 @@ export function AcceptSettlementForm({ exitId, holdingId, amount }: { exitId: st
       <FormFeedback state={state} />
       <TextField label="Confirm with your password" name="password" type="password" autoComplete="current-password"
         required error={state.fieldErrors?.password} />
-      <SubmitButton confirm={`Accept ${amount} and end this investment? This cannot be undone.`}>
+      <SubmitButton confirm={`Accept ${amount} and end this investment? Returns on hold are not paid. This cannot be undone.`}>
         Accept {amount}
       </SubmitButton>
     </form>

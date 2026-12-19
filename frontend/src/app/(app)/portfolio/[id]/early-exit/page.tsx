@@ -75,6 +75,7 @@ export default async function EarlyExitPage({ params }: PageProps<"/portfolio/[i
               If you accept, this investment ends now and the amount is paid to you as a withdrawal, with no fee or tax
               taken from it. Returns already credited to your wallet stay yours.
             </p>
+            <Notice tone="warning">Returns on hold since you asked to exit are not paid if you accept.</Notice>
             <div className="grid gap-6 md:grid-cols-2">
               <AcceptSettlementForm exitId={exit.id} holdingId={id} amount={formatMoney(exit.offer)} />
               <DeclineExitForm exitId={exit.id} holdingId={id} offered />
@@ -94,8 +95,8 @@ export default async function EarlyExitPage({ params }: PageProps<"/portfolio/[i
           description="Your request opens a support ticket. Finance looks at your investment and offers a settlement amount, which you can accept or decline.">
           <Notice tone="warning">
             While your request is open, this investment&apos;s returns (and your referrers&apos; commission on them) are on
-            hold. If you decline the offer or the request does not go ahead, the investment carries on and the held-back
-            returns are credited.
+            hold. If you accept a settlement, the returns on hold are not paid. If you decline the offer or the request
+            does not go ahead, the investment carries on and the held-back returns are credited.
           </Notice>
           <div className="mt-4"><RequestExitForm holdingId={id} title={holding.productTitle} /></div>
         </Card>
