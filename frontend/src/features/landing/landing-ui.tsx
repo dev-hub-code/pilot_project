@@ -164,9 +164,9 @@ export function CtaLink({ href, children, tone = "primary", arrow = true, classN
 export function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     // The figure shows above its label, while <dt> stays first for screen readers.
-    <div className="flex items-center justify-between gap-4 rounded-2xl border border-on-ink/10 bg-on-ink/[0.06] px-5 py-4 @lg:flex-col @lg:items-start @lg:justify-start @lg:gap-2 @lg:px-4 @lg:py-6 @2xl:px-6">
-      <dt className="order-2 text-right text-sm leading-snug text-on-ink/75 @lg:text-left">{label}</dt>
-      <dd className="order-1 font-display text-3xl font-semibold whitespace-nowrap text-brass-on-ink tabular-nums @2xl:text-4xl">{value}</dd>
+    <div className="flex h-full flex-col items-start gap-1.5 rounded-2xl border border-on-ink/10 bg-on-ink/[0.06] p-4 @lg:gap-2 @lg:px-5 @lg:py-6">
+      <dt className="order-2 text-xs leading-snug text-on-ink/75 @md:text-sm">{label}</dt>
+      <dd className="order-1 font-display text-2xl font-semibold whitespace-nowrap text-brass-on-ink tabular-nums @md:text-3xl @2xl:text-4xl">{value}</dd>
       {note && <dd className="order-3 text-xs leading-snug text-on-ink/55">{note}</dd>}
     </div>
   );
