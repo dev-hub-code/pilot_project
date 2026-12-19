@@ -9,6 +9,8 @@ export interface PlatformStats {
   unitsEarning: number;
   investors: number;
   units: number;
+  /** What investors have put into those units, in all; missing from an older backend. */
+  invested?: Money;
 }
 
 /** Null when the backend cannot be reached, so the home page still renders without the figures. */
