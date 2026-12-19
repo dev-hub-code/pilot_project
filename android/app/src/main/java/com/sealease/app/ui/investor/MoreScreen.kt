@@ -23,8 +23,6 @@ class MoreActions(
     val orders: () -> Unit,
     val statements: () -> Unit,
     val referrals: () -> Unit,
-    val account: () -> Unit,
-    val support: () -> Unit,
 )
 
 /** Everything without a tab of its own. */
@@ -37,10 +35,6 @@ fun MoreScreen(open: MoreActions) {
             Triple("Orders", "Your orders, payments and invoices", open.orders),
             Triple("Statements", "Your withdrawals for any period, as PDF or CSV", open.statements),
             Triple("Referrals", "Your referral link and commission", open.referrals),
-        ))
-        Links("Account and help", listOf(
-            Triple("Account", "Your details, verification, bank accounts and settings", open.account),
-            Triple("Help & support", "Help articles, and questions to our support team", open.support),
         ))
     }
 }

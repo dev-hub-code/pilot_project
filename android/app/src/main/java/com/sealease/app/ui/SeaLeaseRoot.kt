@@ -63,8 +63,10 @@ import com.sealease.app.ui.auth.AuthFlow
 import com.sealease.app.ui.auth.TemporaryPasswordScreen
 import com.sealease.app.ui.auth.UnreachableScreen
 import com.sealease.app.ui.common.PdfScreen
+import com.sealease.app.ui.common.Wordmark
 import com.sealease.app.ui.invest.PlanScreen
 import com.sealease.app.ui.invest.PlansScreen
+import com.sealease.app.ui.investor.AboutScreen
 import com.sealease.app.ui.investor.AgreementScreen
 import com.sealease.app.ui.investor.EarlyExitActions
 import com.sealease.app.ui.investor.EarlyExitScreen
@@ -80,6 +82,8 @@ import com.sealease.app.ui.investor.statementFileName
 import com.sealease.app.ui.investor.WithdrawalsActions
 import com.sealease.app.ui.account.AccountActions
 import com.sealease.app.ui.account.AccountScreen
+import com.sealease.app.ui.account.OnboardingActions
+import com.sealease.app.ui.account.OnboardingScreen
 import com.sealease.app.ui.account.NotificationSettingsScreen
 import com.sealease.app.ui.account.SecurityScreen
 import com.sealease.app.ui.account.PrivacyScreen
@@ -161,6 +165,8 @@ private val TITLES = mapOf(
     Routes.STATEMENTS to "Statements",
     "statement-pdf/{from}/{to}" to "Statement",
     Routes.REFERRALS to "Referrals",
+    Routes.ABOUT to "About SeaLease",
+    Routes.ONBOARDING to "Onboarding",
     "referral-level/{level}" to "Referral level",
 )
 
@@ -188,6 +194,8 @@ private object Routes {
     const val PORTFOLIO = "portfolio"
     const val WITHDRAWALS = "withdrawals"
     const val NOTIFICATIONS = "notifications"
+    const val ABOUT = "about"
+    const val ONBOARDING = "onboarding"
 }
 
 /** Alerts and Account open from the top bar. */
@@ -259,7 +267,10 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(tab?.label?.takeIf { route != Routes.HOME } ?: TITLES[route] ?: "SeaLease") },
+                title = {
+                    val title = tab?.label?.takeIf { route != Routes.HOME } ?: TITLES[route]
+                    if (title == null) Wordmark(compact = true) else Text(title)
+                },
                 navigationIcon = {
                     if (tab == null && nav.previousBackStackEntry != null) {
                         IconButton(onClick = { nav.popBackStack() }) {
@@ -297,7 +308,7 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
                     orders = { nav.navigate(Routes.ORDERS) },
                     order = { id -> nav.navigate("order/$id") },
                     agreement = { id -> nav.navigate("agreement/$id") },
-                    account = { nav.navigate(Routes.ACCOUNT) },
+                    onboarding = { nav.navigate(Routes.ONBOARDING) },
                     referrals = { nav.navigate(Routes.REFERRALS) },
                 ))
             }
@@ -312,8 +323,16 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
                     orders = { nav.navigate(Routes.ORDERS) },
                     statements = { nav.navigate(Routes.STATEMENTS) },
                     referrals = { nav.navigate(Routes.REFERRALS) },
-                    account = { nav.navigate(Routes.ACCOUNT) },
-                    support = { nav.navigate(Routes.SUPPORT) },
+                ))
+            }
+            composable(Routes.ABOUT) { AboutScreen(api, snackbar) }
+            composable(Routes.ONBOARDING) {
+                OnboardingScreen(api, user, snackbar, OnboardingActions(
+                    email = { nav.navigate(Routes.EMAIL) },
+                    personal = { nav.navigate(Routes.PERSONAL) },
+                    verification = { nav.navigate(Routes.VERIFICATION) },
+                    bankAccounts = { nav.navigate(Routes.BANK_ACCOUNTS) },
+                    explore = { nav.openTab(Routes.PLANS) },
                 ))
             }
             composable(Routes.PORTFOLIO) {
@@ -418,13 +437,12 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
                     personal = { nav.navigate(Routes.PERSONAL) },
                     verification = { nav.navigate(Routes.VERIFICATION) },
                     bankAccounts = { nav.navigate(Routes.BANK_ACCOUNTS) },
-                    earnings = { nav.navigate(Routes.EARNINGS) },
-                    statements = { nav.navigate(Routes.STATEMENTS) },
-                    referrals = { nav.navigate(Routes.REFERRALS) },
+                    onboarding = { nav.navigate(Routes.ONBOARDING) },
                     support = { nav.navigate(Routes.SUPPORT) },
                     notifications = { nav.navigate(Routes.NOTIFICATION_SETTINGS) },
                     security = { nav.navigate(Routes.SECURITY) },
                     privacy = { nav.navigate(Routes.PRIVACY) },
+                    about = { nav.navigate(Routes.ABOUT) },
                     signOut = { scope.launch { session.signOut() } },
                 ))
             }
@@ -479,7 +497,11 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
             composable(Routes.NOTIFICATION_SETTINGS) { NotificationSettingsScreen(api, snackbar) }
             composable(Routes.SECURITY) { SecurityScreen(api, session, snackbar) }
             composable(Routes.PRIVACY) { PrivacyScreen(api, snackbar) }
-            composable(Routes.BANK_ACCOUNTS) { BankAccountsScreen(api, snackbar, openVerification = { nav.navigate(Routes.VERIFICATION) }) }
+            composable(Routes.BANK_ACCOUNTS) {
+                BankAccountsScreen(api, snackbar, openVerification = { nav.navigate(Routes.VERIFICATION) },
+                    // Onboarding done: back to Home, with the setup screens taken off the stack.
+                    finish = { nav.popBackStack(nav.graph.findStartDestination().id, inclusive = false) })
+            }
         }
     }
 }

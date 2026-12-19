@@ -1,14 +1,24 @@
 package com.sealease.app.ui.common
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * The SeaLease mark: three stacked blocks, the top one in the accent colour. The shapes are those of the website's logo
@@ -29,6 +39,17 @@ fun LogoMark(modifier: Modifier = Modifier) {
             block(5f, 20.5f, ink)
             block(8f, 12f, accent)
         }
+    }
+}
+
+/** The logo: the mark and the spaced-out name, as on the website. The compact one fits the bar at the top of Home. */
+@Composable
+fun Wordmark(compact: Boolean = false) {
+    Row(Modifier.clearAndSetSemantics { contentDescription = "SeaLease" },
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        LogoMark(if (compact) Modifier.size(width = 35.dp, height = 28.dp) else Modifier.size(width = 55.dp, height = 44.dp))
+        Text("SEALEASE", style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            letterSpacing = if (compact) 3.sp else 5.sp, color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

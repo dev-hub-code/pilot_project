@@ -62,10 +62,19 @@ public class PlanCatalogService {
 				cb.equal(root.get("audience"), audience)), sorted).map(PlanView::of);
 	}
 
-	/** The plans for a viewer's investor type. */
+	/**
+	 * The open plans for a viewer's investor type. Investors are not shown closed plans: asking for them (as app
+	 * versions before 1.3.1 do, from their Closed tab) gives an empty page.
+	 */
 	@Transactional(readOnly = true)
 	public Page<PlanView> searchFor(UUID viewerId, ProductStatus status, Pageable pageable) {
-		return search(schemes.schemeOf(viewerId), status, pageable);
+		if (status != null && status != ProductStatus.OPEN) {
+			if (!status.isListed()) {
+				throw new BusinessException(ErrorCode.INVALID_REQUEST, "Unsupported status filter");
+			}
+			return Page.empty(pageable);
+		}
+		return search(schemes.schemeOf(viewerId), ProductStatus.OPEN, pageable);
 	}
 
 	/** Listed online plans for anyone, without ids. Cached briefly; plan changes clear it. */
@@ -111,11 +120,15 @@ public class PlanCatalogService {
 				MoneyResponse.from(ProductTerms.totalPayout(amount, t.tenureYears(), rate)), problems.isEmpty(), problems);
 	}
 
-	/** A plan the viewer may see: listed, and for their investor type. */
+	/**
+	 * A plan the viewer may see: open and for their investor type, or a closed one they have ordered, which their
+	 * orders and portfolio still link to.
+	 */
 	private InvestmentProduct listedProduct(UUID productId, UUID viewerId) {
 		ReferralScheme scheme = schemes.schemeOf(viewerId);
 		return products.findById(productId)
-			.filter(p -> p.getStatus().isListed() && p.getAudience() == scheme)
+			.filter(p -> p.getAudience() == scheme && (p.getStatus() == ProductStatus.OPEN
+				|| p.getStatus() == ProductStatus.CLOSED && products.hasOrdered(viewerId, productId)))
 			.orElseThrow(() -> new ResourceNotFoundException("Plan", productId));
 	}
 

@@ -50,6 +50,9 @@ public enum Placeholder {
 
 	private static final Pattern TOKEN = Pattern.compile("\\{\\{\\s*([A-Za-z0-9_]+)\\s*}}");
 
+	/** A curly bracket left once the well-formed placeholders are gone, with what is written around it. */
+	private static final Pattern STRAY_BRACKET = Pattern.compile("[{}]+\\s*\\w*\\s*[{}]*");
+
 	private final String key;
 	private final String description;
 	private final String example;
@@ -74,6 +77,31 @@ public enum Placeholder {
 
 	public static Optional<Placeholder> byKey(String key) {
 		return Arrays.stream(values()).filter(p -> p.key.equals(key)).findFirst();
+	}
+
+	/**
+	 * Rejects wording whose placeholders would not print properly, naming them: ones not in the catalogue, ones with a
+	 * bracket missing (wording has no other use for curly brackets), and a "%" typed after one that already ends in "%".
+	 */
+	static void requireValid(String text) {
+		requireKnown(text);
+		Set<String> broken = new TreeSet<>();
+		Matcher stray = STRAY_BRACKET.matcher(TOKEN.matcher(text).replaceAll(" "));
+		while (stray.find()) {
+			broken.add(stray.group().strip());
+		}
+		if (!broken.isEmpty()) {
+			throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Incomplete placeholder" + (broken.size() == 1 ? " " : "s ")
+					+ String.join(", ", broken) + ": write each one with two brackets on both sides, like {{investorName}}");
+		}
+		Matcher m = TOKEN.matcher(text);
+		while (m.find()) {
+			boolean percentFollows = m.end() < text.length() && text.charAt(m.end()) == '%';
+			if (percentFollows && byKey(m.group(1)).orElseThrow().example.endsWith("%")) {
+				throw new BusinessException(ErrorCode.VALIDATION_FAILED,
+						m.group() + " already includes the % sign: remove the % after it");
+			}
+		}
 	}
 
 	/** Rejects placeholders that are not in the catalogue, naming them. */

@@ -1,32 +1,32 @@
 package com.sealease.app.ui.investor
 
+import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +39,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,7 +59,7 @@ import com.sealease.app.data.ReferralMonth
 import com.sealease.app.data.ReferralOverview
 import com.sealease.app.data.ReportDocument
 import com.sealease.app.data.SeaLeaseApi
-import com.sealease.app.ui.common.BigFigure
+import com.sealease.app.ui.account.FormSection
 import com.sealease.app.ui.common.CopyField
 import com.sealease.app.ui.common.EmptyNote
 import com.sealease.app.ui.common.Field
@@ -60,8 +67,6 @@ import com.sealease.app.ui.common.Hint
 import com.sealease.app.ui.common.LoadedList
 import com.sealease.app.ui.common.Notice
 import com.sealease.app.ui.common.RefreshOnResume
-import com.sealease.app.ui.common.SectionCard
-import com.sealease.app.ui.common.StatusChip
 import com.sealease.app.ui.common.Tone
 import com.sealease.app.ui.common.formatDate
 import com.sealease.app.ui.common.formatDateTime
@@ -69,11 +74,6 @@ import com.sealease.app.ui.common.formatMoney
 import com.sealease.app.ui.common.formatPercent
 import com.sealease.app.ui.common.isPositive
 import com.sealease.app.ui.common.rememberLoader
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
@@ -84,7 +84,11 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The website, for links others open: a referral sign-up link works in any browser. */
 const val SITE_URL = "https://www.sealease.in"
@@ -152,74 +156,27 @@ fun EarningsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, go: EarningsAc
     RefreshOnResume(loader)
     LoadedList(loader, snackbar) { view ->
         val s = view.summary
-        // Plans pay returns only; capital shows only for units bought before that.
-        val hasCapital = s.capitalReturned.isNotEmpty() || s.leases.any { it.capitalTotal?.isPositive == true }
-        val wallet = s.wallet.filter { it.amount.isPositive }
+        item { WalletHeader(s, nextCreditNote(s.nextCreditAt, view.every), view.canWithdraw, go) }
+        item { EarningsTotals(s, view.canWithdraw, go) }
         item {
-            SectionCard {
-                BigFigure("Wallet balance", formatMoney(s.balances))
-                Hint(nextCreditNote(s.nextCreditAt, view.every))
-                if (wallet.size > 1) {
-                    HorizontalDivider()
-                    wallet.forEach { Field(earningsBalanceLabel(it.balance), formatMoney(it.amount)) }
-                }
-                Text("Each of your investments earns returns throughout its term, credited to your wallet ${view.every}.",
-                    style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (view.canWithdraw) Button(onClick = go.withdrawals, modifier = Modifier.weight(1f)) { Text("Withdraw") }
-                    OutlinedButton(onClick = go.statements, modifier = Modifier.weight(1f)) { Text("Statements") }
-                }
-            }
-        }
-        item {
-            SectionCard {
-                Field("Returns received", formatMoney(s.rentPaid))
-                if (hasCapital) Field("Capital returned", formatMoney(s.capitalReturned))
-                Field("Referral earnings", formatMoney(s.referralEarned))
-                Field("Total withdrawn", formatMoney(s.totalWithdrawn))
-                if (s.withdrawalInProgress.isNotEmpty()) Field("Withdrawal in progress", formatMoney(s.withdrawalInProgress))
-                TextButton(onClick = go.referrals) { Text("Referral earnings by month") }
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Returns by investment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Hint("What each term pays a month, and how much has been credited")
-                }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Returns by investment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).semantics { heading() })
                 TextButton(onClick = go.portfolio) { Text("Portfolio") }
             }
         }
-        if (s.leases.isEmpty()) item { EmptyNote("No terms running yet. Your term starts once you accept your investment agreement.") }
-        items(s.leases, key = { it.holdingId }) { lease -> LeaseCard(lease) }
-    }
-}
-
-@Composable
-private fun LeaseCard(lease: LeaseRent) {
-    val percent = leasePercent(lease)
-    SectionCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(lease.productTitle ?: "Investment", fontWeight = FontWeight.SemiBold)
-                Hint(leaseNote(lease))
+        if (s.leases.isEmpty()) {
+            item { EmptyNote("No terms running yet. Your term starts once you accept your investment agreement.") }
+        } else {
+            item {
+                PlainCard {
+                    s.leases.forEachIndexed { i, lease ->
+                        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        LeaseRow(lease)
+                    }
+                }
             }
-            if (lease.status == "COMPLETED") StatusChip("Completed", Tone.NEUTRAL) else StatusChip("Earning", Tone.SUCCESS)
-        }
-        Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Hint("Monthly returns")
-                Text(formatMoney(lease.monthlyRent), fontWeight = FontWeight.SemiBold)
-            }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Hint("Credited so far")
-                Text(formatMoney(lease.rentCredited), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-            }
-        }
-        LinearProgressIndicator(progress = { (percent / 100).toFloat() }, modifier = Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Hint("${percent.roundToInt()}% of the term")
-            Hint("of ${formatMoney(lease.totalRent)}")
+            item { Hint("Each investment earns returns throughout its term, credited to your wallet ${view.every}.") }
         }
     }
 }
@@ -281,26 +238,30 @@ fun StatementsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openPdf: (fr
     }
     LoadedList(loader, snackbar) { view ->
         item {
-            Text("Your withdrawals for any period of up to a year: where each was paid and how it stands.",
-                style = MaterialTheme.typography.bodyMedium)
+            OverviewHeader(Icons.AutoMirrored.Filled.ReceiptLong, "Your statement", "${formatDate(from)} – ${formatDate(to)}",
+                "Your withdrawals in this period: where each was paid and how it stands.", MaterialTheme.typography.titleLarge) {
+                if (view.report != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HeaderButton("View PDF", main = true, Modifier.weight(1f)) { openPdf(from, to) }
+                        HeaderButton("Save CSV", main = false, Modifier.weight(1f)) { saveCsv.launch(statementFileName(from, to, "csv")) }
+                    }
+                }
+            }
         }
         item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                presets.forEach { p ->
-                    FilterChip(selected = p.from == from && p.to == to, onClick = { from = p.from; to = p.to }, label = { Text(p.label) })
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SectionTitle("Period")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    presets.forEach { p ->
+                        FilterChip(selected = p.from == from && p.to == to, onClick = { from = p.from; to = p.to }, label = { Text(p.label) })
+                    }
+                    FilterChip(selected = presets.none { it.from == from && it.to == to }, onClick = { picking = true }, label = { Text("Choose dates") })
                 }
-                FilterChip(selected = presets.none { it.from == from && it.to == to }, onClick = { picking = true }, label = { Text("Choose dates") })
+                Hint("Up to one year at a time")
             }
         }
-        item { Hint("${formatDate(from)} – ${formatDate(to)}") }
         view.problem?.let { item { Notice(Tone.WARNING, it) } }
         view.report?.let { report ->
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { openPdf(from, to) }, modifier = Modifier.weight(1f)) { Text("View PDF") }
-                    OutlinedButton(onClick = { saveCsv.launch(statementFileName(from, to, "csv")) }, modifier = Modifier.weight(1f)) { Text("Save CSV") }
-                }
-            }
             if (report.subtitle.isNotBlank()) item { Hint(report.subtitle) }
             report.sections.forEach { section ->
                 item(key = "s-" + section.name) { ReportSectionCard(section) }
@@ -342,13 +303,13 @@ private data class StatementView(val report: ReportDocument?, val problem: Strin
 /** One section of a report: on a phone, each row is a small block rather than a four-column table. */
 @Composable
 private fun ReportSectionCard(section: com.sealease.app.data.ReportSection) {
-    SectionCard(section.name) {
+    FormSection(Icons.AutoMirrored.Filled.ReceiptLong, section.name) {
         if (section.rows.isEmpty()) {
             Hint("Nothing in this period.")
-            return@SectionCard
+            return@FormSection
         }
         section.rows.forEachIndexed { i, row ->
-            if (i > 0) HorizontalDivider()
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val weight = if (row.emphasis) FontWeight.SemiBold else FontWeight.Normal
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
@@ -396,14 +357,14 @@ internal fun commissionMonths(monthly: List<ReferralMonth>, now: YearMonth, curr
 
 /** Columns of the commission earned in each of the last six months; read out as one sentence. */
 @Composable
-private fun CommissionChart(monthly: List<ReferralMonth>, online: Boolean) = SectionCard("Referral commission") {
-    Hint("Earned from your network, last six months")
+private fun CommissionChart(monthly: List<ReferralMonth>, online: Boolean) =
+    FormSection(Icons.Filled.BarChart, "Referral commission", "Earned from your network, last six months") {
     val months = commissionMonths(monthly, YearMonth.now(ZoneOffset.UTC))
     val top = months.maxOf { it.second }
     if (top.signum() <= 0) {
-        EmptyNote(if (online) "No commission yet. Share your referral link: you earn a one-time commission on the first order of each person you invite."
+        Hint(if (online) "No commission yet. Share your referral link: you earn a one-time commission on the first order of each person you invite."
             else "No commission yet. Share your referral link: you earn a share of what the people you invite invest, every month.")
-        return@SectionCard
+        return@FormSection
     }
     val bar = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
@@ -447,28 +408,39 @@ fun ReferralsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openLevel: (I
     LoadedList(loader, snackbar) { view ->
         val o = view.overview
         item {
-            Text(
-                if (o.online) "Invite investors. You earn a one-time commission on the first order of each person you invite."
-                else "Invite investors. Every month of their term you earn a percentage of what they invested, and of what the people they invite invest, four levels deep.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            val context = LocalContext.current
+            OverviewHeader(Icons.Filled.GroupAdd, "Commission earned", formatMoney(o.totalEarned), "Invite investors and earn when they invest") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (o.online) {
+                        HeaderFigure("People you invited", view.members.count { it.level == 1 }.toString(), Modifier.weight(1f))
+                        HeaderFigure("Once per person", ratePercent(o.oneTimePercent), Modifier.weight(1f))
+                    } else {
+                        HeaderFigure("People in your network", o.levels.sumOf { it.members }.toString(), Modifier.weight(1f))
+                        HeaderFigure("Level 1, a month", ratePercent(o.levels.firstOrNull { it.level == 1 }?.ratePercent ?: 0.0), Modifier.weight(1f))
+                    }
+                }
+                HeaderButton("Share your link", main = true, Modifier.fillMaxWidth()) { shareReferral(context, o) }
+            }
         }
         if (!o.eligible && o.ineligibleReason != null) {
             item { Notice(Tone.WARNING, "${o.ineligibleReason}. Until then, commissions on your referrals are not paid to you.") }
         }
-        item { ShareCard(o) }
         item {
-            SectionCard {
-                BigFigure("Commission earned", formatMoney(o.totalEarned))
+            FormSection(Icons.Filled.Link, "Your referral link", o.referredBy?.let { "You were referred by $it." }) {
+                CopyField("Link", referralLink(o))
+                CopyField("Code", o.code)
+            }
+        }
+        item {
+            FormSection(Icons.Filled.Info, "How you earn") {
                 if (o.online) {
-                    Field("People you invited", view.members.count { it.level == 1 }.toString())
-                    Field("Your commission", "${ratePercent(o.oneTimePercent)} once per person")
                     Hint("You earn ${ratePercent(o.oneTimePercent)} of the first order of each person you invite, once, paid by SeaLease when its term starts" +
                         (if (o.oneTimePercent > 0) " (e.g. ${ratePercent(o.oneTimePercent)} of ₹1,00,000 is ${ofLakh(o.oneTimePercent)})" else "") +
                         ". Their later orders, and the people they invite, earn you nothing more. Your referrals' own income is never reduced.")
                 } else {
                     val level1 = o.levels.firstOrNull { it.level == 1 }
-                    Hint("Each level's rate is a percentage of the referred investor's investment, paid to you every month of its term by SeaLease" +
+                    Hint("Every month of their term you earn a percentage of what the people you invite invested, and of what the people they invite invest, four levels deep. " +
+                        "It is paid to you by SeaLease" +
                         (level1?.takeIf { it.ratePercent > 0 }?.let { " (e.g. ${ratePercent(it.ratePercent)} of ₹1,00,000 is ${ofLakh(it.ratePercent)} a month at level 1)" } ?: "") +
                         ". Your referrals' own income is never reduced." +
                         (o.ratesEffectiveFrom?.let { " Rates in force since ${formatDate(it)}." } ?: ""))
@@ -477,34 +449,26 @@ fun ReferralsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openLevel: (I
         }
         item { CommissionChart(view.monthly, o.online) }
         if (o.online) {
-            item { Text("People you invited", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+            item { SectionTitle("People you invited") }
             val invited = view.members.filter { it.level == 1 }
-            if (invited.isEmpty()) item { EmptyNote("No referrals yet. People who sign up with your link appear here.") }
+            if (invited.isEmpty()) item { EmptyCard(Icons.Filled.GroupAdd, "No referrals yet", "People who sign up with your link appear here.") }
             items(invited, key = { it.id }) { m -> MemberRow(m, invitedBy = null) }
             if (view.truncated) item { Hint("Showing the earliest people you invited.") }
         } else {
-            item { Text("Your network", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-            items(o.levels, key = { "level-" + it.level }) { l ->
-                SectionCard(onClick = { openLevel(l.level) }) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Level ${l.level} · ${ratePercent(l.ratePercent)}", fontWeight = FontWeight.SemiBold)
-                            Hint(if (l.level == 1) "Invited by you" else "Invited by level ${l.level - 1}")
-                        }
-                        Text("${l.members}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    }
+            item { SectionTitle("Your network") }
+            item {
+                RowsCard(o.levels) { l ->
+                    ListRow(Icons.Filled.GroupAdd, "Level ${l.level} · ${ratePercent(l.ratePercent)}",
+                        if (l.level == 1) "Invited by you" else "Invited by level ${l.level - 1}", onClick = { openLevel(l.level) }) { RowAmount("${l.members}") }
                 }
             }
-            item { Text("Monthly earnings by level", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+            item { SectionTitle("Monthly earnings by level") }
             if (view.monthly.isEmpty()) {
                 item { Hint("Each month's commission appears here, split by level. It is added to your wallet with your referrals' returns.") }
             }
             items(view.monthly, key = { it.month + it.total.currency }) { m ->
-                SectionCard {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(formatMonth(m.month), fontWeight = FontWeight.SemiBold)
-                        Text(formatMoney(m.total), fontWeight = FontWeight.SemiBold)
-                    }
+                FormSection(Icons.Filled.CalendarMonth, formatMonth(m.month)) {
+                    Text(formatMoney(m.total), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     m.levels.forEachIndexed { i, amount -> if (amount.isPositive) Field("Level ${i + 1}", formatMoney(amount)) }
                 }
             }
@@ -512,42 +476,23 @@ fun ReferralsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openLevel: (I
     }
 }
 
-/** The sign-up link with the investor's code: shared through any app (WhatsApp, SMS, email), or copied. */
-@Composable
-private fun ShareCard(o: ReferralOverview) {
-    val context = LocalContext.current
-    val link = "$SITE_URL/register?ref=${o.code}"
-    SectionCard("Your referral link") {
-        o.referredBy?.let { Hint("You were referred by $it.") }
-        CopyField("Link", link)
-        CopyField("Code", o.code)
-        Button(
-            onClick = {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "Join me on SeaLease")
-                    putExtra(Intent.EXTRA_TEXT, "Invest with SeaLease and receive returns every month. Sign up with my referral code ${o.code}: $link")
-                }
-                context.startActivity(Intent.createChooser(send, "Share your referral link"))
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Share") }
+private fun referralLink(o: ReferralOverview) = "$SITE_URL/register?ref=${o.code}"
+
+/** Shares the sign-up link with the investor's code through any app (WhatsApp, SMS, email). */
+private fun shareReferral(context: Context, o: ReferralOverview) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Join me on SeaLease")
+        putExtra(Intent.EXTRA_TEXT, "Invest with SeaLease and receive returns every month. Sign up with my referral code ${o.code}: ${referralLink(o)}")
     }
+    context.startActivity(Intent.createChooser(send, "Share your referral link"))
 }
 
 @Composable
-private fun MemberRow(m: DownlineMember, invitedBy: String?) {
-    SectionCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(m.displayName, fontWeight = FontWeight.Medium)
-                Hint(listOfNotNull(invitedBy?.let { "Invited by $it" }, m.joinedAt?.let { "Joined ${formatDate(it)}" }).joinToString(" · "))
-            }
-            Box(contentAlignment = Alignment.CenterEnd) {
-                Text(if (m.earned.isEmpty()) "Not earned yet" else formatMoney(m.earned),
-                    style = MaterialTheme.typography.bodyMedium, fontWeight = if (m.earned.isEmpty()) FontWeight.Normal else FontWeight.SemiBold)
-            }
-        }
+private fun MemberRow(m: DownlineMember, invitedBy: String?) = PlainCard {
+    ListRow(Icons.Filled.Person, m.displayName,
+        listOfNotNull(invitedBy?.let { "Invited by $it" }, m.joinedAt?.let { "Joined ${formatDate(it)}" }).joinToString(" · ")) {
+        if (m.earned.isEmpty()) Hint("Not earned yet") else RowAmount(formatMoney(m.earned))
     }
 }
 

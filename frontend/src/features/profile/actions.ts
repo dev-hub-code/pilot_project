@@ -120,7 +120,8 @@ export async function submitKycDocumentAction(document: KycDocument, underReview
   const fileErrors: Record<string, string> = {};
   for (const { name, missing } of fields.files) {
     const file = formData.get(name);
-    const problem = !(file instanceof File) || file.size === 0 ? missing : fileProblem(file);
+    // Aadhaar and PAN may be a PDF; the signature is drawn into the agreement, so it must be an image.
+    const problem = !(file instanceof File) || file.size === 0 ? missing : fileProblem(file, name !== "signature");
     if (problem) fileErrors[name] = problem;
     else files.push([name, file as File]);
   }
@@ -161,7 +162,7 @@ function bankAccountUpload(formData: FormData): { upload: FormData } | { state: 
   if (!(proof instanceof File) || proof.size === 0) {
     return { state: { fieldErrors: { proof: "Upload your bank statement, cancelled cheque or passbook" }, values } };
   }
-  const proofProblem = fileProblem(proof);
+  const proofProblem = fileProblem(proof, true);
   if (proofProblem) return { state: { fieldErrors: { proof: proofProblem }, values } };
   const upload = new FormData();
   upload.append("account", new Blob([JSON.stringify(parsed.data)], { type: "application/json" }));

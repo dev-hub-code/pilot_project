@@ -62,14 +62,19 @@ export const reasonSchema = z.object({
 
 /** Must match the backend's app.documents.max-file-size. */
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
-/** Every upload is a JPG or PNG image; the backend checks the file's contents, not its name. */
+/** Images: the signature (drawn into the agreement) and support attachments. The backend checks contents, not names. */
 export const ACCEPTED_FILE_TYPES = "image/jpeg,image/png";
-/** The rule as shown under upload fields. */
+/** The rule as shown under image upload fields. */
 export const FILE_RULES = "JPG or PNG image, up to 2 MB";
+/** Identity and bank documents may also be a PDF, as the backend accepts for them. */
+export const DOCUMENT_FILE_TYPES = "application/pdf,image/jpeg,image/png";
+/** The rule as shown under document upload fields. */
+export const DOCUMENT_FILE_RULES = "PDF, JPG or PNG, up to 2 MB";
 
-/** Why a chosen file cannot be uploaded, or null when it can. */
-export function fileProblem(file: File): string | null {
-  if (!["image/jpeg", "image/png"].includes(file.type)) return "Upload a JPG or PNG image";
+/** Why a chosen file cannot be uploaded, or null when it can. [pdf]: a document that may be a PDF. */
+export function fileProblem(file: File, pdf = false): string | null {
+  const types = pdf ? ["application/pdf", "image/jpeg", "image/png"] : ["image/jpeg", "image/png"];
+  if (!types.includes(file.type)) return pdf ? "Upload a PDF, JPG or PNG file" : "Upload a JPG or PNG image";
   if (file.size > MAX_FILE_BYTES) return "Files must be 2 MB or smaller";
   return null;
 }

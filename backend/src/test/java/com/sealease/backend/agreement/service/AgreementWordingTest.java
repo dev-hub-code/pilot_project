@@ -33,6 +33,25 @@ class AgreementWordingTest {
 	}
 
 	@Test
+	void placeholdersWithABracketMissingAreRefusedByName() {
+		Placeholder.requireValid("{{investorName}} pays {{ investmentAmount }} (the \"Amount\") at 5% a year");
+		for (String broken : new String[] { "{{investmentAmount}", "{investmentAmount}}", "{investmentAmount}", "{{investmentAmount" }) {
+			assertThatThrownBy(() -> Placeholder.requireValid("{{investorName}} pays " + broken + " (the Amount)"))
+				.isInstanceOf(BusinessException.class)
+				.hasMessageContaining("Incomplete placeholder " + broken);
+		}
+		assertThatThrownBy(() -> Placeholder.requireValid("{{rent}}")).hasMessageContaining("Unknown placeholder {{rent}}");
+	}
+
+	@Test
+	void aSecondPercentSignIsRefused() {
+		Placeholder.requireValid("a rate of {{annualReturnsPercent}} a year");
+		assertThatThrownBy(() -> Placeholder.requireValid("a rate of {{annualReturnsPercent}}% a year"))
+			.isInstanceOf(BusinessException.class)
+			.hasMessageContaining("{{annualReturnsPercent}} already includes the % sign");
+	}
+
+	@Test
 	void paragraphsAreSplitOnBlankLinesAndHeadingsMarked() {
 		List<Map<String, ?>> rows = AgreementRenderer.paragraphs(
 				"Intro line one\nline two\r\n\r\n# 1. Rent\n\n  \n\nPaid monthly.\n\n# 2. End\nThe unit returns.");
@@ -50,7 +69,7 @@ class AgreementWordingTest {
 				StandardCharsets.UTF_8);
 		int start = migration.indexOf("$body$") + 6;
 		String body = migration.substring(start, migration.indexOf("$body$", start));
-		Placeholder.requireKnown(body);
+		Placeholder.requireValid(body);
 		String filled = Placeholder.fill(body, Placeholder.examples());
 		assertThat(filled).doesNotContain("{{").contains("LST-10001", "₹3,750.00");
 
