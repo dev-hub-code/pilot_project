@@ -252,7 +252,7 @@ const NEEDS: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: Fingerprint, title: "Aadhaar", text: "Your 12-digit number and the card as two images, its front and its back." },
   { icon: CreditCard, title: "PAN", text: "Your PAN, e.g. ABCDE1234F, and your PAN card." },
   { icon: PenLine, title: "Signature", text: "Signed on plain white paper, photographed or scanned." },
-  { icon: ImageUp, title: "Clear images", text: "Each file a JPG or PNG, up to 2 MB, clear and readable." },
+  { icon: ImageUp, title: "Clear images", text: "Aadhaar and PAN as a PDF, JPG or PNG; the signature as a JPG or PNG. Each up to 2 MB, clear and readable." },
 ];
 
 /** One document: uploaded (and replaceable until we decide) or still to upload. */
