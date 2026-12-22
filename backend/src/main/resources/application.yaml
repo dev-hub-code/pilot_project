@@ -259,6 +259,9 @@ app:
     # How often resolved tickets are checked for closing.
     auto-close-interval: ${APP_SUPPORT_AUTO_CLOSE_INTERVAL:15m}
   kyc:
+    # Identity documents (Aadhaar, PAN, signature) one investor may upload a day: all three, with room to replace each
+    # once or twice. Raised in the local profile for testing.
+    uploads-per-day: 8
     follow-up:
       # Investors who have not verified their identity this long after registering get a support ticket.
       after: ${APP_KYC_FOLLOW_UP_AFTER:24h}

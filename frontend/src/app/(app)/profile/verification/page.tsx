@@ -1,21 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
 import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toneFor } from "@/components/ui/status-tones";
 import { KycDocumentForm } from "@/features/profile/kyc-form";
 import { authFetch } from "@/lib/server/auth/session";
-import { requireEmailVerified } from "@/lib/server/onboarding";
+import { getOnboarding, requireEmailVerified } from "@/lib/server/onboarding";
+import { KeptPrivate } from "@/features/profile/kept-private";
 import { getPrivacyNotice } from "@/lib/server/privacy-notice";
 import type { KycSubmission, Profile } from "@/types/user";
-import { formatAadhaar, hasAadhaarCard, KYC_DOCUMENT_LABEL, kycNumbers, missingPersonalDetails } from "@/features/profile/kyc-labels";
+import { formatAadhaar, hasAadhaarCard, kycNumbers, missingPersonalDetails, submittedDocuments } from "@/features/profile/kyc-labels";
 import { COUNTRY_OPTIONS } from "@/lib/countries";
 import { formatDateTime, formatDayMonthYear, humanize } from "@/utils/format";
 import {
-  BadgeCheck, CalendarDays, CheckCircle2, Clock, CreditCard, FileCheck2, Fingerprint, Flag, Hourglass, IdCard, ImageUp, type LucideIcon,
-  PenLine, ShieldCheck, UserRound, XCircle,
+  ArrowRight, BadgeCheck, CalendarDays, CheckCircle2, Clock, CreditCard, FileCheck2, Fingerprint, Flag, Hourglass, IdCard, ImageUp, type LucideIcon,
+  PenLine, UserRound, XCircle,
 } from "lucide-react";
 
 export const metadata: Metadata = { title: "Identity verification" };
@@ -45,11 +47,36 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
   ].filter((item): item is string => Boolean(item));
   const missing = missingPersonalDetails(profile);
   const uploadedCount = 3 - stillNeeded.length;
+  const reviewBadge = reviewed ? (
+    <StatusBadge tone={toneFor(reviewed.status)}>{reviewed.status === "APPROVED" ? "Verified" : humanize(reviewed.status)}</StatusBadge>
+  ) : null;
   const reviewStyle = reviewed ? STATUS_STYLE[reviewed.status === "APPROVED" || reviewed.status === "REJECTED" ? reviewed.status : "PENDING"] : null;
 
+  // During account setup the page is a step of the setup wizard, which has the privacy note under its steps.
+  const onboarding = await getOnboarding().catch(() => null);
+  const inSetup = onboarding?.next != null;
+  // The step after this one: open once all three documents are in (they are then sent for review).
+  const steps = onboarding?.steps ?? [];
+  const afterThis = steps[steps.findIndex((s) => s.key === "identity") + 1] ?? null;
+  const identityDone = steps.some((s) => s.key === "identity" && s.done);
+
+  // In account setup, the way on: at the bottom right of the last card on the page, as in a wizard. The cards come in
+  // this order: the review, the correction of a document under review, then the upload.
+  const nextIn: "review" | "correct" | "upload" = canUpload ? "upload" : correctable ? "correct" : "review";
+  const nextStep = inSetup && afterThis ? (
+    <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
+      {!identityDone && <p className="text-sm text-muted">Upload your Aadhaar, PAN and signature to continue.</p>}
+      {identityDone ? (
+        <LinkButton href={`${afterThis.href}?step=identity`}>Next step <ArrowRight aria-hidden="true" className="size-4" /></LinkButton>
+      ) : (
+        <Button disabled>Next step <ArrowRight aria-hidden="true" className="size-4" /></Button>
+      )}
+    </div>
+  ) : null;
+
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <div className="space-y-6 lg:col-span-2">
+    <div className={inSetup ? "" : "grid gap-6 lg:grid-cols-3"}>
+      <div className={inSetup ? "space-y-6" : "space-y-6 lg:col-span-2"}>
         {fromPersonal && canUpload && (
           <Notice tone="success">Personal details saved. Next, verify your identity with your Aadhaar, PAN and signature.</Notice>
         )}
@@ -70,8 +97,10 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
                   {reviewed.status === "APPROVED" && (reviewed.reviewedAt ? `Verified on ${formatDateTime(reviewed.reviewedAt)}.` : "You can invest and withdraw.")}
                   {reviewed.status === "REJECTED" && <>{reviewed.rejectionReason}. Please upload your documents again with the issue corrected.</>}
                 </p>
+                {/* On phones the badge sits under the text, which beside it would be squeezed into a narrow column. */}
+                <div className="mt-2 sm:hidden">{reviewBadge}</div>
               </div>
-              <StatusBadge tone={toneFor(reviewed.status)}>{reviewed.status === "APPROVED" ? "Verified" : humanize(reviewed.status)}</StatusBadge>
+              <div className="hidden sm:block">{reviewBadge}</div>
             </div>
             <dl className="grid gap-3 p-5 text-sm sm:grid-cols-2 sm:p-6">
               <Item icon={UserRound} label="Full name">{reviewed.legalFirstName} {reviewed.legalLastName}</Item>
@@ -95,7 +124,7 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
               )}
               <Item icon={FileCheck2} label="Documents submitted">
                 {reviewed.documents.length > 0
-                  ? reviewed.documents.map((d) => KYC_DOCUMENT_LABEL[d.purpose]).join(", ")
+                  ? submittedDocuments(reviewed.documents.map((d) => d.purpose))
                   : "—"}
               </Item>
               <Item icon={Clock} label="Submitted on">{formatDateTime(reviewed.submittedAt)}</Item>
@@ -103,6 +132,7 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
                 <Item icon={BadgeCheck} label={reviewed.status === "APPROVED" ? "Verified on" : "Reviewed on"}>{formatDateTime(reviewed.reviewedAt)}</Item>
               )}
             </dl>
+            {nextStep && nextIn === "review" && <div className="px-5 pb-5 sm:px-6 sm:pb-6">{nextStep}</div>}
           </section>
         )}
         {correctable && (
@@ -125,10 +155,11 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
               Name, date of birth or nationality wrong? Ask us to correct it from your{" "}
               <Link href="/profile" className="font-medium text-gold-text hover:underline">personal details</Link>.
             </p>
+            {nextStep && nextIn === "correct" && <div className="mt-6">{nextStep}</div>}
           </Card>
         )}
         {canUpload && (
-          <Card title={reviewed ? "Upload again" : "Verify your identity"}
+          <Card title={reviewed ? "Upload again" : inSetup ? "Your documents" : "Verify your identity"}
             description="Required by regulation before you can invest or withdraw. Upload your Aadhaar, PAN and signature together or one at a time: we review them once all three are in.">
             {missing.length > 0 ? (
               <div className="space-y-4">
@@ -189,42 +220,16 @@ export default async function VerificationPage({ searchParams }: PageProps<"/pro
                 </ol>
               </div>
             )}
+            {nextStep && nextIn === "upload" && <div className="mt-6">{nextStep}</div>}
           </Card>
         )}
       </div>
-      <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
-        <section aria-labelledby="need-title" className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">
-          <h2 id="need-title" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span aria-hidden="true" className="h-4 w-1 rounded-full bg-gold" /> What you need
-          </h2>
-          <ul className="mt-4 space-y-3 text-sm">
-            {NEEDS.map((n) => (
-              <li key={n.title} className="flex gap-3">
-                <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gold/10 text-gold-text">
-                  <n.icon className="size-4" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block font-medium">{n.title}</span>
-                  <span className="block text-xs leading-relaxed text-muted">{n.text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 border-t border-border pt-4 text-xs text-muted">
-            Upload them together or at different times: we review them once all three are in. Name, date of birth and
-            nationality come from your <Link href="/profile" className="font-medium text-gold-text hover:underline">profile</Link>.
-          </p>
-        </section>
-        <section className="relative isolate overflow-hidden rounded-2xl bg-ink p-5 text-on-ink shadow-lg shadow-ink/15 sm:p-6">
-          <div aria-hidden="true" className="absolute -top-16 -right-16 -z-10 size-44 rounded-full bg-gold/30 blur-3xl" />
-          <ShieldCheck aria-hidden="true" className="size-6 text-gold-on-ink" />
-          <h2 className="mt-3 font-semibold">Kept private</h2>
-          <p className="mt-1 text-sm text-on-ink/70">
-            Your Aadhaar and PAN numbers, documents and signature are stored encrypted and only visible to our verification
-            team. Every access is logged.
-          </p>
-        </section>
-      </aside>
+      {/* In account setup it sits under the steps instead. */}
+      {!inSetup && (
+        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+          <KeptPrivate />
+        </aside>
+      )}
     </div>
   );
 }
@@ -246,14 +251,6 @@ const STATUS_STYLE: Record<"APPROVED" | "PENDING" | "REJECTED", { icon: LucideIc
     band: "border-rose-200 bg-rose-50/70 dark:border-rose-500/20 dark:bg-rose-500/[0.07]",
   },
 };
-
-const NEEDS: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: UserRound, title: "Personal details", text: "Mobile phone, date of birth, nationality and address, completed in your profile." },
-  { icon: Fingerprint, title: "Aadhaar", text: "Your 12-digit number and the card as two images, its front and its back." },
-  { icon: CreditCard, title: "PAN", text: "Your PAN, e.g. ABCDE1234F, and your PAN card." },
-  { icon: PenLine, title: "Signature", text: "Signed on plain white paper, photographed or scanned." },
-  { icon: ImageUp, title: "Clear images", text: "Aadhaar and PAN as a PDF, JPG or PNG; the signature as a JPG or PNG. Each up to 2 MB, clear and readable." },
-];
 
 /** One document: uploaded (and replaceable until we decide) or still to upload. */
 function DocumentSlot({ step, icon: Icon, title, hint, uploaded, children }: {
@@ -280,7 +277,8 @@ function DocumentSlot({ step, icon: Icon, title, hint, uploaded, children }: {
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold">{title}</h3>
-          <p className="truncate text-xs text-muted">{uploaded ?? hint}</p>
+          {/* Wraps on phones, where one line would cut it off. */}
+          <p className="text-xs text-muted sm:truncate">{uploaded ?? hint}</p>
         </div>
         <StatusBadge tone={uploaded ? "success" : "neutral"}>{uploaded ? "Uploaded" : "Needed"}</StatusBadge>
       </div>

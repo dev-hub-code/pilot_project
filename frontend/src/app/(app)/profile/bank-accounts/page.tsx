@@ -32,6 +32,8 @@ export default async function BankAccountsPage({ searchParams }: PageProps<"/pro
   // Bank accounts are always held in the investor's registered name.
   const holderName = `${profile.firstName} ${profile.lastName}`.trim();
   const verifiedCount = accounts.filter((a) => a.status === "VERIFIED").length;
+  // Until an account is pending or verified, adding one is the last step of account setup (as onboarding counts it).
+  const finishSetup = !accounts.some((a) => a.status === "PENDING_VERIFICATION" || a.status === "VERIFIED");
   // Account setup goes in order: a bank account is added once identity verification has been submitted.
   const identitySubmitted = profile.kycStatus === "PENDING" || profile.kycStatus === "APPROVED";
 
@@ -46,7 +48,7 @@ export default async function BankAccountsPage({ searchParams }: PageProps<"/pro
         {identitySubmitted && profile.kycStatus !== "APPROVED" && (
           <Notice tone="warning">Accounts can be verified once your identity verification is approved.</Notice>
         )}
-        {accounts.length === 0 ? (
+        {accounts.length === 0 ? finishSetup ? null : (
           <EmptyState title="No bank accounts yet" description="Add the account you want withdrawals paid into." />
         ) : (
           <ul className="space-y-3">
@@ -115,8 +117,9 @@ export default async function BankAccountsPage({ searchParams }: PageProps<"/pro
           </ul>
         )}
       </div>
-      <Card title="Add a bank account">
-        {identitySubmitted ? <BankAccountForm holderName={holderName} /> : (
+      {/* In account setup the wizard's heading names the step. */}
+      <Card title={finishSetup ? undefined : "Add a bank account"}>
+        {identitySubmitted ? <BankAccountForm holderName={holderName} finishSetup={finishSetup} /> : (
           <div className="space-y-4">
             <Notice tone="warning">
               First verify your identity. Your bank account is checked against your verified name.

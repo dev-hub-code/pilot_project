@@ -30,6 +30,7 @@ import com.sealease.backend.user.service.UserAccountService;
 import com.sealease.backend.user.service.UserProfileService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -86,7 +87,8 @@ public class KycService {
 	public KycService(KycSubmissionRepository submissions, KycDocumentRepository kycDocuments,
 			DocumentService documents, UserProfileService profiles, UserAccountService accounts,
 			FieldEncryptor encryptor, AuditService audit, NotificationService notifications, Clock clock,
-			TransactionTemplate transactions, KycFollowUpService followUps) {
+			TransactionTemplate transactions, KycFollowUpService followUps,
+			@Value("${app.kyc.uploads-per-day:8}") int uploadsPerDay) {
 		this.submissions = submissions;
 		this.kycDocuments = kycDocuments;
 		this.documents = documents;
@@ -96,8 +98,8 @@ public class KycService {
 		this.audit = audit;
 		this.notifications = notifications;
 		this.clock = clock;
-		// Three documents, often uploaded one at a time, with room to replace each once or twice.
-		this.submissionsPerUser = new FixedWindowRateLimiter(8, Duration.ofDays(1), clock);
+		// Three documents, often uploaded one at a time, with room to replace each once or twice (app.kyc.uploads-per-day).
+		this.submissionsPerUser = new FixedWindowRateLimiter(uploadsPerDay, Duration.ofDays(1), clock);
 		this.transactions = transactions;
 		this.followUps = followUps;
 	}
