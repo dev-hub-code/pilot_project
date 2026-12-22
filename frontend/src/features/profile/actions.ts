@@ -71,13 +71,14 @@ function stillMissing(profile: Profile, values: Record<string, string>): FormSta
 }
 
 /**
- * During account setup, a finished step leads on to the next one still to do (personal details, then identity
- * verification, then a bank account). Investors who have set up their account stay where they are.
+ * During account setup, saved personal details lead on to the next step still to do (identity verification, then a
+ * bank account). The identity step leads on only by its Next step button. Investors who have set up their account
+ * stay where they are.
  *
  * @return the step still to do (the finished one, when it is not complete after all); null when setup is done or the
  *         user is not an investor
  */
-async function continueSetup(finished: "personal" | "identity"): Promise<OnboardingStep | null> {
+async function continueSetup(finished: "personal"): Promise<OnboardingStep | null> {
   if (!isInvestor((await requireSession()).permissions)) return null;
   const next = await getOnboarding().then((o) => o.next, () => null);
   if (next && next.key !== finished) redirect(`${next.href}?step=${finished}`);
@@ -138,7 +139,7 @@ export async function submitKycDocumentAction(document: KycDocument, underReview
   }
   revalidatePath("/profile", "layout");
   if (underReview) return { success: `${fields.label} replaced. We will check the new one.` };
-  if (result.status === "PENDING") await continueSetup("identity");
+  // The investor stays on this step: in account setup its Next step button leads on to the bank account.
   if (result.status === "PENDING") return { success: "Thank you. Your Aadhaar, PAN and signature are in and were sent for review." };
   const has = new Set(result.documents.map((d) => d.purpose));
   const still = [
@@ -191,6 +192,11 @@ export async function addBankAccountAction(_previous: FormState, formData: FormD
     return failureState(error, text(formData, "country", "routingCode", "proofType"));
   }
   revalidatePath("/profile", "layout");
+  // The first account is the last step of account setup: the investor lands on the home page, which says what is next.
+  if (formData.get("finishSetup") === "1") {
+    revalidatePath("/dashboard");
+    redirect("/dashboard?setup=done");
+  }
   return { success: "Bank account added. It will be verified by our finance team." };
 }
 

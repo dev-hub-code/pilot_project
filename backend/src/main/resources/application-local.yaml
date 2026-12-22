@@ -19,6 +19,9 @@ app:
       allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000}
   kafka:
     create-topics: true
+  kyc:
+    # High enough to go through identity verification again and again while testing (8 elsewhere).
+    uploads-per-day: 1000
   notifications:
     email:
       # Delivered to Mailpit (docker compose), viewable at http://localhost:8025.

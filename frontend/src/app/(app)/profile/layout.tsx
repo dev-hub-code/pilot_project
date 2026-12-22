@@ -3,7 +3,7 @@ import { PortPhoto } from "@/components/brand/port-photo";
 import { SubNav } from "@/components/layout/sub-nav";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toneFor } from "@/components/ui/status-tones";
-import { OnboardingSteps } from "@/features/profile/onboarding-steps";
+import { SetupWizard } from "@/features/profile/setup-wizard";
 import { isInvestor } from "@/lib/permissions";
 import { authFetch, requireSession } from "@/lib/server/auth/session";
 import { getOnboarding } from "@/lib/server/onboarding";
@@ -18,12 +18,15 @@ const INVESTOR_TABS = [
 
 export default async function ProfileLayout({ children }: LayoutProps<"/profile">) {
   const investor = isInvestor((await requireSession()).permissions);
-  // Until an investor has set up their account, the tabs become its steps, in the order they must be done.
+  // Until an investor has set up their account, these pages are the steps of a setup wizard, in the order to do them.
   const [onboarding, profile] = await Promise.all([
     investor ? getOnboarding() : Promise.resolve(null),
     // The banner is a convenience: a failure here must not break the page below it.
     authFetch<Profile>("/api/v1/users/me").catch(() => null),
   ]);
+  // Account setup is a focused wizard of its own: no banner or tabs until it is done.
+  if (onboarding?.next) return <SetupWizard steps={onboarding.steps}>{children}</SetupWizard>;
+
   const name = profile ? `${profile.firstName} ${profile.lastName}`.trim() || profile.email : "Your profile";
   const initials = profile
     ? (profile.firstName.charAt(0) + profile.lastName.charAt(0)).toUpperCase() || profile.email.charAt(0).toUpperCase()
@@ -68,8 +71,7 @@ export default async function ProfileLayout({ children }: LayoutProps<"/profile"
       </section>
 
       {/* Staff are not investors: no identity verification or payout accounts, so no tabs. */}
-      {onboarding?.next ? <OnboardingSteps steps={onboarding.steps} />
-        : investor && <SubNav items={INVESTOR_TABS} label="Profile sections" />}
+      {investor && <SubNav items={INVESTOR_TABS} label="Profile sections" />}
       {children}
     </div>
   );
