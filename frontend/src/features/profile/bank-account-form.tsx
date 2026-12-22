@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState, type ChangeEvent } from "react";
+import { ArrowRight } from "lucide-react";
 import { FileField } from "@/components/ui/file-field";
 import { FormFeedback } from "@/components/ui/form-feedback";
 import { SelectField } from "@/components/ui/select-field";
@@ -29,7 +30,11 @@ const PROOF_TYPES = [
  * it), so it is shown read-only and not sent. So is the bank's name, filled in from the IFSC code: the backend
  * looks it up again when saving, and an account is still accepted when the code cannot be found.
  */
-export function BankAccountForm({ holderName }: { holderName: string }) {
+export function BankAccountForm({ holderName, finishSetup = false }: {
+  holderName: string;
+  /** The investor's first account, the last step of account setup: saving it finishes setup and goes home. */
+  finishSetup?: boolean;
+}) {
   // The IFSC as looked up: null until a whole code is typed.
   const [ifsc, setIfsc] = useState<IfscLookup | "checking" | null>(null);
   const latestCode = useRef("");
@@ -65,7 +70,8 @@ export function BankAccountForm({ holderName }: { holderName: string }) {
     <form action={action} className="space-y-4" noValidate>
       <FormFeedback state={state} />
       {/* Laid out in rows: three fields across on wide screens, two on tablets, one on phones. */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* In account setup the steps column takes room: three across only on the widest screens there. */}
+      <div className={`grid gap-4 sm:grid-cols-2 ${finishSetup ? "2xl:grid-cols-3" : "lg:grid-cols-3"}`}>
         <TextField label="Account holder (your registered name)" name="accountHolderName" value={holderName}
           readOnly />
         <SelectField label="Bank country" name="country" options={COUNTRY_OPTIONS} placeholder="Select…"
@@ -87,18 +93,24 @@ export function BankAccountForm({ holderName }: { holderName: string }) {
           pattern="[0-9]{8,15}" minLength={8} maxLength={15} placeholder="8 to 15 digits" error={e.accountNumber} />
         <SelectField label="Proof of account" name="proofType" placeholder="Select…" options={PROOF_TYPES}
           defaultValue={v("proofType")} error={e.proofType} />
-        <div className="sm:col-span-2 lg:col-span-3">
+        <div className={`sm:col-span-2 ${finishSetup ? "2xl:col-span-3" : "lg:col-span-3"}`}>
           <FileField label="Bank statement, cancelled cheque or passbook" name="proof" accept={DOCUMENT_FILE_TYPES} required
             hint={`Showing your name, the account number and the IFSC (for a passbook, its first page). ${DOCUMENT_FILE_RULES} (re-select after an error)`}
             error={e.proof} />
         </div>
       </div>
       <input type="hidden" name="currency" value={CURRENCY} />
+      {finishSetup && <input type="hidden" name="finishSetup" value="1" />}
       <p className="text-xs text-muted">
         The account must be in your own name. Verified accounts cannot be edited: to have payouts sent elsewhere, add
         the new account and make it primary once it is verified. Numbers and documents are stored encrypted.
       </p>
-      <SubmitButton pendingLabel="Sending…">Add bank account</SubmitButton>
+      {/* In account setup the button finishes it, at the bottom right as in a wizard. */}
+      {finishSetup ? (
+        <div className="flex justify-end border-t border-border pt-5">
+          <SubmitButton pendingLabel="Finishing…">Finish <ArrowRight aria-hidden="true" className="size-4" /></SubmitButton>
+        </div>
+      ) : <SubmitButton pendingLabel="Sending…">Add bank account</SubmitButton>}
     </form>
   );
 }

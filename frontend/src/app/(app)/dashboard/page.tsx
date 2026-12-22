@@ -4,6 +4,7 @@ import { ColumnChart, type ColumnSeries } from "@/components/charts/column-chart
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
+import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toneFor } from "@/components/ui/status-tones";
 import { ArrowDownToLine, BadgeCheck, ChartColumn, Coins, Handshake, LifeBuoy, Network, Package, ShieldCheck, UserRound } from "lucide-react";
@@ -50,7 +51,9 @@ const PAYOUT_SERIES: readonly ColumnSeries[] = [
 /** Plans pay rent only; capital appears only for units bought before that, so its series shows only then. */
 const RENT_SERIES = PAYOUT_SERIES.filter((s) => !s.key.startsWith("capital"));
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
+  // Arriving from the last account-setup step: adding the first bank account.
+  const setupDone = (await searchParams).setup === "done";
   const credit = creditLabel(await getRentCredit());
   const [me, profile] = await Promise.all([
     authFetch<CurrentUser>("/api/v1/auth/me"),
@@ -111,6 +114,13 @@ export default async function DashboardPage() {
     <div className="space-y-6">
       {/* Signing in does not wait for the address to be confirmed. */}
       {!me.emailVerified && !emailPromptShown && <VerifyEmailDialog email={me.email} />}
+      {setupDone && (
+        <Notice tone="success">
+          {profile.kycStatus === "APPROVED"
+            ? "Your account setup is complete. Our finance team will verify your bank account, and you can start investing now."
+            : "Your account setup is complete. Our team is reviewing your identity documents and bank account. We will let you know once they are verified, and then you can start investing."}
+        </Notice>
+      )}
       {/* Account setup in order: personal details, identity verification, then a bank account. */}
       <DashboardHero firstName={me.firstName} actions={actions}
         balance={earnings ? list(earnings.balances) : null}

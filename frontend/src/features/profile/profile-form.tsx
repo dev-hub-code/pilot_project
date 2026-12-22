@@ -17,10 +17,17 @@ import { AddressLocationFields } from "./address-location-fields";
 import { updateProfileAction } from "./actions";
 import { DateField } from "@/components/ui/date-field";
 import { formatDayMonthYear, latestBirthDate } from "@/utils/format";
-import { MapPin, UserRound } from "lucide-react";
+import { ArrowRight, MapPin, UserRound } from "lucide-react";
 
-/** @param countries for the mobile number's country code, and the address: picking one loads its states, then its cities */
-export function ProfileForm({ profile, countries }: { profile: Profile; countries: Country[] }) {
+/**
+ * @param countries for the mobile number's country code, and the address: picking one loads its states, then its cities
+ * @param inSetup account setup is not finished: saving leads on to its next step, so the button says so
+ */
+export function ProfileForm({ profile, countries, inSetup = false }: {
+  profile: Profile;
+  countries: Country[];
+  inSetup?: boolean;
+}) {
   const [state, action] = useActionState<FormState, FormData>(updateProfileAction, {});
   const form = useRef<HTMLFormElement>(null);
   const e = state.fieldErrors ?? {};
@@ -97,7 +104,12 @@ export function ProfileForm({ profile, countries }: { profile: Profile; countrie
           }} />
       </fieldset>
 
-      <SubmitButton>Save profile</SubmitButton>
+      {/* In account setup the button leads on, at the bottom right as in a wizard. */}
+      {inSetup ? (
+        <div className="flex justify-end border-t border-border pt-5">
+          <SubmitButton pendingLabel="Saving…">Next step <ArrowRight aria-hidden="true" className="size-4" /></SubmitButton>
+        </div>
+      ) : <SubmitButton>Save profile</SubmitButton>}
     </form>
   );
 }
