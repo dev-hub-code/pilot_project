@@ -26,7 +26,7 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
 | Auditor | `HO_AUDITOR` | Views records | Ritu |
 | Branch Manager | `BRANCH_MANAGER` | Views their branches' investors, orders, withdrawals and employees | |
 | Branch Finance Executive | `BRANCH_FINANCE_EXECUTIVE` | Views their branches' investors and withdrawals | |
-| Branch Relationship Manager | `BRANCH_RELATIONSHIP_MANAGER` | Views their branches' investors, orders and withdrawals | |
+| Branch Relationship Manager | `BRANCH_RELATIONSHIP_MANAGER` | Looks after their branches' investors (overview, notes, follow-ups, maturities) and leads | |
 
 ---
 

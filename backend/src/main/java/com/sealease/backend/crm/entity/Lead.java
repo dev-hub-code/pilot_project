@@ -68,6 +68,10 @@ public class Lead extends BaseEntity {
 	@Column(name = "owner_id")
 	private UUID ownerId;
 
+	/** The branch working on it; null is Head Office. */
+	@Column(name = "branch_id")
+	private UUID branchId;
+
 	@Column(name = "user_id")
 	private UUID userId;
 
@@ -191,6 +195,14 @@ public class Lead extends BaseEntity {
 
 	public UUID getOwnerId() {
 		return ownerId;
+	}
+
+	public UUID getBranchId() {
+		return branchId;
+	}
+
+	public void moveToBranch(UUID branchId) {
+		this.branchId = branchId;
 	}
 
 	public UUID getUserId() {

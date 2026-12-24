@@ -14,12 +14,18 @@ import type { Country } from "@/types/location";
 import type { Assignee, Lead, LeadStage } from "@/types/lead";
 import type { FormState } from "@/validators/form-state";
 import { TIME_ZONE_LABEL, isoToZonedInput } from "@/lib/time-zone";
+import type { BranchChoice } from "./branch-choices";
+import { BranchSelect } from "./branch-form";
 import { assignLeadAction, changeStageAction, logActivityAction, saveLeadAction } from "./lead-actions";
 
 
-/** "2026-10-07T09:30:00Z" → "2026-10-07T09:30" for a datetime-local input (UTC). */
-/** @param countries the country codes the phone number can be in */
-export function LeadForm({ lead, assignees, countries }: { lead?: Lead; assignees?: Assignee[]; countries: Country[] }) {
+/**
+ * @param countries the country codes the phone number can be in
+ * @param branches  where the lead can be; none hides the choice
+ */
+export function LeadForm({ lead, assignees, countries, branches }: {
+  lead?: Lead; assignees?: Assignee[]; countries: Country[]; branches: BranchChoice[];
+}) {
   const [state, action] = useActionState<FormState, FormData>(saveLeadAction.bind(null, lead?.id ?? null), {});
   const e = state.fieldErrors ?? {};
   const v = (name: string, fallback?: string | null) => state.values?.[name] ?? fallback ?? undefined;
@@ -44,6 +50,7 @@ export function LeadForm({ lead, assignees, countries }: { lead?: Lead; assignee
           <SelectField label="Owner" name="ownerId" defaultValue={v("ownerId") ?? ""} placeholder="Unassigned"
             options={assignees.map((a) => ({ value: a.userId, label: a.name }))} />
         )}
+        <BranchSelect branches={branches} selected={v("branchId", lead?.branchId)} error={e.branchId} />
       </div>
       <SubmitButton>{lead ? "Save changes" : "Create lead"}</SubmitButton>
     </form>

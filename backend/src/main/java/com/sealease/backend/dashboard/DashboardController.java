@@ -1,6 +1,7 @@
 package com.sealease.backend.dashboard;
 
 import com.sealease.backend.branch.service.BranchAccess;
+import com.sealease.backend.common.time.DisplayTimeZone;
 import com.sealease.backend.permission.PermissionCode;
 import com.sealease.backend.security.AuthenticatedUser;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,6 +9,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -49,8 +52,12 @@ public class DashboardController {
 
 	private final BranchAccess access;
 	private final JdbcTemplate jdbc;
+	private final DisplayTimeZone display;
+	private final Clock clock;
 
-	public DashboardController(JdbcTemplate jdbc, BranchAccess access) {
+	public DashboardController(JdbcTemplate jdbc, BranchAccess access, DisplayTimeZone display, Clock clock) {
+		this.display = display;
+		this.clock = clock;
 		this.access = access;
 		this.jdbc = jdbc;
 	}
@@ -68,6 +75,7 @@ public class DashboardController {
 		String investorAt = limit == null ? "" : " AND user_id IN (SELECT user_id FROM investor_branches"
 				+ " WHERE to_at IS NULL AND branch_id = ANY (?))";
 		String staffAt = limit == null ? "" : " AND user_id IN (SELECT user_id FROM staff_branches WHERE branch_id = ANY (?))";
+		String leadAt = limit == null ? "" : " AND branch_id = ANY (?)";
 		List<Section> sections = new ArrayList<>();
 		add(sections, "platform", "Platform", java.util.Arrays.asList(
 				when(held, PermissionCode.STAFF_ACCOUNT_VIEW, "Employees", "SELECT count(DISTINCT user_id) FROM user_roles WHERE user_id NOT IN (" + INVESTORS + ")" + staffAt, "/platform/staff", at),
@@ -76,7 +84,8 @@ public class DashboardController {
 				when(held, PermissionCode.APPROVAL_VIEW, "Approvals waiting", "SELECT count(*) FROM approval_requests WHERE status = 'PENDING'", "/platform/approvals")));
 		add(sections, "investors", "Investor relations", java.util.Arrays.asList(
 				when(held, PermissionCode.USER_VIEW, "Investors", "SELECT count(*) FROM (" + INVESTORS + ") i WHERE TRUE" + investorAt, "/platform/users", at),
-				when(held, PermissionCode.USER_VIEW, "New in 7 days", "SELECT count(*) FROM (" + INVESTORS + ") i WHERE user_id IN (SELECT id FROM users WHERE created_at > now() - interval '7 days')" + investorAt, "/platform/users", at)));
+				when(held, PermissionCode.USER_VIEW, "New in 7 days", "SELECT count(*) FROM (" + INVESTORS + ") i WHERE user_id IN (SELECT id FROM users WHERE created_at > now() - interval '7 days')" + investorAt, "/platform/users", at),
+				when(held, PermissionCode.INVESTOR_CARE, "Leases ending in 90 days", "SELECT count(*) FROM holdings WHERE status = 'ACTIVE' AND lease_ends_on <= current_date + 90" + investorAt, "/platform/maturities", at)));
 		add(sections, "investments", "Investment operations", java.util.Arrays.asList(
 				when(held, PermissionCode.INVESTMENT_VIEW, "Open plans", "SELECT count(*) FROM investment_products WHERE status = 'OPEN'", "/platform/products"),
 				when(held, PermissionCode.ORDER_VIEW, "Orders awaiting payment", "SELECT count(*) FROM orders WHERE status = 'PENDING_PAYMENT'" + investorAt, "/platform/orders", at),
@@ -95,8 +104,8 @@ public class DashboardController {
 				held.contains(PermissionCode.SUPPORT_TICKET_VIEW.name()) ? metric("Assigned to me", "/platform/support",
 						"SELECT count(*) FROM support_tickets WHERE " + ACTIVE_TICKETS + " AND assignee_id = ?", me) : null));
 		add(sections, "sales", "Sales", java.util.Arrays.asList(
-				when(held, PermissionCode.LEAD_VIEW, "New leads in 7 days", "SELECT count(*) FROM leads WHERE created_at > now() - interval '7 days'", "/platform/leads"),
-				when(held, PermissionCode.LEAD_VIEW, "Won leads", "SELECT count(*) FROM leads WHERE stage = 'WON'", "/platform/leads"),
+				when(held, PermissionCode.LEAD_VIEW, "New leads in 7 days", "SELECT count(*) FROM leads WHERE created_at > now() - interval '7 days'" + leadAt, "/platform/leads", at),
+				when(held, PermissionCode.LEAD_VIEW, "Won leads", "SELECT count(*) FROM leads WHERE stage = 'WON'" + leadAt, "/platform/leads", at),
 				held.contains(PermissionCode.LEAD_VIEW.name()) ? metric("Assigned to me", "/platform/leads",
 						"SELECT count(*) FROM leads WHERE owner_id = ?", me) : null));
 		add(sections, "partners", "Partner operations", java.util.Arrays.asList(
@@ -159,6 +168,17 @@ public class DashboardController {
 			tasks.add(task("tickets", "Support tickets to answer", false, "/platform/support", "assignee_id", me,
 					"support_tickets WHERE " + ACTIVE_TICKETS
 							+ (may(viewer, PermissionCode.SUPPORT_TICKET_MANAGE) ? "" : " AND team = 'FINANCE'")));
+		}
+		if (may(viewer, PermissionCode.INVESTOR_CARE)) {
+			Set<UUID> limit = access.limitOf(viewer);
+			List<Object> args = new ArrayList<>(List.of(LocalDate.now(clock.withZone(display.zone()))));
+			if (limit != null) {
+				args.add(limit.toArray(UUID[]::new));
+			}
+			tasks.add(task("follow-ups", "Your follow-ups due", false, "/platform/follow-ups?mine=true", "created_by", me,
+					"investor_follow_ups WHERE done_at IS NULL AND due_on <= ?" + (limit == null ? ""
+							: " AND user_id IN (SELECT user_id FROM investor_branches WHERE to_at IS NULL AND branch_id = ANY (?))"),
+					args.toArray()));
 		}
 		return tasks.stream().filter(t -> t.count() > 0).toList();
 	}

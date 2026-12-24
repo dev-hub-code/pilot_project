@@ -13,6 +13,8 @@ import { BackendError } from "@/lib/server/backend-client";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import { getPhoneCountries } from "@/lib/server/phone-countries";
 import { isUuid } from "@/lib/server/routes/document-proxy";
+import { myBranches } from "@/lib/server/my-branches";
+import type { Branch } from "@/types/branch";
 import type { Assignee, LeadDetail } from "@/types/lead";
 import { formatDateTime } from "@/utils/format";
 import { formatMoney } from "@/utils/money";
@@ -38,6 +40,8 @@ export default async function LeadPage({ params }: PageProps<"/platform/leads/[i
   const assignees = manager ? await authFetch<Assignee[]>("/api/v1/admin/leads/assignees") : [];
   const canWork = editable && can(Permission.LEAD_UPDATE);
   const phoneCountries = canWork ? await getPhoneCountries() : [];
+  // Only Head Office moves a lead between branches.
+  const branches = canWork && (await myBranches()).headOffice ? await authFetch<Branch[]>("/api/v1/admin/branches") : [];
 
   return (
     <div className="space-y-6">
@@ -66,6 +70,7 @@ export default async function LeadPage({ params }: PageProps<"/platform/leads/[i
               <Item label="Interested in">{INTEREST_LABEL[l.interest]}</Item>
               <Item label="Estimate">{formatMoney(l.estimate)}</Item>
               <Item label="Owner">{l.ownerName ?? "Unassigned"}</Item>
+              <Item label="Branch">{l.branchName}</Item>
               <Item label="Next follow-up">{formatDateTime(l.nextFollowUpAt)}</Item>
               <Item label="Investor account">
                 {l.userId ? <Link href={`/platform/users/${l.userId}`} className="inline-flex min-h-6 items-center text-gold-text hover:underline">View account</Link> : "Not registered"}
@@ -92,7 +97,7 @@ export default async function LeadPage({ params }: PageProps<"/platform/leads/[i
           </section>
 
           {canWork && (
-            <Card title="Edit details"><LeadForm lead={l} countries={phoneCountries} /></Card>
+            <Card title="Edit details"><LeadForm lead={l} countries={phoneCountries} branches={branches} /></Card>
           )}
         </div>
 

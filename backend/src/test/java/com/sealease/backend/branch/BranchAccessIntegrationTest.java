@@ -225,6 +225,9 @@ class BranchAccessIntegrationTest {
 				"[GET] /dashboard", "[GET] /dashboard/tasks",
 				"[GET] /investment-products", "[GET] /investment-products/{productId}",
 				"[POST] /investor-invitations",
+				"[GET] /follow-ups", "[POST] /follow-ups/{followUpId}/complete", "[GET] /maturities",
+				"[GET] /leads", "[POST] /leads", "[GET] /leads/pipeline", "[GET] /leads/{leadId}", "[PUT] /leads/{leadId}",
+				"[POST] /leads/{leadId}/activities", "[POST] /leads/{leadId}/claim", "[POST] /leads/{leadId}/stage",
 				"[GET] /orders", "[GET] /orders/{orderId}", "[GET] /orders/{orderId}/holdings",
 				"[GET] /orders/{orderId}/invoice", "[GET] /orders/{orderId}/payments",
 				"[GET] /reports/invoices/{orderId}",
@@ -233,6 +236,8 @@ class BranchAccessIntegrationTest {
 				"[GET] /users", "[GET] /users/{userId}", "[GET] /users/{userId}/branches", "[GET] /users/{userId}/deletion",
 				"[GET] /users/{userId}/downline", "[GET] /users/{userId}/mfa", "[GET] /users/{userId}/referral-mode",
 				"[GET] /users/{userId}/referrals",
+				"[GET] /users/{userId}/overview", "[GET] /users/{userId}/notes", "[POST] /users/{userId}/notes",
+				"[GET] /users/{userId}/follow-ups", "[POST] /users/{userId}/follow-ups",
 				"[GET] /withdrawal-batches", "[GET] /withdrawal-batches/{batchId}", "[GET] /withdrawal-batches/{batchId}/files",
 				"[GET] /withdrawal-runs",
 				"[GET] /withdrawals", "[GET] /withdrawals/dashboard", "[GET] /withdrawals/{withdrawalId}",
@@ -263,6 +268,7 @@ class BranchAccessIntegrationTest {
 
 		List<String> urls() {
 			return List.of(USERS + "/" + investor, USERS + "/" + investor + "/branches", USERS + "/" + investor + "/deletion",
+					USERS + "/" + investor + "/overview", USERS + "/" + investor + "/notes", USERS + "/" + investor + "/follow-ups",
 					ORDERS + "/" + order, ORDERS + "/" + order + "/holdings", ORDERS + "/" + order + "/invoice",
 					ORDERS + "/" + order + "/payments", "/api/v1/admin/agreements?orderId=" + order,
 					"/api/v1/admin/agreements/" + holding + "/pdf", "/api/v1/admin/reports/invoices/" + order,

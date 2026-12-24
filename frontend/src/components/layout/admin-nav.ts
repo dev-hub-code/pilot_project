@@ -27,6 +27,8 @@ export const ADMIN_NAV: readonly NavItem[] = [
 
   { id: "investors", label: "Investor Management", href: "/platform/users", icon: "users", category: "Investors", requires: [P.USER_VIEW] },
   { id: "invite-investor", label: "Invite Investor", href: "/platform/invite-investor", icon: "mail", category: "Investors", requires: [] },
+  { id: "follow-ups", label: "Follow-ups", href: "/platform/follow-ups", icon: "tasks", category: "Investors", requires: [P.INVESTOR_CARE] },
+  { id: "maturities", label: "Maturities", href: "/platform/maturities", icon: "history", category: "Investors", requires: [P.INVESTOR_CARE] },
   { id: "verification", label: "KYC & Bank Verification", href: "/platform/verification", icon: "check", category: "Investors", requires: [P.KYC_REVIEW, P.BANK_ACCOUNT_VERIFY] },
   { id: "leads", label: "CRM & Leads", href: "/platform/leads", icon: "target", category: "Investors", requires: [P.LEAD_VIEW] },
   { id: "referrals", label: "Referral Management", href: "/platform/downlines", icon: "network", category: "Investors", requires: [P.REFERRAL_TREE_MANAGE] },

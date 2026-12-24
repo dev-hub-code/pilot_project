@@ -41,6 +41,8 @@ export const leadSchema = z.object({
   nextFollowUpAt: z.string().trim().optional()
     .transform((v) => (v ? zonedInputToIso(v) : undefined))
     .pipe(z.iso.datetime("Enter a valid date and time").optional()),
+  /** Empty for Head Office, or a branch employee's only branch. */
+  branchId: z.string().trim().optional().transform((v) => v || undefined).pipe(z.uuid().optional()),
   ownerId: z.string().trim().optional().transform((v) => v || undefined).pipe(z.uuid().optional()),
 }).refine((d) => d.email || d.phone, { path: ["email"], message: "Give an email address or a phone number" })
   .superRefine(validPhone(false))

@@ -18,6 +18,8 @@ import java.util.UUID;
 /**
  * A lead as staff enter or edit it. Email or phone is required.
  *
+ * @param branchId the branch working on it, null for Head Office; a branch employee's lead is their branch's, and only Head
+ *                 Office moves one
  * @param ownerId only honoured for holders of LEAD_ASSIGN; otherwise a new lead belongs to its creator
  */
 @ValidPhone(mobile = false, message = "Enter a valid phone number for the selected country")
@@ -33,5 +35,6 @@ public record LeadRequest(
 		@DecimalMin("0.01") @Digits(integer = 15, fraction = 2) BigDecimal estimatedAmount,
 		@PlatformCurrency String estimatedCurrency,
 		Instant nextFollowUpAt,
-		UUID ownerId) implements ValidPhone.Input {
+		UUID ownerId,
+		UUID branchId) implements ValidPhone.Input {
 }

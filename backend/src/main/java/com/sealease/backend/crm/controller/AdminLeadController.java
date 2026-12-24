@@ -1,5 +1,6 @@
 package com.sealease.backend.crm.controller;
 
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.common.api.PageResponse;
 import com.sealease.backend.crm.dto.ActivityRequest;
 import com.sealease.backend.crm.dto.AssignRequest;
@@ -39,8 +40,10 @@ import java.util.UUID;
 public class AdminLeadController {
 
 	private final LeadService leads;
+	private final BranchAccess access;
 
-	public AdminLeadController(LeadService leads) {
+	public AdminLeadController(LeadService leads, BranchAccess access) {
+		this.access = access;
 		this.leads = leads;
 	}
 
@@ -110,8 +113,8 @@ public class AdminLeadController {
 		return leads.assign(viewer(viewer), leadId, request.ownerId());
 	}
 
-	private static LeadService.Viewer viewer(AuthenticatedUser user) {
-		return new LeadService.Viewer(user.userId(), user.hasPermission("LEAD_ASSIGN"));
+	private LeadService.Viewer viewer(AuthenticatedUser user) {
+		return new LeadService.Viewer(user.userId(), user.hasPermission("LEAD_ASSIGN"), access.limitOf(user));
 	}
 
 }

@@ -726,6 +726,12 @@ at the office address).
 - **Investors.** Network investors always have a branch (Head Office by default); online investors only once assigned.
   A sign-up through a referral link joins the referrer's branch. Moves need `INVESTOR_BRANCH_ASSIGN` and a reason, and
   the history is kept in `investor_branches`.
+- **Investor care** (`INVESTOR_CARE`, package `investorcare`): relationship and branch managers see how their branch's
+  investors stand (`/…/users/{id}/overview`, no bank details), write notes and follow-ups, and see leases that end soon
+  (`/…/maturities`). Notes are internal and never changed. A follow-up goes with the investor when they change branch.
+  Both are deleted with the investor's profile.
+- **Leads** belong to a branch (`leads.branch_id`, null is Head Office). Branch employees see only their branch's own and
+  unassigned leads; giving a lead to someone at a branch moves it there.
 - **Retired roles** (`roles.retired`) keep working for those who hold them and cannot be given to anyone new. The user
   page shows what someone gains and loses before their job is changed.
 - **API.** `/api/v1/admin/branches` (`BRANCH_MANAGE` to change), `/…/branches/mine`, `/…/staff/{id}/branches`,

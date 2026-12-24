@@ -55,11 +55,17 @@ public class BranchAccess {
 	/** The branches the viewer is limited to - possibly none; null when they see every branch. */
 	@Transactional(readOnly = true)
 	public Set<UUID> limitOf(AuthenticatedUser viewer) {
+		return limitOf(viewer.userId());
+	}
+
+	/** The branches an employee is limited to - possibly none; null when they see every branch. */
+	@Transactional(readOnly = true)
+	public Set<UUID> limitOf(UUID staffId) {
 		boolean atBranch = Boolean.TRUE.equals(jdbc.queryForObject("""
 				SELECT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
-				               WHERE ur.user_id = ? AND r.branch_role)""", Boolean.class, viewer.userId()));
+				               WHERE ur.user_id = ? AND r.branch_role)""", Boolean.class, staffId));
 		return atBranch ? Set.copyOf(jdbc.queryForList("SELECT branch_id FROM staff_branches WHERE user_id = ?", UUID.class,
-				viewer.userId())) : null;
+				staffId)) : null;
 	}
 
 	/** The viewer's limit, narrowed to one chosen branch when given. */
@@ -75,7 +81,11 @@ public class BranchAccess {
 	/** The branch for someone the viewer adds: a branch employee may choose only their own. Null means Head Office. */
 	@Transactional(readOnly = true)
 	public UUID branchForNewInvestor(AuthenticatedUser viewer, UUID chosen) {
-		Set<UUID> limit = limitOf(viewer);
+		return branchForNew(limitOf(viewer), chosen);
+	}
+
+	/** The same for someone already known to be limited to these branches; null for Head Office. */
+	public UUID branchForNew(Set<UUID> limit, UUID chosen) {
 		if (limit == null) {
 			return chosen;
 		}

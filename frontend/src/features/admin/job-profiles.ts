@@ -24,12 +24,14 @@ const JOBS: readonly Job[] = [
   { role: "SUPER_ADMIN", title: "Super Admin", summary: "Manages staff, branches, products and settings", office: "HEAD_OFFICE" },
   { role: "BRANCH_MANAGER", title: "Branch Manager", summary: "Looks after the branch, its people and its records", office: "BRANCH" },
   { role: "BRANCH_FINANCE_EXECUTIVE", title: "Branch Finance Executive", summary: "Looks up the branch's investors and withdrawals", office: "BRANCH" },
-  { role: "BRANCH_RELATIONSHIP_MANAGER", title: "Branch Relationship Manager", summary: "Follows the branch's investors and their history", office: "BRANCH" },
+  { role: "BRANCH_RELATIONSHIP_MANAGER", title: "Branch Relationship Manager", summary: "Looks after the branch's investors and leads", office: "BRANCH" },
 ];
 
 /** The abilities worth naming, each by the permission that gives it. */
 const ABILITIES: readonly (readonly [permission: string, ability: string])[] = [
   ["USER_VIEW", "See investors' accounts"],
+  ["INVESTOR_CARE", "Follow up with investors and write notes"],
+  ["LEAD_UPDATE", "Work on leads"],
   ["ORDER_VIEW", "See orders and agreements"],
   ["WITHDRAWAL_VIEW", "See withdrawals"],
   ["STAFF_ACCOUNT_VIEW", "See employees"],

@@ -30,6 +30,8 @@ import { DownlineView } from "@/features/admin/downline-view";
 import { InvestorTypeForm } from "@/features/admin/investor-type-form";
 import { MfaCard } from "@/features/admin/mfa-card";
 import { NomineeCard } from "@/features/admin/nominee-card";
+import { FollowUpsCard, InvestorOverviewCard, NotesCard } from "@/features/admin/investor-care";
+import type { FollowUp, InvestorNote, InvestorOverview } from "@/types/investor-care";
 import { InvestorBranchForm } from "@/features/admin/branch-form";
 import type { Branch, InvestorBranchPeriod } from "@/types/branch";
 import type { AccountDeletion } from "@/types/privacy";
@@ -95,6 +97,12 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
   const canChangeJob = isStaffAccount && can(Permission.USER_ROLE_ASSIGN) && !isSelf && !fromBankVerification;
   const branches = canChangeType || canMoveBranch || canChangeJob ? await authFetch<Branch[]>("/api/v1/admin/branches") : [];
   const staff = canChangeJob && can(Permission.STAFF_ACCOUNT_VIEW) ? await authFetch<StaffMember>(`/api/v1/admin/staff/${id}`) : null;
+  const showCare = summary.investorType !== null && can(Permission.INVESTOR_CARE) && !fromBankVerification;
+  const [overview, followUps, notes] = showCare ? await Promise.all([
+    authFetch<InvestorOverview>(`/api/v1/admin/users/${id}/overview`),
+    authFetch<FollowUp[]>(`/api/v1/admin/users/${id}/follow-ups`),
+    authFetch<InvestorNote[]>(`/api/v1/admin/users/${id}/notes`),
+  ]) : [null, [], []];
   const showAccountActions = !isSelf && !fromBankVerification
     && [Permission.USER_SUSPEND, Permission.USER_DISABLE, Permission.PRIVACY_REQUEST_MANAGE].some(can);
   const deletion = showAccountActions ? await authFetch<AccountDeletion>(`/api/v1/admin/users/${id}/deletion`) : null;
@@ -164,6 +172,11 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
               )}
             </dl>
           </Card>
+
+          {overview && (
+            <InvestorOverviewCard overview={overview} canOpenOrders={can(Permission.ORDER_VIEW)} canOpenWithdrawals={can(Permission.WITHDRAWAL_VIEW)} />
+          )}
+          {showCare && <NotesCard investorId={id} notes={notes} />}
 
           {can(Permission.PRIVACY_REQUEST_MANAGE) && !fromBankVerification && !isSelf && <NomineeCard userId={id} />}
 
@@ -294,6 +307,7 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
         </div>
 
         <div className="space-y-6">
+          {showCare && <FollowUpsCard investorId={id} followUps={followUps} />}
           {summary.investorType && !fromBankVerification && (
             <Card title="Branch" description={summary.branch
               ? `Belongs to ${summary.branch.name}${summary.branch.active ? "" : " (inactive)"}.` : "Not at a branch."}>
