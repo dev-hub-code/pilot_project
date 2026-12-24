@@ -222,6 +222,11 @@ class BranchAccessIntegrationTest {
 		assertThat(reachable).containsExactlyInAnyOrder(
 				"[GET] /agreements", "[GET] /agreements/{holdingId}/pdf",
 				"[GET] /branches", "[GET] /branches/mine",
+				"[GET] /branch-cash", "[GET] /branch-cash/{branchId}/book", "[GET] /branch-cash/bank-accounts",
+				"[GET] /branch-cash/destinations",
+				"[GET] /branch-cash/movements", "[POST] /branch-cash/movements",
+				"[POST] /branch-cash/movements/{movementId}/cancel", "[POST] /branch-cash/movements/{movementId}/count",
+				"[POST] /branch-cash/movements/{movementId}/send",
 				"[GET] /dashboard", "[GET] /dashboard/tasks",
 				"[GET] /investment-products", "[GET] /investment-products/{productId}",
 				"[POST] /investor-invitations",

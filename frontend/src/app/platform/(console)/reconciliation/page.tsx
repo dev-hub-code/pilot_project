@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  ArrowLeftRight, ArrowRight, CalendarCheck, CheckCircle2, FileWarning, Hourglass, type LucideIcon, RadioTower, ReceiptText, Scale,
+  ArrowLeftRight, Coins, ArrowRight, CalendarCheck, CheckCircle2, FileWarning, Hourglass, type LucideIcon, RadioTower, ReceiptText, Scale,
   TriangleAlert, Undo2,
 } from "lucide-react";
 import { deniedUnlessInMenu } from "@/components/layout/page-access";
@@ -177,6 +177,20 @@ export default async function ReconciliationPage() {
               </tr>
             ))}
           </DataTable>}
+        </Section>
+
+        <Section icon={Coins} title="Branch cash" count={report.branchCash.filter((c) => !c.matches).length}
+          description="The ledger's cash at branches and on its way, against the branches' cash books." always>
+          <DataTable columns={["Cash", "Ledger", "Cash books", ""]}>
+            {report.branchCash.map((c) => (
+              <tr key={c.what}>
+                <Cell>{c.what === "AT_BRANCHES" ? "At branches" : "In transit"}</Cell>
+                <Cell className="tabular-nums">{formatMoney(c.ledger)}</Cell>
+                <Cell className="tabular-nums">{formatMoney(c.books)}</Cell>
+                <Cell><StatusBadge tone={c.matches ? "success" : "danger"}>{c.matches ? "Agrees" : "Differs"}</StatusBadge></Cell>
+              </tr>
+            ))}
+          </DataTable>
         </Section>
 
         <Section icon={Scale} title="Trial balance" count={report.trialBalance.filter((t) => !t.balanced).length}

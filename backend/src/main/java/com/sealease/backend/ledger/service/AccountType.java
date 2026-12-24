@@ -37,7 +37,15 @@ public enum AccountType {
 	/** Liability: what investors paid for the units they hold. */
 	INVESTOR_PRINCIPAL(Direction.CREDIT, false),
 	/** Liability: money received that cannot pay for an investment and must be returned to the investor. */
-	DEPOSITS_TO_REFUND(Direction.CREDIT, false);
+	DEPOSITS_TO_REFUND(Direction.CREDIT, false),
+	/** Asset: cash held at all branches, Head Office included; each branch's share is in its cash book. */
+	BRANCH_CASH(Direction.DEBIT, false),
+	/** Asset: cash that left a branch or the bank and is not counted in at the other end yet. */
+	CASH_IN_TRANSIT(Direction.DEBIT, false),
+	/** Expense: what branches spent in cash. */
+	BRANCH_EXPENSES(Direction.DEBIT, false),
+	/** Expense: cash found missing (or, as a credit, found over) and opening cash, each approved by Head Office. */
+	CASH_DIFFERENCES(Direction.DEBIT, false);
 
 	private final Direction normalBalance;
 	private final boolean perInvestor;

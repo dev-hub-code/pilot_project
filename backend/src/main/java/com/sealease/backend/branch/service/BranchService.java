@@ -90,6 +90,13 @@ public class BranchService {
 		if (branch.isHeadOffice() && !active) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Head Office cannot be deactivated");
 		}
+		if (!active && Boolean.TRUE.equals(jdbc.queryForObject("""
+				SELECT coalesce((SELECT balance_after FROM branch_cash_entries WHERE branch_id = ? ORDER BY seq DESC LIMIT 1), 0) > 0
+				    OR EXISTS (SELECT 1 FROM cash_movements WHERE closed_at IS NULL AND ? IN (from_branch_id, to_branch_id))""",
+				Boolean.class, branchId, branchId))) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+					"This branch still has cash, or cash movements that are not finished");
+		}
 		if (branch.isActive() != active) {
 			branch.setActive(active);
 			branches.flush();

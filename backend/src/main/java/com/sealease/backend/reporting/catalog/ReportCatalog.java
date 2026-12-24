@@ -157,6 +157,10 @@ public class ReportCatalog {
 				+ " WHEN 'DEPOSITS_RECEIVED' THEN 'Money received for investments'"
 				+ " WHEN 'INVESTOR_PRINCIPAL' THEN 'Investor principal'"
 				+ " WHEN 'DEPOSITS_TO_REFUND' THEN 'Money received to refund'"
+				+ " WHEN 'BRANCH_CASH' THEN 'Cash at branches'"
+				+ " WHEN 'CASH_IN_TRANSIT' THEN 'Cash in transit'"
+				+ " WHEN 'BRANCH_EXPENSES' THEN 'Branch expenses'"
+				+ " WHEN 'CASH_DIFFERENCES' THEN 'Cash differences'"
 				+ " ELSE " + typeSql + " END";
 	}
 

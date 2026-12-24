@@ -1,12 +1,14 @@
 package com.sealease.backend.reconciliation;
 
 import com.sealease.backend.common.money.Money;
+import com.sealease.backend.common.money.MoneyProperties;
 import com.sealease.backend.common.money.MoneyResponse;
 import com.sealease.backend.ledger.dto.TrialBalanceLine;
 import com.sealease.backend.ledger.service.AccountType;
 import com.sealease.backend.ledger.service.LedgerService;
 import com.sealease.backend.payment.dto.UnmatchedReceiptResponse;
 import com.sealease.backend.payment.service.UnmatchedGatewayReceipts;
+import com.sealease.backend.reconciliation.ReconciliationReport.BranchCashCheck;
 import com.sealease.backend.reconciliation.ReconciliationReport.InTransit;
 import com.sealease.backend.reconciliation.ReconciliationReport.PayoutEvent;
 import com.sealease.backend.reconciliation.ReconciliationReport.PendingRefund;
@@ -49,13 +51,14 @@ public class ReconciliationService {
 	private final LedgerService ledger;
 	private final UnmatchedGatewayReceipts unmatched;
 	private final JsonMapper json;
+	private final MoneyProperties money;
 	private final Clock clock;
 	private final Duration stuckAfter;
 	private final Duration refundAfter;
 	private final Duration eventsWithin;
 
 	public ReconciliationService(JdbcTemplate jdbc, LedgerService ledger, UnmatchedGatewayReceipts unmatched,
-			JsonMapper json, Clock clock,
+			JsonMapper json, MoneyProperties money, Clock clock,
 			@Value("${app.reconciliation.withdrawal-stuck-after:3d}") Duration stuckAfter,
 			@Value("${app.reconciliation.refund-overdue-after:3d}") Duration refundAfter,
 			@Value("${app.reconciliation.payout-events-within:30d}") Duration eventsWithin) {
@@ -63,6 +66,7 @@ public class ReconciliationService {
 		this.ledger = ledger;
 		this.unmatched = unmatched;
 		this.json = json;
+		this.money = money;
 		this.clock = clock;
 		this.stuckAfter = stuckAfter;
 		this.refundAfter = refundAfter;
@@ -79,10 +83,12 @@ public class ReconciliationService {
 		List<InTransit> inTransit = inTransit();
 		List<TrialBalanceLine> trial = ledger.trialBalance();
 		List<UnpostedDeposit> unposted = unpostedDeposits();
+		List<BranchCashCheck> branchCash = branchCash();
 		int issues = events.size() + stuck.size() + refunds.size() + receipts.size() + unposted.size()
+				+ (int) branchCash.stream().filter(c -> !c.matches()).count()
 				+ (int) inTransit.stream().filter(t -> !t.matches()).count()
 				+ (int) trial.stream().filter(t -> !t.balanced()).count();
-		return new ReconciliationReport(now, issues, events, stuck, refunds, receipts, inTransit, trial, unposted);
+		return new ReconciliationReport(now, issues, events, stuck, refunds, receipts, inTransit, trial, unposted, branchCash);
 	}
 
 	/**
@@ -110,10 +116,11 @@ public class ReconciliationService {
 		if (report.issues() > 0) {
 			log.warn("Reconciliation: {} item(s) need attention: {} payout event(s), {} stuck withdrawal(s), {} overdue "
 					+ "refund(s), {} unmatched receipt(s), {} in-transit mismatch(es), {} unbalanced currency(ies), {} "
-					+ "unposted deposit(s)", report.issues(), report.payoutEvents().size(), report.stuckWithdrawals().size(),
+					+ "unposted deposit(s), {} branch cash mismatch(es)", report.issues(), report.payoutEvents().size(), report.stuckWithdrawals().size(),
 					report.pendingRefunds().size(), report.unmatchedReceipts().size(),
 					report.inTransit().stream().filter(t -> !t.matches()).count(),
-					report.trialBalance().stream().filter(t -> !t.balanced()).count(), report.unpostedDeposits().size());
+					report.trialBalance().stream().filter(t -> !t.balanced()).count(), report.unpostedDeposits().size(),
+					report.branchCash().stream().filter(c -> !c.matches()).count());
 		}
 		else {
 			log.info("Reconciliation: everything reconciles");
@@ -182,6 +189,23 @@ public class ReconciliationService {
 			return new InTransit(c, MoneyResponse.from(inLedger), MoneyResponse.from(inWithdrawals),
 					inLedger.equals(inWithdrawals));
 		}).toList();
+	}
+
+	/** The cash books add up to the ledger's branch cash, and open movements to its cash in transit. */
+	private List<BranchCashCheck> branchCash() {
+		return List.of(branchCash("AT_BRANCHES", AccountType.BRANCH_CASH, """
+				SELECT coalesce(sum(balance_after), 0) FROM (SELECT DISTINCT ON (branch_id) balance_after FROM branch_cash_entries
+				                                             ORDER BY branch_id, seq DESC) last"""),
+				branchCash("IN_TRANSIT", AccountType.CASH_IN_TRANSIT, """
+						SELECT coalesce(sum(amount), 0) FROM cash_movements WHERE status IN ('IN_TRANSIT', 'MISMATCH')"""));
+	}
+
+	private BranchCashCheck branchCash(String what, AccountType account, String sql) {
+		Currency currency = money.defaultCurrency();
+		Money books = Money.of(jdbc.queryForObject(sql, BigDecimal.class), currency);
+		Money inLedger = ledger.balancesAt(account, clock.instant().plusSeconds(1))
+			.getOrDefault(currency.getCurrencyCode(), Money.zero(currency));
+		return new BranchCashCheck(what, MoneyResponse.from(inLedger), MoneyResponse.from(books), inLedger.equals(books));
 	}
 
 	/**

@@ -161,6 +161,7 @@ public class DashboardController {
 			tasks.add(task("payouts-record", "Payouts to make and record", false, "/platform/withdrawals?stage=processing", "task_assignee_id", me,
 					"withdrawals WHERE status IN ('BATCHED', 'PROCESSING') AND user_id <> ? AND " + NOT_APPROVED_BY, me, me, me));
 		}
+		branchCashTasks(viewer, me, tasks);
 		if (may(viewer, PermissionCode.KYC_REVIEW)) {
 			tasks.add(task("kyc", "Identity checks to review", false, "/platform/verification", "assigned_to", me,
 					"kyc_submissions WHERE status = 'PENDING'"));
@@ -190,6 +191,38 @@ public class DashboardController {
 					args.toArray()));
 		}
 		return tasks.stream().filter(t -> t.count() > 0).toList();
+	}
+
+	/** As BranchCashService.allowed: what waits for this viewer, never both halves of the same movement. */
+	private void branchCashTasks(AuthenticatedUser viewer, UUID me, List<Task> tasks) {
+		boolean handles = may(viewer, PermissionCode.BRANCH_CASH_MANAGE);
+		boolean approves = may(viewer, PermissionCode.BRANCH_CASH_APPROVE);
+		boolean confirms = may(viewer, PermissionCode.BRANCH_DEPOSIT_CONFIRM);
+		if (!handles && !approves && !confirms) {
+			return;
+		}
+		String page = "/platform/branch-cash/movements";
+		if (approves) {
+			tasks.add(task("branch-cash-mismatch", "Branch cash differences to settle", true, page, null, me,
+					"cash_movements WHERE status = 'MISMATCH' AND sent_by <> ? AND counted_by <> ?", me, me));
+			tasks.add(task("branch-cash-approve", "Branch cash requests to approve", false, page, null, me,
+					"cash_movements WHERE status = 'REQUESTED' AND requested_by <> ?", me));
+		}
+		if (confirms) {
+			tasks.add(task("branch-cash-deposits", "Branch bank deposits to confirm", false, page, null, me,
+					"cash_movements WHERE status = 'IN_TRANSIT' AND kind = 'BANK_DEPOSIT' AND sent_by <> ?", me));
+		}
+		if (handles) {
+			Set<UUID> limit = access.limitOf(viewer);
+			UUID[] own = limit == null
+					? jdbc.queryForList("SELECT id FROM branches WHERE head_office", UUID.class).toArray(UUID[]::new)
+					: limit.toArray(UUID[]::new);
+			tasks.add(task("branch-cash-send", "Approved cash to send or pay", false, page, null, me,
+					"cash_movements WHERE status = 'APPROVED' AND decided_by <> ? AND (from_branch_id = ANY (?)"
+							+ (limit == null ? " OR kind = 'FUNDING')" : ")"), me, own));
+			tasks.add(task("branch-cash-count", "Cash to count on arrival", false, page, null, me,
+					"cash_movements WHERE status = 'IN_TRANSIT' AND sent_by <> ? AND to_branch_id = ANY (?)", me, own));
+		}
 	}
 
 	private static boolean may(AuthenticatedUser viewer, PermissionCode permission) {

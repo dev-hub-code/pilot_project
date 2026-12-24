@@ -82,6 +82,8 @@ public enum PermissionCode {
 	BRANCH_MANAGE, INVESTOR_BRANCH_ASSIGN,
 	/** The overview, notes, follow-ups and maturities of investors. */
 	INVESTOR_CARE,
+	/** Branch cash: see it, handle one's own branch's, approve and settle it, confirm deposits reached the bank. */
+	BRANCH_CASH_VIEW, BRANCH_CASH_MANAGE, BRANCH_CASH_APPROVE, BRANCH_DEPOSIT_CONFIRM,
 
 	// Access
 	DEPARTMENT_VIEW, DEPARTMENT_MANAGE, APPROVAL_VIEW, APPROVAL_DECIDE;
@@ -96,12 +98,13 @@ public enum PermissionCode {
 	}
 
 	/**
-	 * All a branch role may hold: seeing its own branch's people and records, and looking after its investors and leads. Every endpoint one of these opens is limited
-	 * to the viewer's branches by {@code BranchAccess}; add a permission only together with that check. Approving money and
+	 * All a branch role may hold: seeing its own branch's people and records, looking after its investors and leads,
+	 * and handling its cash. Every endpoint one of these opens is limited to the viewer's branches by {@code BranchAccess}; add a permission only together with that check. Approving money and
 	 * changing balances never belong here.
 	 */
 	private static final java.util.Set<PermissionCode> ALLOWED_AT_BRANCH = java.util.EnumSet.of(USER_VIEW, ORDER_VIEW,
-			INVESTMENT_VIEW, WITHDRAWAL_VIEW, STAFF_ACCOUNT_VIEW, INVESTOR_CARE, LEAD_VIEW, LEAD_CREATE, LEAD_UPDATE);
+			INVESTMENT_VIEW, WITHDRAWAL_VIEW, STAFF_ACCOUNT_VIEW, INVESTOR_CARE, LEAD_VIEW, LEAD_CREATE, LEAD_UPDATE,
+			BRANCH_CASH_VIEW, BRANCH_CASH_MANAGE);
 
 	public static boolean isAllowedAtBranch(String code) {
 		return ALLOWED_AT_BRANCH.stream().anyMatch(p -> p.name().equals(code));

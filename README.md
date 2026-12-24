@@ -738,6 +738,16 @@ at the office address).
   Both are deleted with the investor's profile.
 - **Leads** belong to a branch (`leads.branch_id`, null is Head Office). Branch employees see only their branch's own and
   unassigned leads; giving a lead to someone at a branch moves it there.
+- **Branch cash** (package `branchcash`, `/api/v1/admin/branch-cash`): every branch, Head Office included, has a cash book
+  (`branch_cash_entries`) that is only added to; the database refuses changes, gaps and a negative balance. Cash moves
+  through `cash_movements`: funding, transfer, bank deposit, expense and correction. Head Office approves each one
+  (`BRANCH_CASH_APPROVE`) except deposits, which accounts confirm once they reach the bank (`BRANCH_DEPOSIT_CONFIRM`).
+  Employees handle only their own office's cash (`BRANCH_CASH_MANAGE`). Whoever asks does not approve, whoever approves
+  does not send, and whoever sends does not count. *Free* cash is what a branch holds less what is approved to leave.
+  Sent cash is in transit until it is counted; a different count waits for Head Office to settle it. No cash is sent to a
+  branch without a cash limit (`branches.cash_limit`). In the ledger: `BRANCH_CASH`, `CASH_IN_TRANSIT`,
+  `BRANCH_EXPENSES`, `CASH_DIFFERENCES`; reconciliation compares the first two with the books. Cash from and to investors
+  is not in these books yet.
 - **Retired roles** (`roles.retired`) keep working for those who hold them and cannot be given to anyone new. The user
   page shows what someone gains and loses before their job is changed.
 - **API.** `/api/v1/admin/branches` (`BRANCH_MANAGE` to change), `/…/branches/mine`, `/…/staff/{id}/branches`,

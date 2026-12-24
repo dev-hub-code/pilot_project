@@ -457,6 +457,23 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
 1. Amit opens **Reconciliation**. Sections with no issues are compact, and sections with issues have an amber edge
    and action links. He follows each link and clears the issue.
 
+### S6.3 Branch cash (a Branch Manager, a second branch's manager, Head Office finance)
+
+1. The Finance Manager opens **Branch Cash**, chooses a branch and saves its **Cash limit**. Before that, nobody can ask
+   for or send cash there.
+2. The Branch Manager opens **Branch Cash** and asks for cash. The Finance Manager approves it under **Cash
+   Movements**, a Finance Executive marks it as sent, from the bank with the cheque number or from Head Office's cash,
+   and the Branch Manager counts it. Only then is it in the branch's book.
+3. The Branch Manager asks to pay an expense. Once it is approved, the amount is **Reserved** and no longer **Free**.
+   They pay it and enter the bill number.
+4. They record a bank deposit with its slip number. It leaves the book at once, and an Accounts Executive confirms it.
+5. They send cash to the second branch, whose manager counts less than was sent and says why. It shows **Count
+   differs** until the Finance Manager settles it.
+6. **Reconciliation → Branch cash** agrees.
+
+**Negative checks:** asking for more than is free, using a slip number twice, approving one's own request, counting
+cash one sent, and opening another branch's book are all refused.
+
 ---
 
 ## 9. Support (any day)

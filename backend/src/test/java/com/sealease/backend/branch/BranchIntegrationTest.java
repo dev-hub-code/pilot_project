@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Branches: added by administrators, with branch employees at one or several and investors at one. */
 @IntegrationTest
-class BranchIntegrationTest {
+public class BranchIntegrationTest {
 
 	private static final String BRANCHES = "/api/v1/admin/branches";
 
@@ -242,7 +242,7 @@ class BranchIntegrationTest {
 	}
 
 	/** A new branch with a unique name, for other tests. */
-	static String createBranch(MockMvc mvc, Account admin, String name) throws Exception {
+	public static String createBranch(MockMvc mvc, Account admin, String name) throws Exception {
 		return JsonPath.read(mvc.perform(post(BRANCHES).header(HttpHeaders.AUTHORIZATION, admin.bearer())
 				.contentType(MediaType.APPLICATION_JSON).content(json(name + " " + code(), code())))
 			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");

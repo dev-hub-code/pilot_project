@@ -39,6 +39,7 @@ export interface ReconciliationReport {
   pendingRefunds: { paymentId: string; orderId: string; method: PaymentMethod; amount: Money; since: string }[];
   unmatchedReceipts: UnmatchedReceipt[];
   inTransit: { currency: string; ledger: Money; openWithdrawals: Money; matches: boolean }[];
+  branchCash: { what: "AT_BRANCHES" | "IN_TRANSIT"; ledger: Money; books: Money; matches: boolean }[];
   trialBalance: TrialBalanceLine[];
   unpostedDeposits: {
     paymentId: string;

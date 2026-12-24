@@ -43,6 +43,10 @@ export const ACCOUNT_LABEL: Record<AccountType, string> = {
   DEPOSITS_RECEIVED: "Money received for investments",
   INVESTOR_PRINCIPAL: "Investor principal",
   DEPOSITS_TO_REFUND: "Money received to refund",
+  BRANCH_CASH: "Cash at branches",
+  CASH_IN_TRANSIT: "Cash in transit",
+  BRANCH_EXPENSES: "Branch expenses",
+  CASH_DIFFERENCES: "Cash differences",
 };
 
 export const EARNINGS_BALANCE_LABEL: Record<EarningsBalance, string> = {

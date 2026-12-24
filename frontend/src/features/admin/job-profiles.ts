@@ -13,17 +13,17 @@ export interface Job {
 
 const JOBS: readonly Job[] = [
   { role: "HO_OPERATIONS_MANAGER", title: "Operations Manager", summary: "Runs branches, investors, leads and support", office: "HEAD_OFFICE" },
-  { role: "HO_FINANCE_MANAGER", title: "Finance Manager", summary: "Approves withdrawals and corrections", office: "HEAD_OFFICE" },
+  { role: "HO_FINANCE_MANAGER", title: "Finance Manager", summary: "Approves withdrawals, branch cash and corrections", office: "HEAD_OFFICE" },
   { role: "HO_PAYMENT_EXECUTIVE", title: "Payment Executive", summary: "Checks and confirms investors' payments", office: "HEAD_OFFICE" },
   { role: "HO_WITHDRAWAL_EXECUTIVE", title: "Withdrawal Executive", summary: "Reviews withdrawal requests and forwards them for approval", office: "HEAD_OFFICE" },
-  { role: "HO_FINANCE_EXECUTIVE", title: "Finance Executive", summary: "Pays approved withdrawals and payouts", office: "HEAD_OFFICE" },
-  { role: "HO_ACCOUNTS_EXECUTIVE", title: "Accounts Executive", summary: "Keeps the books and prepares corrections", office: "HEAD_OFFICE" },
+  { role: "HO_FINANCE_EXECUTIVE", title: "Finance Executive", summary: "Pays approved withdrawals and sends cash to branches", office: "HEAD_OFFICE" },
+  { role: "HO_ACCOUNTS_EXECUTIVE", title: "Accounts Executive", summary: "Keeps the books and confirms branch deposits", office: "HEAD_OFFICE" },
   { role: "HO_COMPLIANCE_EXECUTIVE", title: "Compliance Executive", summary: "Verifies identities and bank accounts", office: "HEAD_OFFICE" },
   { role: "HO_SUPPORT_EXECUTIVE", title: "Support Executive", summary: "Answers investors' tickets", office: "HEAD_OFFICE" },
   { role: "HO_AUDITOR", title: "Auditor", summary: "Sees records across the company", office: "HEAD_OFFICE" },
   { role: "SUPER_ADMIN", title: "Super Admin", summary: "Manages staff, branches, products and settings", office: "HEAD_OFFICE" },
-  { role: "BRANCH_MANAGER", title: "Branch Manager", summary: "Looks after the branch, its people and its records", office: "BRANCH" },
-  { role: "BRANCH_FINANCE_EXECUTIVE", title: "Branch Finance Executive", summary: "Looks up the branch's investors and withdrawals", office: "BRANCH" },
+  { role: "BRANCH_MANAGER", title: "Branch Manager", summary: "Looks after the branch, its people and its cash", office: "BRANCH" },
+  { role: "BRANCH_FINANCE_EXECUTIVE", title: "Branch Finance Executive", summary: "Looks up the branch's investors, withdrawals and cash", office: "BRANCH" },
   { role: "BRANCH_RELATIONSHIP_MANAGER", title: "Branch Relationship Manager", summary: "Looks after the branch's investors and leads", office: "BRANCH" },
 ];
 
@@ -42,6 +42,9 @@ const ABILITIES: readonly (readonly [permission: string, ability: string])[] = [
   ["WITHDRAWAL_REVIEW", "Review withdrawals"],
   ["WITHDRAWAL_APPROVE", "Approve withdrawals"],
   ["WITHDRAWAL_PROCESS", "Pay withdrawals"],
+  ["BRANCH_CASH_MANAGE", "Handle their own office's cash"],
+  ["BRANCH_CASH_APPROVE", "Approve branch cash and set limits"],
+  ["BRANCH_DEPOSIT_CONFIRM", "Confirm branches' bank deposits"],
   ["PAYOUT_PROCESS", "Run investor payouts"],
   ["FINANCE_VIEW", "See finance figures"],
   ["FINANCE_ADJUST", "Adjust the ledger"],

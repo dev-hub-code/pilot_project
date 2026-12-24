@@ -72,7 +72,11 @@ export type AccountType =
   | "TAX_WITHHELD"
   | "DEPOSITS_RECEIVED"
   | "INVESTOR_PRINCIPAL"
-  | "DEPOSITS_TO_REFUND";
+  | "DEPOSITS_TO_REFUND"
+  | "BRANCH_CASH"
+  | "CASH_IN_TRANSIT"
+  | "BRANCH_EXPENSES"
+  | "CASH_DIFFERENCES";
 export type Direction = "DEBIT" | "CREDIT";
 
 export interface LedgerAccount {

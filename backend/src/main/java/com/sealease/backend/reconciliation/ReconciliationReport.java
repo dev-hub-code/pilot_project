@@ -15,7 +15,7 @@ import java.util.UUID;
 public record ReconciliationReport(Instant generatedAt, int issues, List<PayoutEvent> payoutEvents,
 		List<StuckWithdrawal> stuckWithdrawals, List<PendingRefund> pendingRefunds,
 		List<UnmatchedReceiptResponse> unmatchedReceipts, List<InTransit> inTransit, List<TrialBalanceLine> trialBalance,
-		List<UnpostedDeposit> unpostedDeposits) {
+		List<UnpostedDeposit> unpostedDeposits, List<BranchCashCheck> branchCash) {
 
 	/** A payout-provider event that could not be applied automatically (recent ones). */
 	public record PayoutEvent(UUID id, String eventId, String eventType, String outcome, String providerReference,
@@ -32,6 +32,10 @@ public record ReconciliationReport(Instant generatedAt, int issues, List<PayoutE
 
 	/** The ledger's withdrawals in transit against the open withdrawals that reserved money. */
 	public record InTransit(String currency, MoneyResponse ledger, MoneyResponse openWithdrawals, boolean matches) {
+	}
+
+	/** The ledger's cash at branches, or in transit, against the branches' cash books and open cash movements. */
+	public record BranchCashCheck(String what, MoneyResponse ledger, MoneyResponse books, boolean matches) {
 	}
 
 	/** A payment settled (or refunded) since deposits are posted to the ledger, without its posting. */

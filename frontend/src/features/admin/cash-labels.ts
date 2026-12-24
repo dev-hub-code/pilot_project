@@ -1,0 +1,23 @@
+import type { StatusTone } from "@/components/ui/status-badge";
+import type { CashKind, CashStatus } from "@/types/branch-cash";
+
+export const CASH_KIND: Record<CashKind, string> = {
+  FUNDING: "Cash from Head Office",
+  TRANSFER: "Transfer",
+  BANK_DEPOSIT: "Bank deposit",
+  EXPENSE: "Expense",
+  ADJUSTMENT: "Correction",
+};
+
+export const CASH_STATUS: Record<CashStatus, { label: string; tone: StatusTone }> = {
+  REQUESTED: { label: "Needs approval", tone: "warning" },
+  APPROVED: { label: "Approved", tone: "success" },
+  IN_TRANSIT: { label: "In transit", tone: "warning" },
+  MISMATCH: { label: "Count differs", tone: "danger" },
+  COMPLETED: { label: "Completed", tone: "success" },
+  RETURNED: { label: "Came back", tone: "neutral" },
+  REJECTED: { label: "Rejected", tone: "danger" },
+  CANCELLED: { label: "Cancelled", tone: "neutral" },
+};
+
+export const EXPENSE_CATEGORIES = ["OFFICE", "UTILITIES", "MAINTENANCE", "TRAVEL", "ADMINISTRATION", "OTHER"] as const;
