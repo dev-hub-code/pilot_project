@@ -40,6 +40,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { id: "payouts", label: "Investor Payouts", href: "/platform/payouts", icon: "coins", category: "Finance", requires: [P.FINANCE_VIEW, P.PAYOUT_PROCESS, P.PAYOUT_VIEW] },
   { id: "commissions", label: "Referral Commissions", href: "/platform/referrals", icon: "percent", category: "Finance", requires: [P.FINANCE_VIEW] },
   { id: "branch-cash", label: "Branch Cash", href: "/platform/branch-cash", icon: "coins", category: "Finance", requires: [P.BRANCH_CASH_VIEW] },
+  { id: "cash-desk", label: "Cash Desk", href: "/platform/branch-cash/desk", icon: "card", category: "Finance", requires: [P.BRANCH_CASH_DESK] },
   { id: "cash-movements", label: "Cash Movements", href: "/platform/branch-cash/movements", icon: "wallet", category: "Finance", requires: [P.BRANCH_CASH_VIEW] },
   { id: "ledger", label: "Financial Ledger", href: "/platform/ledger", icon: "book", category: "Finance", requires: [P.FINANCE_VIEW, P.LEDGER_VIEW] },
   { id: "reconciliation", label: "Reconciliation", href: "/platform/reconciliation", icon: "scale", category: "Finance", requires: [P.FINANCE_VIEW] },

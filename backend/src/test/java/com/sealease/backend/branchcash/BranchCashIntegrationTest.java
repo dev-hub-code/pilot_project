@@ -224,7 +224,7 @@ class BranchCashIntegrationTest {
 		// Head Office does not act for the branch, whoever it is.
 		ask(sender, "EXPENSE", satara, "1", ",\"category\":\"OFFICE\"").andExpect(status().isForbidden());
 		act(admin, expense, "send", "{\"reference\":\"B\"}").andExpect(status().isForbidden());
-		as(manager, put(CASH + "/{id}/limit", satara), "{\"limit\":\"9\"}").andExpect(status().isForbidden());
+		as(manager, put(CASH + "/{id}/settings", satara), "{\"limit\":\"9\"}").andExpect(status().isForbidden());
 		as(approver, get(CASH)).andExpect(jsonPath("$[*].branchId", hasItem(pune)));
 		// A branch with cash or unfinished movements stays active.
 		as(admin, post("/api/v1/admin/branches/{id}/deactivate", satara)).andExpect(status().is4xxClientError());
@@ -292,7 +292,7 @@ class BranchCashIntegrationTest {
 	}
 
 	private void limit(String branch, String amount) throws Exception {
-		as(approver, put(CASH + "/{id}/limit", branch), "{\"limit\":\"" + amount + "\"}").andExpect(status().isNoContent());
+		as(approver, put(CASH + "/{id}/settings", branch), "{\"limit\":\"" + amount + "\"}").andExpect(status().isNoContent());
 	}
 
 	private String bankSource() {
@@ -335,7 +335,7 @@ class BranchCashIntegrationTest {
 
 	private void reconciles() throws Exception {
 		as(admin, get("/api/v1/admin/reconciliation")).andExpect(status().isOk())
-			.andExpect(jsonPath("$.branchCash[*].matches", contains(true, true)));
+			.andExpect(jsonPath("$.branchCash[*].matches", contains(true, true, true)));
 	}
 
 	private Account branchStaff(String role, String branch) throws Exception {

@@ -76,7 +76,8 @@ export type AccountType =
   | "BRANCH_CASH"
   | "CASH_IN_TRANSIT"
   | "BRANCH_EXPENSES"
-  | "CASH_DIFFERENCES";
+  | "CASH_DIFFERENCES"
+  | "CASH_TO_CONFIRM";
 export type Direction = "DEBIT" | "CREDIT";
 
 export interface LedgerAccount {

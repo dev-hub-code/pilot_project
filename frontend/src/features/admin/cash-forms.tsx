@@ -5,12 +5,12 @@ import { FormFeedback } from "@/components/ui/form-feedback";
 import { SelectField } from "@/components/ui/select-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField } from "@/components/ui/text-field";
-import type { CashAction, CashBankAccount, CashKind, CashMovement } from "@/types/branch-cash";
+import type { CashAction, CashBankAccount, CashKind, CashMovement, CashPosition, DeskItem, DeskKind } from "@/types/branch-cash";
 import { humanize } from "@/utils/format";
 import { currencyLabel, formatMoney } from "@/utils/money";
 import type { FormState } from "@/validators/form-state";
-import { cashMovementAction, requestCashAction, setCashLimitAction } from "./cash-actions";
-import { EXPENSE_CATEGORIES } from "./cash-labels";
+import { cashDeskAction, cashMovementAction, requestCashAction, saveCashSettingsAction } from "./cash-actions";
+import { EXPENSE_CATEGORIES, IDENTITY_LABEL } from "./cash-labels";
 
 interface RequestFormProps {
   branchId: string;
@@ -20,7 +20,9 @@ interface RequestFormProps {
   bankAccounts: CashBankAccount[];
 }
 
-const HINT: Record<CashKind, string> = {
+type RequestKind = Exclude<CashKind, DeskKind>;
+
+const HINT: Record<RequestKind, string> = {
   FUNDING: "Head Office approves it and sends the cash. You count it when it arrives.",
   TRANSFER: "Head Office approves it, then you send the cash and the other branch counts it.",
   BANK_DEPOSIT: "Record it after paying the cash in. It leaves your book now; accounts confirm it reached the bank.",
@@ -31,14 +33,14 @@ const HINT: Record<CashKind, string> = {
 /** Asks for a movement of the branch's own cash, or records a deposit. */
 export function CashRequestForm({ branchId, headOffice, idempotencyKey, otherBranches, bankAccounts }: RequestFormProps) {
   const [state, action] = useActionState<FormState, FormData>(requestCashAction.bind(null, branchId, idempotencyKey), {});
-  const [kind, setKind] = useState<CashKind>("FUNDING");
+  const [kind, setKind] = useState<RequestKind>("FUNDING");
   const v = state.values ?? {};
   const e = state.fieldErrors ?? {};
   return (
     <form action={action} className="space-y-4" noValidate>
       <FormFeedback state={state} />
       <div className="space-y-1.5">
-        <SelectField label="What" name="kind" value={kind} onChange={(event) => setKind(event.target.value as CashKind)} options={[
+        <SelectField label="What" name="kind" value={kind} onChange={(event) => setKind(event.target.value as RequestKind)} options={[
           { value: "FUNDING", label: headOffice ? "Take cash from the bank" : "Ask for cash" },
           { value: "TRANSFER", label: headOffice ? "Send cash to a branch" : "Send cash to another branch or Head Office" },
           { value: "BANK_DEPOSIT", label: "Record a bank deposit" },
@@ -67,15 +69,61 @@ export function CashRequestForm({ branchId, headOffice, idempotencyKey, otherBra
   );
 }
 
-export function CashLimitForm({ branchId, limit }: { branchId: string; limit?: string }) {
-  const [state, action] = useActionState<FormState, FormData>(setCashLimitAction.bind(null, branchId), {});
+export function CashSettingsForm({ position: p }: { position: CashPosition }) {
+  const [state, action] = useActionState<FormState, FormData>(saveCashSettingsAction.bind(null, p.branchId), {});
+  const v = state.values;
+  const e = state.fieldErrors ?? {};
+  const checked = (name: "collections" | "payouts") => (v ? v[name] === "on" : p[name]);
   return (
-    <form action={action} className="space-y-3" noValidate>
+    <form action={action} className="space-y-4" noValidate>
       <FormFeedback state={state} />
       <TextField label={currencyLabel("Most cash it may hold")} name="limit" inputMode="decimal" autoComplete="off"
-        defaultValue={state.values?.limit ?? limit} error={state.fieldErrors?.limit} hint="While this is empty, no cash can be sent here." />
-      <SubmitButton variant="secondary">Save limit</SubmitButton>
+        defaultValue={v?.limit ?? p.limit?.amount} error={e.limit} hint="While this is empty, no cash can be sent here." />
+      <TextField label={currencyLabel("Most cash per investor in a day")} name="investorDailyLimit" inputMode="decimal" autoComplete="off"
+        defaultValue={v?.investorDailyLimit ?? p.investorDailyLimit?.amount} error={e.investorDailyLimit}
+        hint="Counted separately for cash taken and cash paid." />
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">This branch</legend>
+        {([["collections", "Takes its investors' cash"], ["payouts", "Pays its investors in cash"]] as const).map(([name, label]) => (
+          <label key={name} className="flex min-h-9 items-center gap-3 text-sm">
+            <input key={String(checked(name))} type="checkbox" name={name} defaultChecked={checked(name)} className="size-4 accent-gold" /> {label}
+          </label>
+        ))}
+      </fieldset>
+      <SubmitButton variant="secondary">Save settings</SubmitButton>
     </form>
+  );
+}
+
+const DESK_LABEL: Record<DeskKind, string> = { INVESTOR_IN: "Receive cash", INVESTOR_OUT: "Pay cash", INVESTOR_REFUND: "Hand back cash" };
+
+/** Receives, pays or hands back one investor's cash, closed until chosen. */
+export function CashDeskForm({ branchId, item }: { branchId: string; item: DeskItem }) {
+  const [state, action] = useActionState<FormState, FormData>(cashDeskAction.bind(null, branchId, item.kind, item.id), {});
+  const v = state.values ?? {};
+  const e = state.fieldErrors ?? {};
+  const id = (name: string) => `${item.id}-${name}`;
+  const amount = formatMoney(item.amount);
+  const receiving = item.kind === "INVESTOR_IN";
+  return (
+    <details open={Boolean(state.error || state.fieldErrors) || undefined} className="w-full">
+      <summary className="inline-flex min-h-9 cursor-pointer items-center text-sm font-medium text-gold-text">{DESK_LABEL[item.kind]}…</summary>
+      <form action={action} className="mt-2 max-w-md space-y-3" noValidate>
+        <FormFeedback state={state} />
+        {receiving
+          ? <TextField id={id("amount")} label={currencyLabel("Cash counted")} name="amount" inputMode="decimal" autoComplete="off"
+              defaultValue={v.amount} error={e.amount} hint={`Take exactly ${amount}.`} />
+          : <SelectField id={id("identity")} label="Identity checked" name="identity" placeholder="Choose what they showed"
+              defaultValue={v.identity ?? ""} error={e.identity}
+              options={Object.entries(IDENTITY_LABEL).map(([value, label]) => ({ value, label }))} />}
+        <TextField id={id("note")} label="Note (optional)" name="note" maxLength={500} defaultValue={v.note} />
+        <SubmitButton confirm={receiving
+          ? `Have you received ${amount} from ${item.investor}? It goes into the cash book now and cannot be changed.`
+          : `Have you handed ${amount} to ${item.investor}? It leaves the cash book now and cannot be changed.`}>
+          {DESK_LABEL[item.kind]}
+        </SubmitButton>
+      </form>
+    </details>
   );
 }
 

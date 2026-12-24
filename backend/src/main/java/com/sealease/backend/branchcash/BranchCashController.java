@@ -4,7 +4,7 @@ import com.sealease.backend.branchcash.BranchCash.BankAccount;
 import com.sealease.backend.branchcash.BranchCash.Book;
 import com.sealease.backend.branchcash.BranchCash.CountRequest;
 import com.sealease.backend.branchcash.BranchCash.Destination;
-import com.sealease.backend.branchcash.BranchCash.LimitRequest;
+import com.sealease.backend.branchcash.BranchCash.SettingsRequest;
 import com.sealease.backend.branchcash.BranchCash.Movement;
 import com.sealease.backend.branchcash.BranchCash.MovementRequest;
 import com.sealease.backend.branchcash.BranchCash.NoteRequest;
@@ -60,11 +60,12 @@ public class BranchCashController {
 		return cash.book(viewer, branchId, day);
 	}
 
-	@PutMapping("/{branchId}/limit")
+	/** Its limits, and whether it takes and pays investors' cash. */
+	@PutMapping("/{branchId}/settings")
 	@PreAuthorize("hasAuthority('BRANCH_CASH_APPROVE')")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void setLimit(AuthenticatedUser actor, @PathVariable UUID branchId, @Valid @RequestBody LimitRequest request) {
-		cash.setLimit(actor, branchId, request.limit());
+	public void saveSettings(AuthenticatedUser actor, @PathVariable UUID branchId, @Valid @RequestBody SettingsRequest request) {
+		cash.saveSettings(actor, branchId, request);
 	}
 
 	/** The company accounts cash can be paid into or taken out of. */

@@ -34,7 +34,7 @@ public record ReconciliationReport(Instant generatedAt, int issues, List<PayoutE
 	public record InTransit(String currency, MoneyResponse ledger, MoneyResponse openWithdrawals, boolean matches) {
 	}
 
-	/** The ledger's cash at branches, or in transit, against the branches' cash books and open cash movements. */
+	/** The ledger's cash at branches, in transit or waiting for confirmation, against the cash books, movements and payments. */
 	public record BranchCashCheck(String what, MoneyResponse ledger, MoneyResponse books, boolean matches) {
 	}
 

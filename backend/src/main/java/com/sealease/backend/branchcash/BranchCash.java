@@ -30,7 +30,13 @@ public final class BranchCash {
 		BANK_DEPOSIT("Deposit into the bank"),
 		EXPENSE("Branch expense"),
 		/** Opening cash, or cash found missing or over. */
-		ADJUSTMENT("Correction");
+		ADJUSTMENT("Correction"),
+		/** An investor paid for an order; Head Office confirms it afterwards. */
+		INVESTOR_IN("Received from an investor"),
+		/** An approved withdrawal handed to the investor. */
+		INVESTOR_OUT("Paid to an investor"),
+		/** Cash taken for an order and handed back, as Head Office allowed. */
+		INVESTOR_REFUND("Handed back to an investor");
 
 		private final String label;
 
@@ -40,6 +46,11 @@ public final class BranchCash {
 
 		public String label() {
 			return label;
+		}
+
+		/** Recorded at the cash desk, never asked for as a movement. */
+		public boolean isInvestorCash() {
+			return this == INVESTOR_IN || this == INVESTOR_OUT || this == INVESTOR_REFUND;
 		}
 	}
 
@@ -62,10 +73,18 @@ public final class BranchCash {
 		APPROVE, REJECT, CANCEL, SEND, PAY, COUNT, CONFIRM, RESOLVE
 	}
 
-	/** A branch's cash now. {@code free} is {@code onHand} less what is approved to leave but has not left yet. */
+	/**
+	 * A branch's cash now.
+	 *
+	 * @param reserved approved to leave the branch, and still there
+	 * @param owed     approved payouts its investors have not collected, and cash to hand back to them
+	 * @param free     {@code onHand} less both; negative when the branch is short
+	 * @param serves   the viewer takes and pays investors' cash here
+	 */
 	public record Position(UUID branchId, String branch, boolean headOffice, boolean active, MoneyResponse onHand,
-			MoneyResponse reserved, MoneyResponse free, MoneyResponse arriving, MoneyResponse limit, boolean overLimit,
-			long openMovements, boolean operates) {
+			MoneyResponse reserved, MoneyResponse owed, MoneyResponse free, MoneyResponse arriving, MoneyResponse limit,
+			boolean overLimit, boolean collections, boolean payouts, MoneyResponse investorDailyLimit, long openMovements,
+			boolean operates, boolean serves) {
 	}
 
 	/** One day of a branch's cash book. */
@@ -135,8 +154,46 @@ public final class BranchCash {
 			@NotBlank @Size(max = 500) String note) {
 	}
 
-	/** @param limit the most cash the branch may hold; null stops cash being sent there */
-	public record LimitRequest(@DecimalMin("1") @Digits(integer = 13, fraction = 2) BigDecimal limit) {
+	/**
+	 * @param limit              the most cash the branch may hold; null stops cash being sent there
+	 * @param investorDailyLimit the most cash taken from, or paid to, one investor in a day
+	 * @param collections        the branch takes its investors' cash
+	 * @param payouts            the branch pays its investors' cash withdrawals
+	 */
+	public record SettingsRequest(@DecimalMin("1") @Digits(integer = 13, fraction = 2) BigDecimal limit,
+			@DecimalMin("1") @Digits(integer = 13, fraction = 2) BigDecimal investorDailyLimit, Boolean collections,
+			Boolean payouts) {
+	}
+
+	/** Stored by name: never rename. What the investor showed at the desk. */
+	public enum Identity {
+		PAN, AADHAAR, PASSPORT, DRIVING_LICENCE, VOTER_ID
+	}
+
+	/**
+	 * Something to do at the cash desk now.
+	 *
+	 * @param id        the payment (to take or hand back cash) or the withdrawal (to pay)
+	 * @param reference what the investor quotes: the payment's or withdrawal's number
+	 * @param document  the order, or the receipt the cash was taken on
+	 * @param blocked   why it cannot be done yet; null when it can
+	 */
+	public record DeskItem(Kind kind, UUID id, String reference, String document, UUID investorId, String investorCode,
+			String investor, MoneyResponse amount, Instant since, String blocked) {
+	}
+
+	/** Cash that changed hands with an investor. */
+	public record DeskRecord(UUID id, String reference, Kind kind, String branch, UUID investorId, String investorCode,
+			String investor, String document, MoneyResponse amount, Identity identity, String note, String by, Instant at) {
+	}
+
+	/** @param amount what was counted: exactly the amount due */
+	public record TakeCashRequest(@NotNull @DecimalMin("0.01") @Digits(integer = 13, fraction = 2) BigDecimal amount,
+			@Size(max = 500) String note) {
+	}
+
+	/** @param identity what the investor showed */
+	public record HandOverRequest(@NotNull Identity identity, @Size(max = 500) String note) {
 	}
 
 }

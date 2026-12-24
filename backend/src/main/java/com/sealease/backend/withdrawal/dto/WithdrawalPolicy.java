@@ -7,7 +7,7 @@ import java.math.BigDecimal;
  * withdraws every balance at least {@code minimumAmount} into a bank sheet or a cash sheet.
  *
  * @param minimumAmount a run withdraws an investor's balances only when they come to at least this
- * @param officeAddress where cash is collected; {@code officeHours} when
+ * @param officeAddress where cash is collected: the investor's own branch when it pays cash, else the office; {@code officeHours} when
  */
 public record WithdrawalPolicy(BigDecimal minimumAmount, String officeAddress, String officeHours) {
 }

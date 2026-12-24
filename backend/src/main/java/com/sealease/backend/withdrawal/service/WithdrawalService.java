@@ -3,6 +3,7 @@ package com.sealease.backend.withdrawal.service;
 import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.audit.AuditService;
 import com.sealease.backend.bankaccount.service.BankAccountService;
+import com.sealease.backend.branch.service.InvestorCashBranches;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
@@ -66,13 +67,15 @@ public class WithdrawalService {
 	private final AuditService audit;
 	private final WithdrawalSettingsService settings;
 	private final OfficeProperties office;
+	private final InvestorCashBranches cashBranches;
 	private final MoneyProperties money;
 	private final Clock clock;
 
 	public WithdrawalService(WithdrawalRepository withdrawals, BankAccountService bankAccounts,
 			UserAccountService accounts, UserProfileService profiles, LedgerService ledger, OutboxPublisher outbox,
 			AuditService audit, WithdrawalSettingsService settings, OfficeProperties office,
-			MoneyProperties money, Clock clock) {
+			InvestorCashBranches cashBranches, MoneyProperties money, Clock clock) {
+		this.cashBranches = cashBranches;
 		this.withdrawals = withdrawals;
 		this.bankAccounts = bankAccounts;
 		this.accounts = accounts;
@@ -86,8 +89,9 @@ public class WithdrawalService {
 		this.clock = clock;
 	}
 
-	public WithdrawalPolicy policy() {
-		return new WithdrawalPolicy(settings.minimumAmount(), office.address(), office.hours());
+	public WithdrawalPolicy policy(UUID userId) {
+		String address = cashBranches.paying(userId).map(b -> b.name() + "\n" + b.address()).orElse(office.address());
+		return new WithdrawalPolicy(settings.minimumAmount(), address, office.hours());
 	}
 
 	/**

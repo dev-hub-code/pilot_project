@@ -12,7 +12,7 @@ export function PaymentDecision({ payment: p, viewerId }: { payment: Payment; vi
       <div className="grid gap-6 lg:grid-cols-2">
         <ConfirmTransferForm paymentId={p.id} amountDue={p.amount.amount} currency={p.amount.currency}
           defaultReference={p.deposit?.reference ?? p.receiptNumber ?? undefined} officeCash={p.method === "OFFICE_CASH"} />
-        {p.status === "PENDING" && <RejectPaymentForm paymentId={p.id} />}
+        {p.status === "PENDING" && <RejectPaymentForm paymentId={p.id} cashBranch={p.cashBranch} />}
       </div>
     </ReviewAssignment>
   );

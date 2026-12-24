@@ -27,13 +27,23 @@ class DepositLedger {
 		this.ledger = ledger;
 	}
 
+	/** A branch took the cash; Head Office has yet to confirm it. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	void takenAtBranch(Payment payment, UUID actorId) {
+		ledger.post(TransactionType.INVESTOR_CASH_RECEIVED, payment.getId().toString(),
+				"Cash taken at a branch · payment " + payment.getId(), actorId,
+				List.of(Posting.debit(AccountType.BRANCH_CASH, null, payment.amount()),
+						Posting.credit(AccountType.CASH_TO_CONFIRM, null, payment.amount())));
+	}
+
 	/** The money arrived: it paid for the order ({@code accepted}), or it is held to be refunded. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	void received(Payment payment, Money received, boolean accepted, UUID actorId) {
 		Money amount = received != null && received.isPositive() ? received : payment.amount();
 		ledger.post(TransactionType.DEPOSIT_RECEIVED, payment.getId().toString(),
 				(accepted ? "Investment paid" : "Received, to refund") + " · payment " + payment.getId(), actorId,
-				List.of(Posting.debit(AccountType.DEPOSITS_RECEIVED, null, amount),
+				List.of(Posting.debit(payment.isCashAtBranch() ? AccountType.CASH_TO_CONFIRM : AccountType.DEPOSITS_RECEIVED, null,
+						amount),
 						Posting.credit(accepted ? AccountType.INVESTOR_PRINCIPAL : AccountType.DEPOSITS_TO_REFUND, null,
 								amount)));
 	}
@@ -48,7 +58,8 @@ class DepositLedger {
 				ledger.post(TransactionType.DEPOSIT_REFUNDED, payment.getId().toString(),
 						"Refunded · payment " + payment.getId(), actorId,
 						List.of(Posting.debit(AccountType.DEPOSITS_TO_REFUND, null, amount),
-								Posting.credit(AccountType.DEPOSITS_RECEIVED, null, amount))));
+								Posting.credit(payment.isCashAtBranch() ? AccountType.BRANCH_CASH : AccountType.DEPOSITS_RECEIVED,
+										null, amount))));
 	}
 
 }

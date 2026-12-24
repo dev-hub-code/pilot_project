@@ -134,7 +134,8 @@ public class DashboardController {
 			tasks.add(task("bank-payments", "Bank payments to verify", false, "/platform/payments?view=bank", "task_assignee_id", me,
 					"payments WHERE status = 'PENDING' AND method = 'BANK_TRANSFER' AND deposit_submitted_at IS NOT NULL AND user_id <> ?", me));
 			tasks.add(task("cash-payments", "Cash payments to confirm", false, "/platform/payments?view=office", "task_assignee_id", me,
-					"payments WHERE status = 'PENDING' AND method = 'OFFICE_CASH' AND receipt_submitted_at IS NOT NULL AND user_id <> ?", me));
+					"payments WHERE status = 'PENDING' AND method = 'OFFICE_CASH' AND receipt_submitted_at IS NOT NULL "
+							+ "AND user_id <> ? AND cash_received_by IS DISTINCT FROM ?", me, me));
 		}
 		boolean reviews = may(viewer, PermissionCode.WITHDRAWAL_REVIEW);
 		boolean approves = may(viewer, PermissionCode.WITHDRAWAL_APPROVE);
@@ -198,7 +199,8 @@ public class DashboardController {
 		boolean handles = may(viewer, PermissionCode.BRANCH_CASH_MANAGE);
 		boolean approves = may(viewer, PermissionCode.BRANCH_CASH_APPROVE);
 		boolean confirms = may(viewer, PermissionCode.BRANCH_DEPOSIT_CONFIRM);
-		if (!handles && !approves && !confirms) {
+		boolean serves = may(viewer, PermissionCode.BRANCH_CASH_DESK);
+		if (!handles && !approves && !confirms && !serves) {
 			return;
 		}
 		String page = "/platform/branch-cash/movements";
@@ -212,11 +214,21 @@ public class DashboardController {
 			tasks.add(task("branch-cash-deposits", "Branch bank deposits to confirm", false, page, null, me,
 					"cash_movements WHERE status = 'IN_TRANSIT' AND kind = 'BANK_DEPOSIT' AND sent_by <> ?", me));
 		}
+		Set<UUID> limit = access.limitOf(viewer);
+		UUID[] own = limit == null
+				? jdbc.queryForList("SELECT id FROM branches WHERE head_office", UUID.class).toArray(UUID[]::new)
+				: limit.toArray(UUID[]::new);
+		if (serves) {
+			String desk = "/platform/branch-cash/desk";
+			tasks.add(task("cash-desk-pay", "Approved cash to pay investors", false, desk, null, me, """
+					withdrawals w JOIN investor_branches ib ON ib.user_id = w.user_id AND ib.to_at IS NULL
+					JOIN branches b ON b.id = ib.branch_id AND b.cash_payouts
+					WHERE w.payout_method = 'OFFICE_CASH' AND b.id = ANY (?)
+					  AND (w.status = 'PROCESSING' OR (w.status = 'APPROVED' AND w.origin = 'REQUESTED'))""", (Object) own));
+			tasks.add(task("cash-desk-refund", "Cash to hand back to investors", false, desk, null, me,
+					"payments WHERE status = 'REFUND_REQUIRED' AND refund_authorized_by <> ? AND cash_branch_id = ANY (?)", me, own));
+		}
 		if (handles) {
-			Set<UUID> limit = access.limitOf(viewer);
-			UUID[] own = limit == null
-					? jdbc.queryForList("SELECT id FROM branches WHERE head_office", UUID.class).toArray(UUID[]::new)
-					: limit.toArray(UUID[]::new);
 			tasks.add(task("branch-cash-send", "Approved cash to send or pay", false, page, null, me,
 					"cash_movements WHERE status = 'APPROVED' AND decided_by <> ? AND (from_branch_id = ANY (?)"
 							+ (limit == null ? " OR kind = 'FUNDING')" : ")"), me, own));

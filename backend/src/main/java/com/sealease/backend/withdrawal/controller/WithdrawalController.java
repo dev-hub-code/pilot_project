@@ -73,8 +73,8 @@ public class WithdrawalController {
 	}
 
 	@GetMapping("/policy")
-	public WithdrawalPolicy policy() {
-		return withdrawals.policy();
+	public WithdrawalPolicy policy(AuthenticatedUser investor) {
+		return withdrawals.policy(investor.userId());
 	}
 
 	@GetMapping

@@ -59,6 +59,20 @@ public class CashBook {
 				branchId);
 	}
 
+	/** What the branch still has to hand to investors: approved cash payouts, when it pays them, and cash to give back. */
+	@Transactional(readOnly = true)
+	public Money owed(UUID branchId) {
+		return amount("""
+				SELECT coalesce((SELECT sum(w.net_amount) FROM withdrawals w
+				                 JOIN investor_branches ib ON ib.user_id = w.user_id AND ib.to_at IS NULL
+				                 JOIN branches b ON b.id = ib.branch_id AND b.cash_payouts
+				                 WHERE b.id = branch.id AND w.payout_method = 'OFFICE_CASH'
+				                   AND w.status IN ('APPROVED', 'BATCHED', 'PROCESSING')), 0)
+				     + coalesce((SELECT sum(p.amount) FROM payments p
+				                 WHERE p.cash_branch_id = branch.id AND p.status = 'REFUND_REQUIRED'), 0)
+				FROM branches branch WHERE branch.id = ?""", branchId);
+	}
+
 	/** Approved for the branch or on its way, and not counted in yet. */
 	@Transactional(readOnly = true)
 	public Money arriving(UUID branchId) {
@@ -67,10 +81,10 @@ public class CashBook {
 				WHERE to_branch_id = ? AND status IN ('APPROVED', 'IN_TRANSIT', 'MISMATCH')""", branchId);
 	}
 
-	/** Adds a line to today's book. The caller holds the branch's {@link #lock}. */
+	/** Adds a line to today's book, for a movement or for cash of an investor. The caller holds the {@link #lock}. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void add(UUID branchId, Kind kind, boolean cashIn, Money amount, String reference, String particulars,
-			UUID movementId, UUID actorId) {
+			UUID sourceId, UUID actorId) {
 		Money before = onHand(branchId);
 		if (!cashIn && amount.isGreaterThan(before)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
@@ -79,10 +93,10 @@ public class CashBook {
 		Money after = cashIn ? before.plus(amount) : before.minus(amount);
 		jdbc.update("""
 				INSERT INTO branch_cash_entries (branch_id, seq, day, kind, cash_in, amount, balance_after, currency, reference,
-				                                 particulars, movement_id, created_by, created_at)
+				                                 particulars, %s, created_by, created_at)
 				VALUES (?, coalesce((SELECT max(seq) FROM branch_cash_entries WHERE branch_id = ?), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?,
-				        ?, ?, ?)""", branchId, branchId, today(), kind.name(), cashIn, amount.amount(), after.amount(),
-				amount.currency().getCurrencyCode(), reference, particulars, movementId, actorId,
+				        ?, ?, ?)""".formatted(kind.isInvestorCash() ? "investor_cash_id" : "movement_id"), branchId, branchId, today(), kind.name(), cashIn, amount.amount(), after.amount(),
+				amount.currency().getCurrencyCode(), reference, particulars, sourceId, actorId,
 				Timestamp.from(clock.instant()));
 	}
 

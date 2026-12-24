@@ -459,7 +459,7 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
 
 ### S6.3 Branch cash (a Branch Manager, a second branch's manager, Head Office finance)
 
-1. The Finance Manager opens **Branch Cash**, chooses a branch and saves its **Cash limit**. Before that, nobody can ask
+1. The Finance Manager opens **Branch Cash**, chooses a branch and saves the **Most cash it may hold** under **Settings**. Before that, nobody can ask
    for or send cash there.
 2. The Branch Manager opens **Branch Cash** and asks for cash. The Finance Manager approves it under **Cash
    Movements**, a Finance Executive marks it as sent, from the bank with the cheque number or from Head Office's cash,
@@ -473,6 +473,26 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
 
 **Negative checks:** asking for more than is free, using a slip number twice, approving one's own request, counting
 cash one sent, and opening another branch's book are all refused.
+
+### S6.4 Investors' cash at a branch (a Branch Finance Executive, Head Office finance, a network investor)
+
+1. The Finance Manager opens the branch under **Branch Cash**, sets both limits and ticks **Takes its investors' cash**
+   and **Pays its investors in cash**.
+2. An investor of that branch chooses **Pay in cash** on an order. The page shows the branch's address and asks for no
+   receipt number.
+3. The Branch Finance Executive opens **Cash Desk**, finds the investor under **To receive**, enters the cash counted and
+   prints the `CR-` receipt. The amount is in the cash book at once; the order is still not confirmed.
+4. A Payment Executive opens **Payments → Cash expected**, sees the branch, the receipt and who took the cash, and
+   confirms it. The order is confirmed.
+5. For another order they reject the payment instead. The cash stays in the book under **Owed to investors**. Finance asks
+   for the refund on the order, a second person approves it, and only then can the desk hand the cash back.
+6. An approved cash withdrawal appears under **To pay**. The Branch Finance Executive checks identity, pays it and prints
+   the `CP-` receipt.
+7. **Reconciliation → Branch cash** agrees.
+
+**Negative checks:** taking a different amount, going over the investor's daily limit, paying more than the branch has,
+confirming cash one took, handing back cash before the refund is approved, marking a branch's payout paid from Head
+Office, and serving another branch's investor are all refused.
 
 ---
 

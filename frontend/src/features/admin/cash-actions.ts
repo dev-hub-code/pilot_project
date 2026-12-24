@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { failureState } from "@/lib/server/action-errors";
 import { authFetch } from "@/lib/server/auth/session";
-import type { CashAction } from "@/types/branch-cash";
+import type { CashAction, DeskKind, DeskRecord } from "@/types/branch-cash";
 import type { FormState } from "@/validators/form-state";
 import { idempotencyKeySchema } from "@/validators/order";
 
@@ -86,14 +87,50 @@ export async function cashMovementAction(movementId: string, action: CashAction,
   return { success: "Done." };
 }
 
-export async function setCashLimitAction(branchId: string, _p: FormState, formData: FormData): Promise<FormState> {
+/** The branch's limits, and whether it takes and pays its investors' cash. */
+export async function saveCashSettingsAction(branchId: string, _p: FormState, formData: FormData): Promise<FormState> {
   const v = values(formData);
-  if (v.limit && !isAmount(v.limit)) return { fieldErrors: { limit: "Enter an amount, or leave it empty" }, values: v };
+  const collections = v.collections === "on";
+  const payouts = v.payouts === "on";
+  const fieldErrors: Record<string, string> = {};
+  for (const name of ["limit", "investorDailyLimit"]) {
+    if (v[name] ? !isAmount(v[name]) : collections || payouts) {
+      fieldErrors[name] = v[name] ? "Enter an amount, or leave it empty" : "Needed to take or pay investors' cash";
+    }
+  }
+  if (Object.keys(fieldErrors).length > 0) return { fieldErrors, values: v };
   try {
-    await authFetch(`${API}/${encodeURIComponent(branchId)}/limit`, { method: "PUT", json: { limit: v.limit || null } });
+    await authFetch(`${API}/${encodeURIComponent(branchId)}/settings`, {
+      method: "PUT",
+      json: { limit: v.limit || null, investorDailyLimit: v.investorDailyLimit || null, collections, payouts },
+    });
   } catch (error) {
     return failureState(error, v);
   }
   refresh();
-  return { success: v.limit ? "Limit saved." : "Limit removed: no cash can be sent here." };
+  return { success: "Settings saved." };
+}
+
+const DESK: Record<DeskKind, { path: string; done: string }> = {
+  INVESTOR_IN: { path: "payments/$/take", done: "Cash received" },
+  INVESTOR_OUT: { path: "withdrawals/$/pay", done: "Cash paid" },
+  INVESTOR_REFUND: { path: "payments/$/hand-back", done: "Cash handed back" },
+};
+
+/** Takes an investor's cash, pays them, or hands cash back. The backend does each once, so a retry is safe. */
+export async function cashDeskAction(branchId: string, kind: DeskKind, itemId: string, _p: FormState, formData: FormData): Promise<FormState> {
+  const v = values(formData);
+  if (kind === "INVESTOR_IN" && !isAmount(v.amount)) return { fieldErrors: { amount: "Enter the amount you counted" }, values: v };
+  if (kind !== "INVESTOR_IN" && !v.identity) return { fieldErrors: { identity: "Choose what the investor showed" }, values: v };
+  const step = DESK[kind];
+  let record: DeskRecord;
+  try {
+    record = await authFetch<DeskRecord>(
+      `${API}/${encodeURIComponent(branchId)}/desk/${step.path.replace("$", encodeURIComponent(itemId))}`,
+      { method: "POST", json: kind === "INVESTOR_IN" ? { amount: v.amount, note: v.note || null } : { identity: v.identity, note: v.note || null } });
+  } catch (error) {
+    return failureState(error, v);
+  }
+  refresh();
+  redirect(`/platform/branch-cash/desk?branch=${encodeURIComponent(branchId)}&done=${encodeURIComponent(record.reference)}`);
 }

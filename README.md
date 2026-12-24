@@ -743,11 +743,21 @@ at the office address).
   through `cash_movements`: funding, transfer, bank deposit, expense and correction. Head Office approves each one
   (`BRANCH_CASH_APPROVE`) except deposits, which accounts confirm once they reach the bank (`BRANCH_DEPOSIT_CONFIRM`).
   Employees handle only their own office's cash (`BRANCH_CASH_MANAGE`). Whoever asks does not approve, whoever approves
-  does not send, and whoever sends does not count. *Free* cash is what a branch holds less what is approved to leave.
-  Sent cash is in transit until it is counted; a different count waits for Head Office to settle it. No cash is sent to a
+  does not send, and whoever sends does not count. *Free* cash is what a branch holds less what is approved to leave and
+  what it owes its investors. Sent cash is in transit until it is counted; a different count waits for Head Office to settle it. No cash is sent to a
   branch without a cash limit (`branches.cash_limit`). In the ledger: `BRANCH_CASH`, `CASH_IN_TRANSIT`,
-  `BRANCH_EXPENSES`, `CASH_DIFFERENCES`; reconciliation compares the first two with the books. Cash from and to investors
-  is not in these books yet.
+  `BRANCH_EXPENSES`, `CASH_DIFFERENCES`; reconciliation compares the first two with the books. Its limits and switches
+  are set by Head Office (`PUT /{branchId}/settings`).
+- **Investors' cash at a branch** (`CashDeskService`, permission `BRANCH_CASH_DESK`): off for every branch until Head Office
+  switches on `cash_collections` or `cash_payouts`, which needs both a cash limit and a daily limit per investor. Until
+  then cash is handled at the office as before. A branch serves only its own investors. *Receiving*: the exact amount of a
+  pending cash payment enters the book at once with a `CR-` receipt, and the payment joins Head Office's queue; the
+  investment starts only when someone else confirms it. A refused payment, or one whose order was cancelled, stays in the
+  book as `REFUND_REQUIRED` until a second person approves the refund and the branch hands the cash back (`RF-`).
+  *Paying*: an approved withdrawal, its exact amount, after checking identity (`CP-`); the approval, the investor's account
+  and the branch's cash are checked again at that moment, and nobody else can mark it paid. Records (`investor_cash`)
+  cannot be changed. In the ledger, unconfirmed cash is owed in `CASH_TO_CONFIRM`, which reconciliation compares with the
+  payments.
 - **Retired roles** (`roles.retired`) keep working for those who hold them and cannot be given to anyone new. The user
   page shows what someone gains and loses before their job is changed.
 - **API.** `/api/v1/admin/branches` (`BRANCH_MANAGE` to change), `/…/branches/mine`, `/…/staff/{id}/branches`,

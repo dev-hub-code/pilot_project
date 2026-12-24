@@ -68,17 +68,19 @@ export function ReferralModeAdminForm({ userId, mode }: { userId: string; mode: 
  * Finance's update of an open task: paid (with the bank reference, or the receipt for cash collected at the office),
  * or - behind a toggle - failed with the reason.
  */
-export function FinanceTaskForm({ withdrawalId, reference, amount, cash }: {
+export function FinanceTaskForm({ withdrawalId, reference, amount, cash, paidAtBranch }: {
   withdrawalId: string;
   reference: string;
   amount: string;
   cash: boolean;
+  /** The branch that pays it at its own cash desk: finance can then only record that it was not collected. */
+  paidAtBranch: string | null;
 }) {
   const [paidState, paid] = useActionState<FormState, FormData>(updateFinanceTaskAction.bind(null, withdrawalId, "PAID"), {});
   const [failedState, failed] = useActionState<FormState, FormData>(updateFinanceTaskAction.bind(null, withdrawalId, "FAILED"), {});
   return (
     <div className="min-w-64 space-y-2">
-      <form action={paid} className="space-y-2" noValidate>
+      {paidAtBranch ? <p className="text-sm text-muted">{paidAtBranch} pays this at its cash desk.</p> : <form action={paid} className="space-y-2" noValidate>
         <FormFeedback state={paidState} />
         {!cash && <input type="hidden" name="bank" value="true" />}
         <TextField label={cash ? "Receipt number (optional)" : "Bank reference (UTR)"} name="reference"
@@ -87,7 +89,7 @@ export function FinanceTaskForm({ withdrawalId, reference, amount, cash }: {
           : `Record that ${amount} for ${reference} has been paid into the investor's account?`}>
           {cash ? "Collected" : "Paid"}
         </SubmitButton>
-      </form>
+      </form>}
       <details>
         <summary className="cursor-pointer text-xs text-muted">{cash ? "Not collected…" : "Bank could not pay it…"}</summary>
         <form action={failed} className="mt-2 space-y-2" noValidate>

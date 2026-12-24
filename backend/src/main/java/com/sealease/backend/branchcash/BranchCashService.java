@@ -16,6 +16,7 @@ import com.sealease.backend.branchcash.BranchCash.MovementRequest;
 import com.sealease.backend.branchcash.BranchCash.Position;
 import com.sealease.backend.branchcash.BranchCash.ResolveRequest;
 import com.sealease.backend.branchcash.BranchCash.SendRequest;
+import com.sealease.backend.branchcash.BranchCash.SettingsRequest;
 import com.sealease.backend.branchcash.BranchCash.Status;
 import com.sealease.backend.branchcash.BranchCash.Step;
 import com.sealease.backend.branchcash.BranchCash.Total;
@@ -112,11 +113,20 @@ public class BranchCashService {
 			return limit == null || (branchId != null && limit.contains(branchId));
 		}
 
-		/** Head Office employees never act for a branch, only for their own office. */
 		boolean handles(UUID branchId) {
-			return branchId != null && may(PermissionCode.BRANCH_CASH_MANAGE)
+			return works(PermissionCode.BRANCH_CASH_MANAGE, branchId);
+		}
+
+		/** Head Office employees never act for a branch, only for their own office. */
+		boolean works(PermissionCode permission, UUID branchId) {
+			return branchId != null && may(permission)
 					&& (limit == null ? branchId.equals(headOffice) : limit.contains(branchId));
 		}
+	}
+
+	/** Whether they take and pay investors' cash at this branch. */
+	boolean serves(AuthenticatedUser user, UUID branchId) {
+		return viewer(user).works(PermissionCode.BRANCH_CASH_DESK, branchId);
 	}
 
 	private Viewer viewer(AuthenticatedUser user) {
@@ -247,6 +257,7 @@ public class BranchCashService {
 					throw invalid("Choose whether cash is added or removed");
 				}
 			}
+			case INVESTOR_IN, INVESTOR_OUT, INVESTOR_REFUND -> throw invalid("Investors' cash is recorded at the cash desk");
 		}
 		Money amount = money(r.amount());
 		if (!incoming && r.kind() != Kind.ADJUSTMENT) {
@@ -363,16 +374,31 @@ public class BranchCashService {
 		return load(m.id(), viewer);
 	}
 
-	/** The most cash a branch may hold; it does not touch cash already there. */
+	/** Its limits and whether it serves investors. Changes nothing about cash already there or promised. */
 	@Transactional
-	public void setLimit(AuthenticatedUser actor, UUID branchId, BigDecimal limit) {
+	public void saveSettings(AuthenticatedUser actor, UUID branchId, SettingsRequest r) {
 		access.requireHeadOffice(actor);
 		requireSeen(viewer(actor), branchId);
+		boolean collections = Boolean.TRUE.equals(r.collections());
+		boolean payouts = Boolean.TRUE.equals(r.payouts());
+		if ((collections || payouts) && (r.limit() == null || r.investorDailyLimit() == null)) {
+			throw invalid("Set both limits before the branch takes or pays investors' cash");
+		}
 		book.lock(branchId);
-		BigDecimal before = jdbc.queryForObject("SELECT cash_limit FROM branches WHERE id = ?", BigDecimal.class, branchId);
-		jdbc.update("UPDATE branches SET cash_limit = ? WHERE id = ?", limit, branchId);
+		Map<String, Object> before = jdbc.queryForMap("""
+				SELECT cash_limit, investor_daily_cash_limit, cash_collections, cash_payouts FROM branches WHERE id = ?""", branchId);
+		jdbc.update("""
+				UPDATE branches SET cash_limit = ?, investor_daily_cash_limit = ?, cash_collections = ?, cash_payouts = ?
+				WHERE id = ?""", r.limit(), r.investorDailyLimit(), collections, payouts, branchId);
 		audit.record(AuditRecord.of(actor.userId(), AuditAction.BRANCH_CASH_LIMIT_CHANGED, "BRANCH", branchId)
-			.withOldValue(Map.of("limit", String.valueOf(before))).withNewValue(Map.of("limit", String.valueOf(limit))));
+			.withOldValue(settings(before.get("cash_limit"), before.get("investor_daily_cash_limit"),
+					before.get("cash_collections"), before.get("cash_payouts")))
+			.withNewValue(settings(r.limit(), r.investorDailyLimit(), collections, payouts)));
+	}
+
+	private static Map<String, Object> settings(Object limit, Object investorDailyLimit, Object collections, Object payouts) {
+		return Map.of("limit", String.valueOf(limit), "investorDailyLimit", String.valueOf(investorDailyLimit), "collections",
+				collections, "payouts", payouts);
 	}
 
 	// ------------------------------------------------------------------------------------------ handling
@@ -597,7 +623,7 @@ public class BranchCashService {
 	}
 
 	private void requireFree(UUID branchId, Money amount) {
-		Money free = book.onHand(branchId).minus(book.reserved(branchId));
+		Money free = book.onHand(branchId).minus(book.reserved(branchId)).minus(book.owed(branchId));
 		if (amount.isGreaterThan(free)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Only " + (free.isNegative() ? zero() : free).display()
 					+ " of the branch's cash is free");
@@ -622,6 +648,7 @@ public class BranchCashService {
 	private Position position(Viewer viewer, UUID branchId) {
 		Money onHand = book.onHand(branchId);
 		Money reserved = book.reserved(branchId);
+		Money owed = book.owed(branchId);
 		Money arriving = book.arriving(branchId);
 		return jdbc.queryForObject("""
 				SELECT b.*, (SELECT count(*) FROM cash_movements m WHERE m.closed_at IS NULL
@@ -629,9 +656,12 @@ public class BranchCashService {
 				FROM branches b WHERE b.id = ?""", (rs, i) -> {
 			BigDecimal limit = rs.getBigDecimal("cash_limit");
 			return new Position(branchId, rs.getString("name"), rs.getBoolean("head_office"), rs.getBoolean("active"),
-					MoneyResponse.from(onHand), MoneyResponse.from(reserved), MoneyResponse.from(onHand.minus(reserved)),
+					MoneyResponse.from(onHand), MoneyResponse.from(reserved), MoneyResponse.from(owed),
+					MoneyResponse.from(onHand.minus(reserved).minus(owed)),
 					MoneyResponse.from(arriving), limit == null ? null : MoneyResponse.from(money(limit)),
-					limit != null && onHand.isGreaterThan(money(limit)), rs.getLong("open_movements"), viewer.handles(branchId));
+					limit != null && onHand.isGreaterThan(money(limit)), rs.getBoolean("cash_collections"),
+					rs.getBoolean("cash_payouts"), response(rs, "investor_daily_cash_limit"), rs.getLong("open_movements"),
+					viewer.handles(branchId), viewer.works(PermissionCode.BRANCH_CASH_DESK, branchId));
 		}, branchId);
 	}
 

@@ -45,7 +45,9 @@ public enum AccountType {
 	/** Expense: what branches spent in cash. */
 	BRANCH_EXPENSES(Direction.DEBIT, false),
 	/** Expense: cash found missing (or, as a credit, found over) and opening cash, each approved by Head Office. */
-	CASH_DIFFERENCES(Direction.DEBIT, false);
+	CASH_DIFFERENCES(Direction.DEBIT, false),
+	/** Liability: cash a branch took for investments that Head Office has not confirmed yet. */
+	CASH_TO_CONFIRM(Direction.CREDIT, false);
 
 	private final Direction normalBalance;
 	private final boolean perInvestor;

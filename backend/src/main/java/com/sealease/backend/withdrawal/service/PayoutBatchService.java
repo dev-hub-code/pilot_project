@@ -6,6 +6,7 @@ import com.sealease.backend.audit.AuditService;
 import com.sealease.backend.bankaccount.dto.PayoutAccount;
 import com.sealease.backend.bankaccount.dto.PayoutInstruction;
 import com.sealease.backend.bankaccount.service.BankAccountService;
+import com.sealease.backend.branch.service.InvestorCashBranches;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
@@ -39,6 +40,7 @@ import com.sealease.backend.withdrawal.repository.WithdrawalRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -88,12 +90,15 @@ public class PayoutBatchService {
 	private final UserAccountService accounts;
 	private final UserProfileService profiles;
 	private final WithdrawalHistory history;
+	private final InvestorCashBranches cashBranches;
 	private final Clock clock;
 
 	public PayoutBatchService(WithdrawalBatchRepository batches, WithdrawalRepository withdrawals,
 			WithdrawalService withdrawalService, BankAccountService bankAccounts, LedgerService ledger,
 			SupportService support, OutboxPublisher outbox, AuditService audit, BatchFileStore files,
-			UserAccountService accounts, UserProfileService profiles, WithdrawalHistory history, Clock clock) {
+			UserAccountService accounts, UserProfileService profiles, WithdrawalHistory history,
+			InvestorCashBranches cashBranches, Clock clock) {
+		this.cashBranches = cashBranches;
 		this.history = history;
 		this.accounts = accounts;
 		this.profiles = profiles;
@@ -264,10 +269,41 @@ public class PayoutBatchService {
 		Withdrawal withdrawal = item(batchId, withdrawalId);
 		mayAct.accept(withdrawal);
 		withdrawal.requirePayableBy(actorId);
+		requireNotPaidByBranch(withdrawal);
 		requireEvidence(withdrawal, payoutReference);
-		pay(actorId, batch, withdrawal, blankToNull(payoutReference));
+		pay(actorId, batch, withdrawal, blankToNull(payoutReference), AccountType.RENTAL_CASH);
 		closeIfDone(batch);
 		return detail(batchId);
+	}
+
+	/**
+	 * A branch handed a withdrawal's cash to the investor, with its receipt number. The caller, holding the branch's
+	 * cash, records it in the branch's book in the same transaction.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void paidByBranch(UUID actorId, UUID withdrawalId, String receiptNumber) {
+		UUID batchId = withdrawals.findBatchIdById(withdrawalId)
+			.orElseThrow(() -> new BusinessException(ErrorCode.CONFLICT, "This withdrawal is not approved for payment"));
+		WithdrawalBatch batch = lockSent(batchId);
+		Withdrawal withdrawal = item(batchId, withdrawalId);
+		if (!withdrawal.isOfficeCash()) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "This withdrawal is not paid in cash");
+		}
+		withdrawal.requirePayableBy(actorId);
+		pay(actorId, batch, withdrawal, receiptNumber, AccountType.BRANCH_CASH);
+		withdrawal.taskDone(clock.instant());
+		withdrawals.flush();
+		closeIfDone(batch);
+	}
+
+	/** Cash is paid where it is: when the investor's branch pays it, nobody else can mark it paid. */
+	private void requireNotPaidByBranch(Withdrawal withdrawal) {
+		if (withdrawal.isOfficeCash()) {
+			cashBranches.paying(withdrawal.getUserId()).ifPresent(branch -> {
+				throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, branch.name()
+						+ " pays this in cash and records it there");
+			});
+		}
 	}
 
 	/** One item: the bank did not pay it. It is held, with a ticket, until finance resolves it. See {@link #markPaid}. */
@@ -303,8 +339,9 @@ public class PayoutBatchService {
 		String message;
 		if (paid) {
 			withdrawal.requirePayableBy(actorId);
+			requireNotPaidByBranch(withdrawal);
 			requireEvidence(withdrawal, text);
-			pay(actorId, batch, withdrawal, text);
+			pay(actorId, batch, withdrawal, text, AccountType.RENTAL_CASH);
 			message = "Your withdrawal " + withdrawal.getReference() + " of " + withdrawal.amount().display()
 					+ " has now been paid into your bank account" + (text == null ? "." : " (reference " + text + ").");
 		}
@@ -353,10 +390,12 @@ public class PayoutBatchService {
 
 	/**
 	 * Completes a payment: the amount held in transit leaves the client-money account as what was paid, with the
-	 * charges to the company's income and the tax withheld to what is owed to the tax authority. Posted once per
+	 * charges to the company's income and the tax withheld to what is owed to the tax authority. {@code source} is where
+	 * the money was: the client-money account or branch cash. Posted once per
 	 * withdrawal (the ledger refuses a second payout), so a repeated confirmation can never pay twice.
 	 */
-	private void pay(UUID actorId, WithdrawalBatch batch, Withdrawal withdrawal, String payoutReference) {
+	private void pay(UUID actorId, WithdrawalBatch batch, Withdrawal withdrawal, String payoutReference,
+			AccountType source) {
 		String usedBy = paidWithReference(withdrawal, payoutReference);
 		if (usedBy != null) {
 			throw new BusinessException(ErrorCode.CONFLICT, "Reference " + payoutReference + " is already recorded for "
@@ -368,7 +407,7 @@ public class PayoutBatchService {
 		ledger.post(TransactionType.WITHDRAWAL_PAYOUT, withdrawal.getId().toString(),
 				"Withdrawal " + withdrawal.getReference() + " paid (" + batch.getReference() + ")", actorId,
 				List.of(Posting.debit(AccountType.WITHDRAWALS_IN_TRANSIT, null, amount),
-						Posting.credit(AccountType.RENTAL_CASH, null, withdrawal.net()),
+						Posting.credit(source, null, withdrawal.net()),
 						Posting.credit(AccountType.WITHDRAWAL_FEE_INCOME, null, withdrawal.fee()),
 						Posting.credit(AccountType.TAX_WITHHELD, null, withdrawal.tax())));
 		audit.record(AuditRecord.of(actorId, AuditAction.WITHDRAWAL_PAID, WithdrawalService.ENTITY, withdrawal.getId())
@@ -422,13 +461,16 @@ public class PayoutBatchService {
 		if (withdrawal.getStatus() != WithdrawalStatus.PROCESSING || batch.getStatus() != BatchStatus.SENT) {
 			return false;
 		}
+		if (paid && withdrawal.isOfficeCash() && cashBranches.paying(withdrawal.getUserId()).isPresent()) {
+			return false; // Only the branch that hands the cash over knows it was paid.
+		}
 		if (paid && paidWithReference(withdrawal, providerReference) != null) {
 			return false; // Evidence already used for another withdrawal: left for finance to reconcile.
 		}
 		// The member who initiated the payment owns any follow-up (a failed payment's ticket).
 		UUID actor = withdrawal.getPaymentInitiatedBy() != null ? withdrawal.getPaymentInitiatedBy() : batch.getCreatedBy();
 		if (paid) {
-			pay(actor, batch, withdrawal, providerReference);
+			pay(actor, batch, withdrawal, providerReference, AccountType.RENTAL_CASH);
 		}
 		else {
 			fail(actor, batch, withdrawal, reason == null || reason.isBlank() ? defaultFailure(batch) : reason.strip());

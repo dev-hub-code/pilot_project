@@ -140,7 +140,9 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/platfor
                   <>Investor paid by {DEPOSIT_MODE_LABEL[p.deposit.mode]} · <span className="font-mono">{p.deposit.reference}</span>{" "}
                     into {p.deposit.bankName} {p.deposit.accountNumber}</>
                 ) : p.method === "BANK_TRANSFER" ? "The investor has not sent the transfer details yet."
+                  : p.cashBranch ? <>{p.cashBranch} took the cash · receipt <span className="font-mono">{p.receiptNumber}</span> · by {p.cashReceivedBy}, {formatDateTime(p.receiptSubmittedAt)}</>
                   : p.receiptNumber ? <>Investor paid at the office · receipt <span className="font-mono">{p.receiptNumber}</span></>
+                  : p.officeCash?.branch ? `To pay at ${p.officeCash.branch}. You can confirm it once the branch records the cash.`
                   : "To pay at the office."}
                 </span>
               </p>

@@ -21,5 +21,7 @@ public enum TransactionType {
 	BRANCH_CASH_ARRIVED,
 	BRANCH_CASH_RETURNED,
 	BRANCH_EXPENSE,
-	BRANCH_CASH_ADJUSTMENT
+	BRANCH_CASH_ADJUSTMENT,
+	/** A branch took cash for a payment (reference: payment id); confirming or refusing it is DEPOSIT_RECEIVED. */
+	INVESTOR_CASH_RECEIVED
 }

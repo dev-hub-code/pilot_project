@@ -47,6 +47,7 @@ export const ACCOUNT_LABEL: Record<AccountType, string> = {
   CASH_IN_TRANSIT: "Cash in transit",
   BRANCH_EXPENSES: "Branch expenses",
   CASH_DIFFERENCES: "Cash differences",
+  CASH_TO_CONFIRM: "Cash taken, to be confirmed",
 };
 
 export const EARNINGS_BALANCE_LABEL: Record<EarningsBalance, string> = {

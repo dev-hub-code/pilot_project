@@ -1,5 +1,5 @@
 import type { StatusTone } from "@/components/ui/status-badge";
-import type { CashKind, CashStatus } from "@/types/branch-cash";
+import type { CashIdentity, CashKind, CashStatus } from "@/types/branch-cash";
 
 export const CASH_KIND: Record<CashKind, string> = {
   FUNDING: "Cash from Head Office",
@@ -7,6 +7,9 @@ export const CASH_KIND: Record<CashKind, string> = {
   BANK_DEPOSIT: "Bank deposit",
   EXPENSE: "Expense",
   ADJUSTMENT: "Correction",
+  INVESTOR_IN: "Received from an investor",
+  INVESTOR_OUT: "Paid to an investor",
+  INVESTOR_REFUND: "Handed back to an investor",
 };
 
 export const CASH_STATUS: Record<CashStatus, { label: string; tone: StatusTone }> = {
@@ -21,3 +24,11 @@ export const CASH_STATUS: Record<CashStatus, { label: string; tone: StatusTone }
 };
 
 export const EXPENSE_CATEGORIES = ["OFFICE", "UTILITIES", "MAINTENANCE", "TRAVEL", "ADMINISTRATION", "OTHER"] as const;
+
+export const IDENTITY_LABEL: Record<CashIdentity, string> = {
+  PAN: "PAN card",
+  AADHAAR: "Aadhaar card",
+  PASSPORT: "Passport",
+  DRIVING_LICENCE: "Driving licence",
+  VOTER_ID: "Voter ID",
+};

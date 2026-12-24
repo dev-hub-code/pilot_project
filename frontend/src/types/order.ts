@@ -86,6 +86,8 @@ export interface OfficeCashInstructions {
   hours: string;
   /** The order lapses if unpaid by then. */
   payBy: string;
+  /** The investor's branch, when it takes the cash and gives the receipt itself; null for the office. */
+  branch: string | null;
 }
 export type PaymentStatus = "PENDING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "REFUND_REQUIRED" | "REFUNDED";
 
@@ -146,6 +148,11 @@ export interface Payment {
   /** The receipt number the investor gave for cash paid at the office, once submitted. */
   receiptNumber: string | null;
   receiptSubmittedAt: string | null;
+  /** The branch that took the cash, when one did; who took it there is in staff views only. */
+  cashBranch: string | null;
+  cashReceivedBy: string | null;
+  /** When Head Office let the branch hand the cash back. */
+  refundAuthorizedAt: string | null;
   checkout: CheckoutInstructions | null;
   virtualAccount: VirtualAccountInstructions | null;
   /** Staff views: the finance member confirming it, who alone may confirm or reject it. */

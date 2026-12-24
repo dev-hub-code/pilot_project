@@ -188,7 +188,7 @@ export async function PayoutTasks({ params, session }: {
                   <div className="min-w-48 rounded-xl bg-background/60 p-3 ring-1 ring-border">
                     {cash ? (
                       <>
-                        <span className="block font-medium">Cash at the office</span>
+                        <span className="block font-medium">{t.paidAtBranch ? `Cash at ${t.paidAtBranch}` : "Cash at the office"}</span>
                         <span className="block text-xs text-muted">{t.phone ? formatPhone(t.phone) : "No phone on file"}</span>
                       </>
                     ) : (
@@ -206,7 +206,7 @@ export async function PayoutTasks({ params, session }: {
                     <ReviewAssignment assignee={t.assignee} viewerId={session.userId}
                       assign={financeTaskAssignmentAction.bind(null, t.id, true)}
                       unassign={financeTaskAssignmentAction.bind(null, t.id, false)}>
-                      <FinanceTaskForm withdrawalId={t.id} reference={t.reference} amount={formatMoney(t.amount)} cash={cash} />
+                      <FinanceTaskForm withdrawalId={t.id} reference={t.reference} amount={formatMoney(t.amount)} cash={cash} paidAtBranch={t.paidAtBranch} />
                     </ReviewAssignment>
                   ) : (
                     <>

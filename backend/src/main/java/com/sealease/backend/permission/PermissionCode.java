@@ -84,6 +84,8 @@ public enum PermissionCode {
 	INVESTOR_CARE,
 	/** Branch cash: see it, handle one's own branch's, approve and settle it, confirm deposits reached the bank. */
 	BRANCH_CASH_VIEW, BRANCH_CASH_MANAGE, BRANCH_CASH_APPROVE, BRANCH_DEPOSIT_CONFIRM,
+	/** Take investors' cash and pay out approved cash, at one's own branch. */
+	BRANCH_CASH_DESK,
 
 	// Access
 	DEPARTMENT_VIEW, DEPARTMENT_MANAGE, APPROVAL_VIEW, APPROVAL_DECIDE;
@@ -104,7 +106,7 @@ public enum PermissionCode {
 	 */
 	private static final java.util.Set<PermissionCode> ALLOWED_AT_BRANCH = java.util.EnumSet.of(USER_VIEW, ORDER_VIEW,
 			INVESTMENT_VIEW, WITHDRAWAL_VIEW, STAFF_ACCOUNT_VIEW, INVESTOR_CARE, LEAD_VIEW, LEAD_CREATE, LEAD_UPDATE,
-			BRANCH_CASH_VIEW, BRANCH_CASH_MANAGE);
+			BRANCH_CASH_VIEW, BRANCH_CASH_MANAGE, BRANCH_CASH_DESK);
 
 	public static boolean isAllowedAtBranch(String code) {
 		return ALLOWED_AT_BRANCH.stream().anyMatch(p -> p.name().equals(code));

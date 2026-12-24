@@ -1,0 +1,390 @@
+package com.sealease.backend.branchcash;
+
+import com.jayway.jsonpath.JsonPath;
+import com.sealease.backend.branch.BranchIntegrationTest;
+import com.sealease.backend.support.IntegrationTest;
+import com.sealease.backend.support.InvestorFixtures;
+import com.sealease.backend.support.OfferingFixtures;
+import com.sealease.backend.support.TestApi;
+import com.sealease.backend.support.TestApi.Account;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Investors' cash at a branch: in the book at once, confirmed by Head Office, and never paid or handed back twice. */
+@IntegrationTest
+class CashDeskIntegrationTest {
+
+	private static final String CASH = "/api/v1/admin/branch-cash";
+	private static final String MOVEMENTS = CASH + "/movements";
+	private static final String SHOWN = "{\"identity\":\"PAN\"}";
+
+	@Autowired
+	private MockMvc mvc;
+
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	private TestApi api;
+	private InvestorFixtures investors;
+	private Account admin;
+	private Account approver;
+	private Account clerk;
+	private Account manager;
+	private Account payer;
+	private Account checker;
+	private String satara;
+	private Account investor;
+
+	@BeforeEach
+	void setUp() throws Exception {
+		api = new TestApi(mvc, jdbc);
+		investors = new InvestorFixtures(mvc, jdbc, api);
+		admin = api.admin();
+		approver = api.staff("HO_FINANCE_MANAGER");
+		checker = api.staff("HO_PAYMENT_EXECUTIVE");
+		payer = api.staff("HO_FINANCE_EXECUTIVE");
+		satara = BranchIntegrationTest.createBranch(mvc, admin, "Satara");
+		clerk = branchStaff("BRANCH_FINANCE_EXECUTIVE", satara);
+		manager = branchStaff("BRANCH_MANAGER", satara);
+		settings("200000", "200000", true, true).andExpect(status().isNoContent());
+		investor = investorAt(satara);
+	}
+
+	@Test
+	void cashIsInTheBookAtOnceAndTheInvestmentStartsOnceHeadOfficeConfirms() throws Exception {
+		String payment = cashPayment(investor);
+		mvc.perform(post("/api/v1/payments/{id}/receipt", payment).header(HttpHeaders.AUTHORIZATION, investor.bearer())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"receiptNumber\":\"X-1\"}")).andExpect(status().isUnprocessableContent());
+		api.takePayment(payment, checker);
+		confirm(checker, payment, "X-1").andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message").value(containsString("not recorded")));
+		as(clerk, get(CASH + "/{id}/desk", satara)).andExpect(jsonPath("$[*].id", contains(payment)))
+			.andExpect(jsonPath("$[0].kind").value("INVESTOR_IN")).andExpect(jsonPath("$[0].amount.amount").value("50000.00"));
+
+		take(clerk, payment, "49999").andExpect(status().isUnprocessableContent());
+		take(manager, payment, "50000").andExpect(status().isForbidden());
+		take(admin, payment, "50000").andExpect(status().isForbidden());
+		String receipt = JsonPath.read(take(clerk, payment, "50000").andExpect(status().isOk()).andReturn().getResponse()
+			.getContentAsString(), "$.reference");
+		position("50000.00", "0.00", "50000.00");
+		assertThat(posted("INVESTOR_CASH_RECEIVED", payment)).containsExactlyInAnyOrder("BRANCH_CASH D 50000", "CASH_TO_CONFIRM C 50000");
+		assertThat(holdings(investor)).isZero();
+		reconciles();
+
+		as(checker, get("/api/v1/admin/payments").param("status", "PENDING").param("q", payment(payment)))
+			.andExpect(jsonPath("$.content[0].cashBranch").value(containsString("Satara"))).andExpect(jsonPath("$.content[0].receiptNumber").value(receipt))
+			.andExpect(jsonPath("$.content[0].cashReceivedBy").isNotEmpty());
+		confirm(checker, payment, "WRONG").andExpect(status().isUnprocessableContent());
+		confirm(checker, payment, receipt).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SUCCEEDED"));
+		assertThat(posted("DEPOSIT_RECEIVED", payment)).containsExactlyInAnyOrder("CASH_TO_CONFIRM D 50000", "INVESTOR_PRINCIPAL C 50000");
+		assertThat(holdings(investor)).isEqualTo(1);
+		position("50000.00", "0.00", "50000.00");
+		reconciles();
+
+		String record = JsonPath.read(as(clerk, get(CASH + "/{id}/desk/records", satara)).andReturn().getResponse()
+			.getContentAsString(), "$.content[0].id");
+		assertThat(as(clerk, get(CASH + "/desk-records/{id}/receipt", record)).andExpect(status().isOk()).andReturn()
+			.getResponse().getContentAsByteArray()).startsWith("%PDF".getBytes());
+	}
+
+	@Test
+	void refusedCashStaysInTheBookUntilHeadOfficeAllowsItBack() throws Exception {
+		String payment = cashPayment(investor);
+		take(clerk, payment, "50000").andExpect(status().isOk());
+		api.takePayment(payment, checker);
+		as(checker, post("/api/v1/admin/payments/{id}/reject", payment), "{\"reason\":\"Source unclear\"}")
+			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REFUND_REQUIRED"));
+		position("50000.00", "50000.00", "0.00");
+		handBack(clerk, payment).andExpect(status().isUnprocessableContent());
+
+		authorizeRefund(payment);
+		as(clerk, get("/api/v1/admin/dashboard/tasks")).andExpect(jsonPath("$[*].key", hasItem("cash-desk-refund")));
+		as(clerk, post(CASH + "/{b}/desk/payments/{id}/hand-back", satara, payment), "{}").andExpect(status().isBadRequest());
+		assertThat(together(3, i -> handBack(clerk, payment))).containsOnly(200);
+		position("0.00", "0.00", "0.00");
+		assertThat(posted("DEPOSIT_REFUNDED", payment)).containsExactlyInAnyOrder("DEPOSITS_TO_REFUND D 50000", "BRANCH_CASH C 50000");
+		assertThat(jdbc.queryForObject("SELECT status FROM payments WHERE id = ?::uuid", String.class, payment)).isEqualTo("REFUNDED");
+		reconciles();
+	}
+
+	@Test
+	void cashForACancelledOrderIsNeverForgotten() throws Exception {
+		String payment = cashPayment(investor);
+		take(clerk, payment, "50000").andExpect(status().isOk());
+		String order = jdbc.queryForObject("SELECT order_id::text FROM payments WHERE id = ?::uuid", String.class, payment);
+		mvc.perform(post("/api/v1/orders/{id}/cancel", order).header(HttpHeaders.AUTHORIZATION, investor.bearer())
+			.contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().is2xxSuccessful());
+		assertThat(jdbc.queryForObject("SELECT status FROM payments WHERE id = ?::uuid", String.class, payment)).isEqualTo("REFUND_REQUIRED");
+		position("50000.00", "50000.00", "0.00");
+		reconciles();
+	}
+
+	@Test
+	void anApprovedWithdrawalIsPaidOnceFromTheBranchsCash() throws Exception {
+		String withdrawal = cashWithdrawal(investor, "700");
+		as(clerk, get(CASH + "/{id}/desk", satara)).andExpect(jsonPath("$[0].blocked").value(containsString("Not enough")));
+		pay(clerk, withdrawal).andExpect(status().isUnprocessableContent());
+		position("0.00", "700.00", "-700.00");
+		opening("1000");
+		position("1000.00", "700.00", "300.00");
+
+		// Promised to the investor: not free for anything else. Head Office cannot mark it paid either.
+		ask(manager, "EXPENSE", satara, "400", ",\"category\":\"OFFICE\"").andExpect(status().isUnprocessableContent());
+		api.takeFinanceTask(withdrawal, payer);
+		as(payer, post("/api/v1/admin/finance-tasks/{id}", withdrawal), "{\"outcome\":\"PAID\",\"reference\":\"C1\"}")
+			.andExpect(status().isUnprocessableContent());
+		pay(manager, withdrawal).andExpect(status().isForbidden());
+		pay(payer, withdrawal).andExpect(status().isForbidden());
+
+		assertThat(together(4, i -> pay(clerk, withdrawal))).containsOnly(200);
+		position("300.00", "0.00", "300.00");
+		assertThat(posted("WITHDRAWAL_PAYOUT", withdrawal)).containsExactlyInAnyOrder("WITHDRAWALS_IN_TRANSIT D 700", "BRANCH_CASH C 700");
+		assertThat(jdbc.queryForObject("SELECT status FROM withdrawals WHERE id = ?::uuid", String.class, withdrawal)).isEqualTo("PAID");
+		pay(branchStaff("BRANCH_FINANCE_EXECUTIVE", satara), withdrawal).andExpect(status().isConflict());
+		reconciles();
+	}
+
+	@Test
+	void twoPayoutsNeverShareTheSameCash() throws Exception {
+		Account second = investorAt(satara);
+		List<String> both = List.of(cashWithdrawal(investor, "700"), cashWithdrawal(second, "700"));
+		opening("1000");
+		Account colleague = branchStaff("BRANCH_FINANCE_EXECUTIVE", satara);
+		assertThat(together(2, i -> pay(i == 0 ? clerk : colleague, both.get(i)))).containsExactlyInAnyOrder(200, 422);
+		position("300.00", "700.00", "-400.00");
+		reconciles();
+	}
+
+	@Test
+	void aRequestedWithdrawalNeedsItsApprovalAtTheMomentOfPayment() throws Exception {
+		opening("5000");
+		String withdrawal = cashWithdrawal(investor, "700");
+		setRequested(withdrawal, "APPROVED", clerk);
+		pay(clerk, withdrawal).andExpect(status().isForbidden());
+		setRequested(withdrawal, "PENDING_APPROVAL", null);
+		pay(clerk, withdrawal).andExpect(status().isConflict());
+		setRequested(withdrawal, "APPROVED", approver);
+		jdbc.update("UPDATE users SET status = 'SUSPENDED' WHERE id = ?", investor.id());
+		pay(clerk, withdrawal).andExpect(status().isUnprocessableContent());
+		jdbc.update("UPDATE users SET status = 'ACTIVE' WHERE id = ?", investor.id());
+		pay(clerk, withdrawal).andExpect(status().isOk()).andExpect(jsonPath("$.amount.amount").value("700.00"))
+			.andExpect(jsonPath("$.identity").value("PAN"));
+	}
+
+	@Test
+	void oneInvestorsCashIsLimitedPerDay() throws Exception {
+		settings("200000", "60000", true, true).andExpect(status().isNoContent());
+		take(clerk, cashPayment(investor), "50000").andExpect(status().isOk());
+		take(clerk, cashPayment(investor), "50000").andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message").value(containsString("already used")));
+		take(clerk, cashPayment(investorAt(satara)), "50000").andExpect(status().isOk());
+	}
+
+	@Test
+	void anotherBranchReachesNothing() throws Exception {
+		opening("1000");
+		String pune = BranchIntegrationTest.createBranch(mvc, admin, "Pune");
+		Account other = branchStaff("BRANCH_FINANCE_EXECUTIVE", pune);
+		String payment = cashPayment(investor);
+		String withdrawal = cashWithdrawal(investor, "600");
+		as(other, get(CASH + "/{id}/desk", satara)).andExpect(status().isNotFound());
+		as(other, get(CASH + "/{id}/desk/records", satara)).andExpect(status().isNotFound());
+		take(other, payment, "50000").andExpect(status().isNotFound());
+		// Nor through their own branch.
+		as(other, get(CASH + "/{id}/desk", pune)).andExpect(jsonPath("$", hasSize(0)));
+		as(other, post(CASH + "/{b}/desk/payments/{id}/take", pune, payment), "{\"amount\":\"50000\"}").andExpect(status().isNotFound());
+		as(other, post(CASH + "/{b}/desk/withdrawals/{id}/pay", pune, withdrawal), SHOWN).andExpect(status().isNotFound());
+		String record = JsonPath.read(take(clerk, payment, "50000").andReturn().getResponse().getContentAsString(), "$.id");
+		as(other, post(CASH + "/{b}/desk/payments/{id}/hand-back", pune, payment), SHOWN).andExpect(status().isNotFound());
+		as(other, get(CASH + "/desk-records/{id}/receipt", record)).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void switchedOffTheOfficesOwnProcedureStays() throws Exception {
+		settings(null, "1000", true, false).andExpect(status().isBadRequest());
+		settings("1000", null, false, true).andExpect(status().isBadRequest());
+		settings("200000", "200000", false, false).andExpect(status().isNoContent());
+		String payment = cashPayment(investor);
+		as(clerk, get(CASH + "/{id}/desk", satara)).andExpect(jsonPath("$", hasSize(0)));
+		take(clerk, payment, "50000").andExpect(status().isUnprocessableContent());
+		api.takePayment(payment, checker);
+		confirm(checker, payment, "RC-" + payment).andExpect(status().isOk());
+		assertThat(posted("DEPOSIT_RECEIVED", payment)).contains("DEPOSITS_RECEIVED D 50000");
+		String withdrawal = cashWithdrawal(investor, "600");
+		pay(clerk, withdrawal).andExpect(status().isUnprocessableContent());
+		api.takeFinanceTask(withdrawal, payer);
+		as(payer, post("/api/v1/admin/finance-tasks/{id}", withdrawal), "{\"outcome\":\"PAID\",\"reference\":\"C-%s\"}".formatted(withdrawal))
+			.andExpect(status().isOk());
+		assertThat(posted("WITHDRAWAL_PAYOUT", withdrawal)).contains("RENTAL_CASH C 600");
+	}
+
+	// ----------------------------------------------------------------------------- helpers
+
+	private interface Call {
+		ResultActions run(int i) throws Exception;
+	}
+
+	private static List<Integer> together(int times, Call call) throws Exception {
+		try (var pool = Executors.newFixedThreadPool(times)) {
+			List<Callable<Integer>> calls = new ArrayList<>();
+			for (int i = 0; i < times; i++) {
+				int n = i;
+				calls.add(() -> call.run(n).andReturn().getResponse().getStatus());
+			}
+			List<Integer> statuses = new ArrayList<>();
+			for (Future<Integer> f : pool.invokeAll(calls)) {
+				statuses.add(f.get());
+			}
+			return statuses;
+		}
+	}
+
+	private Account investorAt(String branch) throws Exception {
+		Account account = investors.approvedInvestor();
+		investors.enrolInNetwork(account);
+		as(admin, put("/api/v1/admin/users/{id}/branch", account.id()), "{\"branchId\":\"" + branch + "\",\"reason\":\"Nearby\"}")
+			.andExpect(status().isOk());
+		as(account, put("/api/v1/withdrawals/referral-mode"), "{\"mode\":\"OFFICE_CASH\"}").andExpect(status().isOk());
+		as(account, get("/api/v1/withdrawals/policy")).andExpect(jsonPath("$.officeAddress").value(containsString("Satara")));
+		return account;
+	}
+
+	private String cashPayment(Account from) throws Exception {
+		String order = investors.placeOrder(from, new OfferingFixtures(mvc, admin).networkPlan(), 1);
+		return JsonPath.read(mvc.perform(post("/api/v1/orders/{id}/payments", order).header(HttpHeaders.AUTHORIZATION, from.bearer())
+				.header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"method\":\"OFFICE_CASH\"}")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+	}
+
+	/** A withdrawal run's cash withdrawal, waiting to be paid. */
+	private String cashWithdrawal(Account to, String amount) throws Exception {
+		as(admin, post("/api/v1/admin/ledger/adjustments").header("Idempotency-Key", UUID.randomUUID().toString()), """
+				{"userId":"%s","currency":"INR","direction":"CREDIT","amount":"%s","reason":"Test funding","balance":"RENT_CASH"}"""
+			.formatted(to.id(), amount)).andExpect(status().isCreated());
+		as(admin, post("/api/v1/admin/withdrawal-runs").param("kind", "RENT")).andExpect(status().is2xxSuccessful());
+		return jdbc.queryForObject("SELECT id::text FROM withdrawals WHERE user_id = ? AND payout_method = 'OFFICE_CASH' "
+				+ "ORDER BY created_at DESC LIMIT 1", String.class, to.id());
+	}
+
+	/** As an investor's own request, reviewed and approved by {@code by}. */
+	private void setRequested(String withdrawal, String status, Account by) {
+		jdbc.update("""
+				UPDATE withdrawals SET origin = 'REQUESTED', status = ?, batch_id = NULL, first_approved_by = ?,
+				       first_approved_at = CASE WHEN ?::uuid IS NULL THEN NULL ELSE now() END WHERE id = ?::uuid""", status,
+				by == null ? null : by.id(), by == null ? null : by.id(), withdrawal);
+	}
+
+	private void authorizeRefund(String payment) throws Exception {
+		String request = id(as(admin, post("/api/v1/admin/approvals"), """
+				{"type":"PAYMENT_REFUND","reason":"Refused","paymentId":"%s","refund":{"reference":"Cash","reason":"Source unclear"}}"""
+			.formatted(payment)));
+		as(approver, post("/api/v1/admin/approvals/{id}/approve", request), "{}").andExpect(status().isOk());
+	}
+
+	private ResultActions settings(String limit, String daily, boolean collections, boolean payouts) throws Exception {
+		return as(approver, put(CASH + "/{id}/settings", satara), "{\"limit\":%s,\"investorDailyLimit\":%s,\"collections\":%s,\"payouts\":%s}"
+			.formatted(limit, daily, collections, payouts));
+	}
+
+	private void opening(String amount) throws Exception {
+		as(approver, post(MOVEMENTS + "/{id}/approve", id(ask(manager, "ADJUSTMENT", satara, amount, ",\"cashIn\":true"))), "{}")
+			.andExpect(status().isOk());
+	}
+
+	private ResultActions take(Account actor, String payment, String amount) throws Exception {
+		return as(actor, post(CASH + "/{b}/desk/payments/{id}/take", satara, payment), "{\"amount\":\"" + amount + "\"}");
+	}
+
+	private ResultActions handBack(Account actor, String payment) throws Exception {
+		return as(actor, post(CASH + "/{b}/desk/payments/{id}/hand-back", satara, payment), SHOWN);
+	}
+
+	private ResultActions pay(Account actor, String withdrawal) throws Exception {
+		return as(actor, post(CASH + "/{b}/desk/withdrawals/{id}/pay", satara, withdrawal), SHOWN);
+	}
+
+	private ResultActions confirm(Account actor, String payment, String reference) throws Exception {
+		return as(actor, post("/api/v1/admin/payments/{id}/confirm", payment),
+				"{\"externalReference\":\"%s\",\"amountReceived\":\"50000\"}".formatted(reference));
+	}
+
+	private String payment(String id) {
+		return jdbc.queryForObject("SELECT provider_reference FROM payments WHERE id = ?::uuid", String.class, id);
+	}
+
+	private int holdings(Account of) {
+		return jdbc.queryForObject("SELECT count(*) FROM holdings WHERE user_id = ?", Integer.class, of.id());
+	}
+
+	private void position(String onHand, String owed, String free) throws Exception {
+		as(admin, get(CASH + "/{id}/book", satara)).andExpect(jsonPath("$.position.onHand.amount").value(onHand))
+			.andExpect(jsonPath("$.position.owed.amount").value(owed))
+			.andExpect(jsonPath("$.position.free.amount").value(free))
+			.andExpect(jsonPath("$.closing.amount").value(onHand));
+	}
+
+	private static String body(String kind, String branch, String amount, String more) {
+		return "{\"kind\":\"%s\",\"branchId\":\"%s\",\"amount\":\"%s\",\"reason\":\"Needed\"%s}".formatted(kind, branch, amount, more);
+	}
+
+	private ResultActions ask(Account actor, String kind, String branch, String amount, String more) throws Exception {
+		return as(actor, post(MOVEMENTS).header("Idempotency-Key", UUID.randomUUID().toString()), body(kind, branch, amount, more));
+	}
+
+	private static String id(ResultActions created) throws Exception {
+		return JsonPath.read(created.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+	}
+
+	private List<String> posted(String type, String movement) {
+		return jdbc.queryForList("""
+				SELECT a.account_type || ' ' || left(e.direction, 1) || ' ' || trim_scale(e.amount) FROM ledger_entries e
+				JOIN ledger_transactions t ON t.id = e.transaction_id JOIN ledger_accounts a ON a.id = e.account_id
+				WHERE t.transaction_type = ? AND t.reference = ?""", String.class, type, movement);
+	}
+
+	private void reconciles() throws Exception {
+		as(admin, get("/api/v1/admin/reconciliation")).andExpect(status().isOk())
+			.andExpect(jsonPath("$.branchCash[*].matches", contains(true, true, true)));
+	}
+
+	private Account branchStaff(String role, String branch) throws Exception {
+		Account staff = api.staff(role);
+		as(admin, put("/api/v1/admin/staff/{id}/branches", staff.id()), "{\"branches\":[\"" + branch + "\"]}")
+			.andExpect(status().isNoContent());
+		return staff;
+	}
+
+	private ResultActions as(Account actor, MockHttpServletRequestBuilder request) throws Exception {
+		return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, actor.bearer()));
+	}
+
+	private ResultActions as(Account actor, MockHttpServletRequestBuilder request, String body) throws Exception {
+		return as(actor, request.contentType(MediaType.APPLICATION_JSON).content(body));
+	}
+
+}

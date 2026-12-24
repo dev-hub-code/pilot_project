@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatGrid } from "@/components/ui/stat-grid";
-import { CashLimitForm, CashRequestForm } from "@/features/admin/cash-forms";
+import { CashRequestForm, CashSettingsForm } from "@/features/admin/cash-forms";
 import { CASH_KIND } from "@/features/admin/cash-labels";
 import { Permission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
@@ -47,25 +47,27 @@ export default async function CashBookPage({ params, searchParams }: PageProps<"
     authFetch<CashBankAccount[]>("/api/v1/admin/branch-cash/bank-accounts"),
     authFetch<{ id: string; name: string }[]>("/api/v1/admin/branch-cash/destinations"),
   ]) : [[], []];
-  const maySetLimit = session.permissions.includes(Permission.BRANCH_CASH_APPROVE);
+  const mayChangeSettings = session.permissions.includes(Permission.BRANCH_CASH_APPROVE);
   const isToday = book.day === book.today;
   const dayLink = "inline-flex min-h-9 items-center rounded-lg border border-border bg-surface px-3 text-sm font-medium hover:bg-background";
   return (
     <div className="space-y-6">
       <PageHeader title={`${p.branch} cash`} description={p.limit ? `May hold up to ${formatMoney(p.limit)}.` : "No cash limit is set, so no cash can be sent here yet."} />
       {p.overLimit && <Notice tone="warning">This branch holds more than its limit. Deposit the extra cash in the bank.</Notice>}
+      {Number(p.free.amount) < 0 && <Notice tone="warning">This branch has less cash than it must pay out. Ask Head Office for cash.</Notice>}
       <StatGrid label="Cash now" stats={[
         { label: "Free to use", value: formatMoney(p.free) },
-        { label: "Holds", value: formatMoney(p.onHand) },
-        { label: "Reserved", value: formatMoney(p.reserved), note: "Approved, not gone yet" },
+        { label: "Holds", value: formatMoney(p.onHand), note: Number(p.reserved.amount) > 0 ? `${formatMoney(p.reserved)} approved to leave` : undefined },
+        { label: "Owed to investors", value: formatMoney(p.owed), note: "Approved, not collected yet" },
         { label: "Arriving", value: formatMoney(p.arriving), note: "Approved or on its way" },
       ]} />
-      <p className="text-sm">
+      <p className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        {(p.collections || p.payouts || Number(p.owed.amount) > 0) && <Link href={`/platform/branch-cash/desk?branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">Cash desk →</Link>}
         <Link href={`/platform/branch-cash/movements?branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">
           {p.openMovements === 0 ? "Cash movements" : `${p.openMovements} open cash ${p.openMovements === 1 ? "movement" : "movements"}`} →
         </Link>
       </p>
-      <div className={p.operates || maySetLimit ? "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]" : ""}>
+      <div className={p.operates || mayChangeSettings ? "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]" : ""}>
         <section aria-labelledby="book" className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="book" className="text-lg font-semibold">Cash book, {isToday ? "today" : formatDate(book.day)}</h2>
@@ -97,13 +99,13 @@ export default async function CashBookPage({ params, searchParams }: PageProps<"
             </ul>
           </>}
         </section>
-        {(p.operates || maySetLimit) && (
+        {(p.operates || mayChangeSettings) && (
           <div className="space-y-6">
             {p.operates && <Card title="New">
               <CashRequestForm branchId={p.branchId} headOffice={p.headOffice} idempotencyKey={crypto.randomUUID()} bankAccounts={bankAccounts}
                 otherBranches={destinations.filter((b) => b.id !== p.branchId)} />
             </Card>}
-            {maySetLimit && <Card title="Cash limit"><CashLimitForm key={p.limit?.amount} branchId={p.branchId} limit={p.limit?.amount} /></Card>}
+            {mayChangeSettings && <Card title="Settings"><CashSettingsForm position={p} /></Card>}
           </div>
         )}
       </div>

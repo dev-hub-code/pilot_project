@@ -40,6 +40,7 @@ import com.sealease.backend.payment.gateway.RazorpayClient.RazorpayException;
 import com.sealease.backend.payment.gateway.RazorpayCredentials;
 import com.sealease.backend.payment.gateway.RazorpayKeys;
 import com.sealease.backend.payment.provider.BankTransferProperties;
+import com.sealease.backend.branch.service.InvestorCashBranches;
 import com.sealease.backend.payment.provider.OfficeProperties;
 import com.sealease.backend.payment.provider.PaymentProvider;
 import com.sealease.backend.payment.repository.PaymentRepository;
@@ -109,6 +110,7 @@ public class PaymentService {
 	private final DepositLedger depositLedger;
 	private final ReinvestmentLedger reinvestment;
 	private final PaymentGatewaySettingsService gatewaySettings;
+	private final InvestorCashBranches cashBranches;
 	private final Clock clock;
 
 	public PaymentService(PaymentRepository payments, OrderService orders, List<PaymentProvider> providers,
@@ -116,7 +118,8 @@ public class PaymentService {
 			OutboxPublisher outbox, AuditService audit, UserAccountService users, RazorpayCredentials razorpay,
 			ReferralSchemeService schemes, UnmatchedGatewayReceipts unmatched, TransactionTemplate transactions,
 			DepositLedger depositLedger, ReinvestmentLedger reinvestment, PaymentGatewaySettingsService gatewaySettings,
-			Clock clock) {
+			InvestorCashBranches cashBranches, Clock clock) {
+		this.cashBranches = cashBranches;
 		this.payments = payments;
 		this.orders = orders;
 		for (PaymentProvider provider : providers) {
@@ -488,6 +491,10 @@ public class PaymentService {
 		if (locked.getStatus() != PaymentStatus.PENDING) {
 			throw new BusinessException(ErrorCode.CONFLICT, "This payment is already " + humanize(locked.getStatus()));
 		}
+		if (locked.isCashAtBranch() || (locked.getReceiptNumber() == null && cashBranches.collecting(userId).isPresent())) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+					"Your branch records your cash and its receipt itself; there is nothing to enter");
+		}
 		Instant now = clock.instant();
 		if (!order.acceptsPaymentAt(now)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "This order is no longer awaiting payment");
@@ -499,6 +506,59 @@ public class PaymentService {
 		audit.record(AuditRecord.of(userId, AuditAction.PAYMENT_DETAILS_SUBMITTED, ENTITY, paymentId)
 			.withNewValue(Map.of("receiptNumber", receiptNumber, "orderExpiresAt", order.expiresAt().toString())));
 		return view(locked, order.orderNumber());
+	}
+
+	/**
+	 * A branch took the cash for a payment: the exact amount, once. The order then waits for Head Office to confirm it.
+	 * The caller, holding the branch's cash, records it in the branch's book in the same transaction.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void takeCash(UUID actorId, UUID paymentId, UUID branchId, String receiptNumber, Money counted) {
+		PaymentKeys payment = keys(paymentId);
+		if (payment.getMethod() != PaymentMethod.OFFICE_CASH) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "This payment is not in cash");
+		}
+		PayableOrder order = orders.lockForPayment(payment.getOrderId());
+		Payment locked = lockPayment(paymentId);
+		if (locked.getStatus() != PaymentStatus.PENDING) {
+			throw new BusinessException(ErrorCode.CONFLICT, "This payment is already " + humanize(locked.getStatus()));
+		}
+		if (locked.getReceiptNumber() != null) {
+			throw new BusinessException(ErrorCode.CONFLICT, "Receipt " + locked.getReceiptNumber()
+					+ " is already recorded for this payment; Head Office is checking it");
+		}
+		Instant now = clock.instant();
+		if (!order.acceptsPaymentAt(now)) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "This order is no longer awaiting payment: do not take the cash");
+		}
+		if (!counted.equals(locked.amount())) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "The amount due is exactly "
+					+ locked.amount().display() + ": take no more and no less");
+		}
+		locked.takeCash(branchId, actorId, receiptNumber, now);
+		payments.flush();
+		orders.holdForVerification(order.id(), now.plus(bankTransfer.verificationWindow()));
+		depositLedger.takenAtBranch(locked, actorId);
+	}
+
+	/** The branch handed the cash back, as Head Office allowed. The caller records it in the branch's book. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void handBackCash(UUID actorId, UUID paymentId, String receiptNumber) {
+		Payment payment = lockPayment(paymentId);
+		if (payment.getStatus() != PaymentStatus.REFUND_REQUIRED || !payment.isCashAtBranch()) {
+			throw new BusinessException(ErrorCode.CONFLICT, "This payment has no cash to hand back");
+		}
+		if (payment.getRefundAuthorizedBy() == null) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Head Office has not approved this refund yet");
+		}
+		if (actorId.equals(payment.getRefundAuthorizedBy())) {
+			throw new BusinessException(ErrorCode.FORBIDDEN, "You approved this refund: someone else must hand it over");
+		}
+		payment.markRefunded(actorId, receiptNumber, payment.getRefundReason(), clock.instant());
+		payments.flush();
+		depositLedger.refunded(payment, actorId);
+		audit.record(AuditRecord.of(actorId, AuditAction.PAYMENT_REFUNDED, ENTITY, paymentId)
+			.withNewValue(Map.of("amount", payment.amount().toString(), "reference", receiptNumber)));
 	}
 
 	/**
@@ -575,7 +635,7 @@ public class PaymentService {
 		List<CompanyBankAccountResponse> active = companyAccounts.active();
 		return found.stream().map(p -> {
 			PaymentResponse view = view(p, order.orderNumber(), accounts, active);
-			return ownerId == null ? view.withAssignee(assignee(p)) : view;
+			return ownerId == null ? view.forStaff(assignee(p), cashReceivedBy(p)) : view;
 		}).toList();
 	}
 
@@ -602,6 +662,12 @@ public class PaymentService {
 		if (locked.getStatus() != PaymentStatus.PENDING && locked.getStatus() != PaymentStatus.CANCELLED) {
 			throw new BusinessException(ErrorCode.CONFLICT, "This payment is already " + locked.getStatus());
 		}
+		requireNotTheCashTaker(actorId, locked);
+		if (locked.getMethod() == PaymentMethod.OFFICE_CASH && locked.getReceiptNumber() == null
+				&& cashBranches.collecting(locked.getUserId()).isPresent()) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+					"The investor's branch has not recorded this cash yet");
+		}
 		// A cancelled payment is confirmed only for money that arrived late; not while the order's live payment (the one
 		// that replaced it) is still pending.
 		if (locked.getStatus() == PaymentStatus.CANCELLED) {
@@ -618,6 +684,10 @@ public class PaymentService {
 		}
 		// One transfer or receipt is evidence for one payment: a reference already recorded is refused.
 		String reference = request.externalReference().strip();
+		if (locked.isCashAtBranch() && !reference.equalsIgnoreCase(locked.getReceiptNumber())) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+					"The branch's receipt for this cash is " + locked.getReceiptNumber());
+		}
 		payments.findOthersWithExternalReference(locked.getMethod(), reference, locked.getId()).stream().findFirst()
 			.ifPresent(other -> {
 				throw new BusinessException(ErrorCode.CONFLICT, "Reference " + reference + " is already recorded for payment "
@@ -647,6 +717,12 @@ public class PaymentService {
 		}
 		requireTaskOf(actorId, locked);
 		String note = reason.strip();
+		if (locked.isCashAtBranch()) {
+			// The cash is still at the branch, so it must go back: a refund, not a payment that never came.
+			requireNotTheCashTaker(actorId, locked);
+			record(locked, order.id(), locked.amount(), locked.getReceiptNumber(), actorId, note);
+			return staffView(locked, order.orderNumber());
+		}
 		locked.fail(note);
 		payments.flush();
 		audit.record(AuditRecord.of(actorId, AuditAction.PAYMENT_REJECTED, ENTITY, paymentId)
@@ -667,6 +743,16 @@ public class PaymentService {
 		if (payment.getStatus() != PaymentStatus.REFUND_REQUIRED) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Only payments awaiting a refund can be refunded");
 		}
+		if (payment.isCashAtBranch()) {
+			if (payment.getRefundAuthorizedBy() != null) {
+				throw new BusinessException(ErrorCode.CONFLICT, "This refund is approved; the branch hands the cash back");
+			}
+			payment.authorizeRefund(actorId, request.reason().strip(), clock.instant());
+			payments.flush();
+			audit.record(AuditRecord.of(actorId, AuditAction.PAYMENT_REFUND_AUTHORIZED, ENTITY, paymentId)
+				.withNewValue(Map.of("amount", payment.amount().toString(), "reason", request.reason().strip())));
+			return view(payment, orders.payable(payment.getOrderId()).orderNumber());
+		}
 		payment.markRefunded(actorId, request.reference().strip(), request.reason().strip(), clock.instant());
 		payments.flush();
 		depositLedger.refunded(payment, actorId);
@@ -682,7 +768,7 @@ public class PaymentService {
 		Map<UUID, String> numbers = orders.orderNumbers(page.map(Payment::getOrderId).toList());
 		Map<UUID, CompanyBankAccount> accounts = companyAccounts.byId(depositAccountIds(page.getContent()));
 		List<CompanyBankAccountResponse> active = companyAccounts.active();
-		return page.map(p -> view(p, numbers.get(p.getOrderId()), accounts, active).withAssignee(assignee(p)));
+		return page.map(p -> view(p, numbers.get(p.getOrderId()), accounts, active).forStaff(assignee(p), cashReceivedBy(p)));
 	}
 
 	/**
@@ -726,6 +812,12 @@ public class PaymentService {
 		return staffView(payment, orders.payable(payment.getOrderId()).orderNumber());
 	}
 
+	private static void requireNotTheCashTaker(UUID actorId, Payment payment) {
+		if (actorId.equals(payment.getCashReceivedBy())) {
+			throw new BusinessException(ErrorCode.FORBIDDEN, "You took this cash: someone else must check it");
+		}
+	}
+
 	private static void requireTaskOf(UUID actorId, Payment payment) {
 		if (!actorId.equals(payment.getTaskAssigneeId())) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, payment.getTaskAssigneeId() == null
@@ -735,7 +827,15 @@ public class PaymentService {
 	}
 
 	private PaymentResponse staffView(Payment payment, String orderNumber) {
-		return view(payment, orderNumber).withAssignee(assignee(payment));
+		return view(payment, orderNumber).forStaff(assignee(payment), cashReceivedBy(payment));
+	}
+
+	private String cashReceivedBy(Payment payment) {
+		if (payment.getCashReceivedBy() == null) {
+			return null;
+		}
+		UserAccount member = users.getAccount(payment.getCashReceivedBy());
+		return (member.firstName() + " " + member.lastName()).strip();
 	}
 
 	private Assignee assignee(Payment payment) {
@@ -780,19 +880,24 @@ public class PaymentService {
 				}
 			}
 		}
-		Instant now = clock.instant();
-		payment.settle(accepted, externalReference, actorId, note, now);
+		record(payment, order.id(), received, externalReference, actorId, note);
+		if (accepted && !orders.confirmPaid(order.id(), payment.getId(), payment.getMethod() == PaymentMethod.OFFICE_CASH)) {
+			throw new IllegalStateException("Order " + order.orderNumber() + " could not be confirmed while locked");
+		}
+	}
+
+	/** Records money that arrived: accepted, or to be refunded when {@code note} says why. */
+	private void record(Payment payment, UUID orderId, Money received, String externalReference, UUID actorId, String note) {
+		boolean accepted = note == null;
+		payment.settle(accepted, externalReference, actorId, note, clock.instant());
 		payments.flush();
 		if (payment.getMethod() != PaymentMethod.WALLET) {
 			// A balance payment is posted as a reinvestment by payFromBalance; no money arrived.
 			depositLedger.received(payment, received, accepted, actorId);
 		}
-		if (accepted && !orders.confirmPaid(order.id(), payment.getId(), payment.getMethod() == PaymentMethod.OFFICE_CASH)) {
-			throw new IllegalStateException("Order " + order.orderNumber() + " could not be confirmed while locked");
-		}
 
 		Map<String, Object> details = new HashMap<>();
-		details.put("orderId", order.id().toString());
+		details.put("orderId", orderId.toString());
 		details.put("amount", payment.amount().toString());
 		details.put("method", payment.getMethod());
 		if (note != null) {
@@ -801,7 +906,7 @@ public class PaymentService {
 		audit.record(AuditRecord.of(actorId, accepted ? AuditAction.PAYMENT_SUCCEEDED : AuditAction.PAYMENT_REFUND_REQUIRED,
 				ENTITY, payment.getId()).withNewValue(details));
 		outbox.publish(DomainEvent.of(KafkaTopics.PAYMENT_SUCCESS, "PaymentSucceeded", ENTITY, payment.getId(),
-				Map.of("paymentId", payment.getId().toString(), "orderId", order.id().toString(),
+				Map.of("paymentId", payment.getId().toString(), "orderId", orderId.toString(),
 						"userId", payment.getUserId().toString(), "method", payment.getMethod().name(),
 						"amount", payment.amount().amount().toPlainString(),
 						"currency", payment.amount().currency().getCurrencyCode(), "refundRequired", !accepted)));
@@ -809,6 +914,11 @@ public class PaymentService {
 
 	/** Cancels a payment still in flight; a virtual account stops taking money once this commits. */
 	private void cancelPending(Payment payment, String reason) {
+		if (payment.isCashAtBranch()) {
+			// A branch holds the cash for it: it goes back to the investor, never forgotten with the order.
+			record(payment, payment.getOrderId(), payment.amount(), payment.getReceiptNumber(), null, reason);
+			return;
+		}
 		payment.cancel(reason);
 		closeAtProviderAfterCommit(payment);
 	}
@@ -835,11 +945,13 @@ public class PaymentService {
 
 	private PaymentResponse view(Payment payment, String orderNumber, Map<UUID, CompanyBankAccount> accounts,
 			List<CompanyBankAccountResponse> activeAccounts) {
-		OfficeCashInstructions officeCash = payment.getMethod() == PaymentMethod.OFFICE_CASH
-				&& payment.getStatus() == PaymentStatus.PENDING
-				? new OfficeCashInstructions(payment.getProviderReference(), MoneyResponse.from(payment.amount()),
-						office.address(), office.hours(), payment.getCreatedAt().plus(office.holdWindow()))
-				: null;
+		OfficeCashInstructions officeCash = null;
+		if (payment.getMethod() == PaymentMethod.OFFICE_CASH && payment.getStatus() == PaymentStatus.PENDING) {
+			InvestorCashBranches.CashBranch branch = cashBranches.collecting(payment.getUserId()).orElse(null);
+			officeCash = new OfficeCashInstructions(payment.getProviderReference(), MoneyResponse.from(payment.amount()),
+					branch == null ? office.address() : branch.address(), office.hours(),
+					payment.getCreatedAt().plus(office.holdWindow()), branch == null ? null : branch.name());
+		}
 		BankTransferInstructions instructions = payment.getMethod() == PaymentMethod.BANK_TRANSFER
 				&& payment.getStatus() == PaymentStatus.PENDING
 				? new BankTransferInstructions(payment.getProviderReference(), MoneyResponse.from(payment.amount()),
@@ -868,7 +980,8 @@ public class PaymentService {
 					va.ifsc(), va.accountName(), va.bankName(), va.upiId(),
 					payment.getCreatedAt().plus(OLD_VIRTUAL_ACCOUNT_WINDOW));
 		}
-		return PaymentResponse.from(payment, orderNumber, instructions, deposit, officeCash, checkout, virtualAccount);
+		return PaymentResponse.from(payment, orderNumber, instructions, deposit, officeCash, checkout, virtualAccount,
+				payment.isCashAtBranch() ? cashBranches.name(payment.getCashBranchId()) : null);
 	}
 
 	private static List<UUID> depositAccountIds(List<Payment> found) {

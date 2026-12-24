@@ -44,14 +44,16 @@ export function ConfirmTransferForm({ paymentId, amountDue, currency, defaultRef
 }
 
 /** The money never arrived (or the cheque bounced): the investor is told why and can pay again. */
-export function RejectPaymentForm({ paymentId }: { paymentId: string }) {
+export function RejectPaymentForm({ paymentId, cashBranch }: { paymentId: string; cashBranch: string | null }) {
   const [state, action] = useActionState<FormState, FormData>(rejectPaymentAction.bind(null, paymentId), {});
   return (
     <form action={action} className="space-y-3" noValidate>
       <FormFeedback state={state} />
       <TextField id={`reject-${paymentId}`} label="Reason shown to the investor" name="reason"
         placeholder="e.g. Cheque returned unpaid" defaultValue={state.values?.reason} error={state.fieldErrors?.reason} />
-      <SubmitButton variant="danger" confirm="Reject this payment? The investor is told the reason and can pay again.">
+      <SubmitButton variant="danger" confirm={cashBranch
+        ? `Reject this payment? ${cashBranch} still holds the cash: ask for its refund next, then the branch hands it back.`
+        : "Reject this payment? The investor is told the reason and can pay again."}>
         Reject payment
       </SubmitButton>
     </form>
@@ -139,18 +141,21 @@ export function CompanyBankAccountForm({ account }: { account?: CompanyBankAccou
   );
 }
 
-export function RefundForm({ paymentId }: { paymentId: string }) {
+/** @param cash the branch holding the cash and its receipt: once approved, the branch hands the cash back */
+export function RefundForm({ paymentId, cash }: { paymentId: string; cash?: { branch: string; receipt: string } }) {
   const [state, action] = useActionState<FormState, FormData>(recordRefundAction.bind(null, paymentId), {});
   const e = state.fieldErrors ?? {};
   return (
     <form action={action} className="space-y-3" noValidate>
       <FormFeedback state={state} />
+      {cash && <p className="text-sm text-muted">{cash.branch} holds this cash. Once a second person approves, the branch hands it back.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField id={`rref-${paymentId}`} label="Refund transfer reference" name="reference" autoComplete="off"
-          defaultValue={state.values?.reference} error={e.reference} />
+        {cash ? <input type="hidden" name="reference" value={cash.receipt} />
+          : <TextField id={`rref-${paymentId}`} label="Refund transfer reference" name="reference" autoComplete="off"
+              defaultValue={state.values?.reference} error={e.reference} />}
         <TextField id={`rreason-${paymentId}`} label="Reason" name="reason" defaultValue={state.values?.reason} error={e.reason} />
       </div>
-      <SubmitButton variant="quiet" confirm="Record that this money was returned to the investor?">Record refund</SubmitButton>
+      <SubmitButton variant="quiet" confirm={cash ? "Ask for approval to hand this cash back?" : "Record that this money was returned to the investor?"}>{cash ? "Ask to refund" : "Record refund"}</SubmitButton>
     </form>
   );
 }

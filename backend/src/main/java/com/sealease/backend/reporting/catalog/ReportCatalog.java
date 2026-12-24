@@ -161,6 +161,7 @@ public class ReportCatalog {
 				+ " WHEN 'CASH_IN_TRANSIT' THEN 'Cash in transit'"
 				+ " WHEN 'BRANCH_EXPENSES' THEN 'Branch expenses'"
 				+ " WHEN 'CASH_DIFFERENCES' THEN 'Cash differences'"
+				+ " WHEN 'CASH_TO_CONFIRM' THEN 'Cash taken, to be confirmed'"
 				+ " ELSE " + typeSql + " END";
 	}
 

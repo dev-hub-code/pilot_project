@@ -294,6 +294,8 @@ export interface FinanceTask {
   ticketId: string | null;
   createdAt: string;
   closedAt: string | null;
+  /** Open cash tasks: the branch that pays it at its own cash desk; null when finance does. */
+  paidAtBranch: string | null;
   /** The finance member who took the task; only they may mark it paid or failed. */
   assignee: Assignee | null;
 }

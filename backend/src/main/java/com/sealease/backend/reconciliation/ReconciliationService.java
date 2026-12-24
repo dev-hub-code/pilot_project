@@ -197,7 +197,9 @@ public class ReconciliationService {
 				SELECT coalesce(sum(balance_after), 0) FROM (SELECT DISTINCT ON (branch_id) balance_after FROM branch_cash_entries
 				                                             ORDER BY branch_id, seq DESC) last"""),
 				branchCash("IN_TRANSIT", AccountType.CASH_IN_TRANSIT, """
-						SELECT coalesce(sum(amount), 0) FROM cash_movements WHERE status IN ('IN_TRANSIT', 'MISMATCH')"""));
+						SELECT coalesce(sum(amount), 0) FROM cash_movements WHERE status IN ('IN_TRANSIT', 'MISMATCH')"""),
+				branchCash("TO_CONFIRM", AccountType.CASH_TO_CONFIRM, """
+						SELECT coalesce(sum(amount), 0) FROM payments WHERE status = 'PENDING' AND cash_branch_id IS NOT NULL"""));
 	}
 
 	private BranchCashCheck branchCash(String what, AccountType account, String sql) {
