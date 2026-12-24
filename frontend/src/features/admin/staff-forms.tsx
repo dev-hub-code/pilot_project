@@ -7,7 +7,8 @@ import { FormFeedback } from "@/components/ui/form-feedback";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField } from "@/components/ui/text-field";
 import type { Role } from "@/types/auth";
-import { type RoleDepartment, RoleChoices } from "./role-choices";
+import { JobChoice } from "./job-choice";
+import type { RoleDepartment } from "./role-choices";
 import type { StaffCredentials } from "@/types/staff";
 import type { FormState } from "@/validators/form-state";
 import { type CredentialsState, createStaffAction, resetStaffPasswordAction, updateRolesAction } from "./staff-actions";
@@ -87,7 +88,7 @@ export function CreateStaffForm({ roles, departments }: { roles: Role[]; departm
         </div>
       </div>
       </fieldset>
-      <RoleChoices roles={roles} departments={departments} selected={[]} error={e.roles} />
+      <JobChoice roles={roles} departments={departments} selected={[]} error={e.roles} />
       <div className="border-t border-border pt-5">
         <SubmitButton>Create employee account</SubmitButton>
       </div>
@@ -102,7 +103,7 @@ export function RolesForm({ userId, roles, current, departments }: {
   return (
     <form action={action} className="space-y-4" noValidate>
       <FormFeedback state={state} />
-      <RoleChoices roles={roles} departments={departments} selected={current} />
+      <JobChoice roles={roles} departments={departments} selected={current} />
       <SubmitButton variant="secondary" confirm="Change this user's roles? They are signed out of current sessions.">Save roles</SubmitButton>
     </form>
   );

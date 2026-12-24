@@ -22,6 +22,24 @@ public class DashboardController {
 	public record Section(String key, String title, List<Metric> metrics) {
 	}
 
+	/**
+	 * Work waiting that the viewer may do themselves.
+	 *
+	 * @param count  waiting for anyone, or held by the viewer
+	 * @param mine   of those, how many the viewer holds
+	 * @param urgent something went wrong and money is stuck until it is resolved
+	 */
+	public record Task(String key, String label, long count, long mine, boolean urgent, String href) {
+	}
+
+	/** As TicketStatus.isActive: waiting for, or being worked on by, staff. */
+	private static final String ACTIVE_TICKETS =
+			"status IN ('NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_ON_INTERNAL', 'ESCALATED', 'REOPENED')";
+
+	/** Whoever approved a withdrawal does not pay it. */
+	private static final String NOT_APPROVED_BY =
+			"first_approved_by IS DISTINCT FROM ? AND second_approved_by IS DISTINCT FROM ?";
+
 	private static final String INVESTORS = """
 			SELECT DISTINCT ur.user_id FROM user_roles ur
 			         JOIN role_permissions rp ON rp.role_id = ur.role_id
@@ -58,16 +76,16 @@ public class DashboardController {
 		add(sections, "finance", "Finance", java.util.Arrays.asList(
 				when(held, PermissionCode.FINANCE_VIEW, "Pending payments", "SELECT count(*) FROM payments WHERE status = 'PENDING'", "/platform/payments"),
 				when(held, PermissionCode.FINANCE_VIEW, "Confirmed payments", "SELECT count(*) FROM payments WHERE status = 'SUCCEEDED'", "/platform/payments"),
-				when(held, PermissionCode.WITHDRAWAL_VIEW, "Pending withdrawals", "SELECT count(*) FROM withdrawals WHERE status = 'PENDING_APPROVAL'", "/platform/withdrawals")));
+				when(held, PermissionCode.WITHDRAWAL_VIEW, "Withdrawals to decide", "SELECT count(*) FROM withdrawals WHERE status IN ('SUBMITTED', 'UNDER_REVIEW', 'ON_HOLD', 'PENDING_APPROVAL')", "/platform/withdrawals")));
 		add(sections, "compliance", "Compliance", java.util.Arrays.asList(
 				when(held, PermissionCode.KYC_REVIEW, "Pending KYC", "SELECT count(*) FROM kyc_submissions WHERE status = 'PENDING'", "/platform/verification"),
 				when(held, PermissionCode.KYC_REVIEW, "Rejected KYC", "SELECT count(*) FROM kyc_submissions WHERE status = 'REJECTED'", "/platform/verification"),
 				when(held, PermissionCode.BANK_ACCOUNT_VERIFY, "Pending bank verification", "SELECT count(*) FROM bank_accounts WHERE status = 'PENDING_VERIFICATION'", "/platform/verification")));
 		add(sections, "support", "Customer support", java.util.Arrays.asList(
-				when(held, PermissionCode.SUPPORT_TICKET_VIEW, "Open tickets", "SELECT count(*) FROM support_tickets WHERE status = 'OPEN'", "/platform/support"),
-				when(held, PermissionCode.SUPPORT_TICKET_VIEW, "Unassigned", "SELECT count(*) FROM support_tickets WHERE status = 'OPEN' AND assignee_id IS NULL", "/platform/support"),
+				when(held, PermissionCode.SUPPORT_TICKET_VIEW, "Open tickets", "SELECT count(*) FROM support_tickets WHERE " + ACTIVE_TICKETS, "/platform/support"),
+				when(held, PermissionCode.SUPPORT_TICKET_VIEW, "Unassigned", "SELECT count(*) FROM support_tickets WHERE " + ACTIVE_TICKETS + " AND assignee_id IS NULL", "/platform/support"),
 				held.contains(PermissionCode.SUPPORT_TICKET_VIEW.name()) ? metric("Assigned to me", "/platform/support",
-						"SELECT count(*) FROM support_tickets WHERE status = 'OPEN' AND assignee_id = ?", me) : null));
+						"SELECT count(*) FROM support_tickets WHERE " + ACTIVE_TICKETS + " AND assignee_id = ?", me) : null));
 		add(sections, "sales", "Sales", java.util.Arrays.asList(
 				when(held, PermissionCode.LEAD_VIEW, "New leads in 7 days", "SELECT count(*) FROM leads WHERE created_at > now() - interval '7 days'", "/platform/leads"),
 				when(held, PermissionCode.LEAD_VIEW, "Won leads", "SELECT count(*) FROM leads WHERE stage = 'WON'", "/platform/leads"),
@@ -77,6 +95,81 @@ public class DashboardController {
 				when(held, PermissionCode.FINANCE_VIEW, "Referrals", "SELECT count(*) FROM referrals", "/platform/referrals"),
 				when(held, PermissionCode.FINANCE_VIEW, "Commissions paid", "SELECT count(*) FROM referral_earnings", "/platform/referrals")));
 		return sections;
+	}
+
+	/**
+	 * What needs the viewer's attention: per kind of work, the items they are allowed to act on now. Items a colleague
+	 * holds, the viewer's own money, and requests waiting on the investor are left out; so are kinds with nothing waiting.
+	 */
+	@GetMapping("/api/v1/admin/dashboard/tasks")
+	@PreAuthorize("isAuthenticated()")
+	public List<Task> tasks(AuthenticatedUser viewer) {
+		if (viewer.hasPermission(PermissionCode.INVESTOR_PORTAL.name())) {
+			return List.of();
+		}
+		UUID me = viewer.userId();
+		List<Task> tasks = new ArrayList<>();
+		if (may(viewer, PermissionCode.WITHDRAWAL_PROCESS)) {
+			tasks.add(task("failed-payouts", "Failed payouts to resolve", true, "/platform/withdrawals?status=FAILED", null, me,
+					"withdrawals WHERE status = 'FAILED' AND user_id <> ?", me));
+		}
+		if (may(viewer, PermissionCode.PAYMENT_CONFIRM)) {
+			tasks.add(task("bank-payments", "Bank payments to verify", false, "/platform/payments?view=bank", "task_assignee_id", me,
+					"payments WHERE status = 'PENDING' AND method = 'BANK_TRANSFER' AND deposit_submitted_at IS NOT NULL AND user_id <> ?", me));
+			tasks.add(task("cash-payments", "Cash payments to confirm", false, "/platform/payments?view=office", "task_assignee_id", me,
+					"payments WHERE status = 'PENDING' AND method = 'OFFICE_CASH' AND receipt_submitted_at IS NOT NULL AND user_id <> ?", me));
+		}
+		if (may(viewer, PermissionCode.WITHDRAWAL_APPROVE)) {
+			tasks.add(task("withdrawals-review", "Withdrawals to review", false, "/platform/withdrawals?stage=new", "review_assignee_id", me,
+					"withdrawals WHERE status IN ('SUBMITTED', 'UNDER_REVIEW') AND user_id <> ?", me));
+			tasks.add(task("withdrawals-second", "Withdrawals needing a second approval", false, "/platform/withdrawals?status=PENDING_APPROVAL", null, me,
+					"withdrawals WHERE status = 'PENDING_APPROVAL' AND user_id <> ? AND first_approved_by IS DISTINCT FROM ?", me, me));
+			tasks.add(task("withdrawals-hold", "Withdrawals on hold", false, "/platform/withdrawals?status=ON_HOLD", null, me,
+					"withdrawals WHERE status = 'ON_HOLD' AND NOT info_requested AND user_id <> ?", me));
+		}
+		if (may(viewer, PermissionCode.WITHDRAWAL_PROCESS)) {
+			tasks.add(task("withdrawals-pay", "Withdrawals ready to pay", false, "/platform/withdrawals?stage=ready", null, me,
+					"withdrawals WHERE status = 'APPROVED' AND origin = 'REQUESTED' AND user_id <> ? AND " + NOT_APPROVED_BY, me, me, me));
+		}
+		if (may(viewer, PermissionCode.WITHDRAWAL_PROCESS) || may(viewer, PermissionCode.FINANCE_TASK_PROCESS)) {
+			tasks.add(task("payouts-record", "Payouts to make and record", false, "/platform/withdrawals?stage=processing", "task_assignee_id", me,
+					"withdrawals WHERE status IN ('BATCHED', 'PROCESSING') AND user_id <> ? AND " + NOT_APPROVED_BY, me, me, me));
+		}
+		if (may(viewer, PermissionCode.KYC_REVIEW)) {
+			tasks.add(task("kyc", "Identity checks to review", false, "/platform/verification", "assigned_to", me,
+					"kyc_submissions WHERE status = 'PENDING'"));
+		}
+		if (may(viewer, PermissionCode.BANK_ACCOUNT_VERIFY)) {
+			tasks.add(task("bank-accounts", "Bank accounts to verify", false, "/platform/verification", "assigned_to", me,
+					"bank_accounts WHERE status = 'PENDING_VERIFICATION' AND removed_at IS NULL"));
+		}
+		if (may(viewer, PermissionCode.APPROVAL_DECIDE)) {
+			tasks.add(task("approvals", "Approvals to decide", false, "/platform/approvals", null, me,
+					"approval_requests WHERE status = 'PENDING' AND created_by <> ?", me));
+		}
+		if (may(viewer, PermissionCode.SUPPORT_TICKET_MANAGE) || may(viewer, PermissionCode.FINANCE_TICKET_HANDLE)) {
+			tasks.add(task("tickets", "Support tickets to answer", false, "/platform/support", "assignee_id", me,
+					"support_tickets WHERE " + ACTIVE_TICKETS
+							+ (may(viewer, PermissionCode.SUPPORT_TICKET_MANAGE) ? "" : " AND team = 'FINANCE'")));
+		}
+		return tasks.stream().filter(t -> t.count() > 0).toList();
+	}
+
+	private static boolean may(AuthenticatedUser viewer, PermissionCode permission) {
+		return viewer.hasPermission(permission.name());
+	}
+
+	/** @param holder the column naming who works on an item; null when nobody takes them */
+	private Task task(String key, String label, boolean urgent, String href, String holder, UUID me, String from,
+			Object... args) {
+		String sql = holder == null ? "SELECT count(*), 0 FROM " + from
+				: "SELECT count(*), count(" + holder + ") FROM " + from + " AND (" + holder + " IS NULL OR " + holder + " = ?)";
+		List<Object> all = new ArrayList<>(List.of(args));
+		if (holder != null) {
+			all.add(me);
+		}
+		return jdbc.queryForObject(sql, (rs, i) -> new Task(key, label, rs.getLong(1), rs.getLong(2), urgent, href),
+				all.toArray());
 	}
 
 	private Metric when(Set<String> held, PermissionCode needed, String label, String sql, String href) {

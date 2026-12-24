@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { LinkButton } from "@/components/ui/link-button";
 import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { initiatePaymentAction, withdrawalReviewAction } from "@/features/admin/withdrawal-actions";
@@ -15,8 +16,8 @@ import { Permission, hasPermission } from "@/lib/permissions";
 import { BackendError } from "@/lib/server/backend-client";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import { isUuid } from "@/lib/server/routes/document-proxy";
-import type { WithdrawalAdminDetail } from "@/types/withdrawal";
-import { formatDateTime } from "@/utils/format";
+import type { WithdrawalAdminDetail, WithdrawalStatus } from "@/types/withdrawal";
+import { formatDateTime, humanize } from "@/utils/format";
 import { formatMoney } from "@/utils/money";
 
 export const metadata: Metadata = { title: "Withdrawal" };
@@ -48,7 +49,7 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
     && ((w.status === "UNDER_REVIEW" && (mineToReview || w.approvals > 0)) || w.status === "PENDING_APPROVAL");
   const canHold = approve && ["SUBMITTED", "UNDER_REVIEW", "PENDING_APPROVAL"].includes(w.status);
   const canReject = reject && (CANCELLABLE.includes(w.status) || w.status === "APPROVED");
-  const canPay = process && w.status === "APPROVED" && w.origin === "REQUESTED";
+  const canPay = process && !approvedByMe && w.status === "APPROVED" && w.origin === "REQUESTED";
 
   return (
     <div className="space-y-6">
@@ -80,10 +81,73 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
       {w.status === "ON_HOLD" && <Notice tone="warning">On hold{w.infoRequested ? ", waiting for the investor" : ""}: {w.holdReason}</Notice>}
       {w.status === "FAILED" && (
         <Notice tone="warning">
-          The bank did not pay this withdrawal: {w.failureReason}. The money is held until it is resolved below.
+          The bank did not pay this withdrawal: {w.failureReason}. The money is held until it is resolved.
           {w.ticketId && <> <Link href={`/platform/support/${w.ticketId}`} className="underline">Open the support ticket</Link></>}
         </Notice>
       )}
+
+      <section aria-label="Checks and next step" className="grid gap-6 rounded-2xl border border-gold/40 bg-surface p-6 shadow-sm lg:grid-cols-[1fr_1.2fr]">
+        <div className="space-y-3">
+          <h2 className="font-semibold tracking-tight">Checks</h2>
+          <ul className="space-y-2 text-sm">
+            <Check ok={investor.kycStatus === "APPROVED"} text={investor.kycStatus === "APPROVED" ? "Identity verified" : `Identity not verified (${humanize(investor.kycStatus)})`} />
+            {detail.bankVerified !== null && (
+              <Check ok={detail.bankVerified} text={detail.bankVerified ? "Bank account verified" : "The bank account is not verified now"} />
+            )}
+            <Check ok={w.approvals >= w.requiredApprovals} text={`${w.approvals} of ${w.requiredApprovals} approval${w.requiredApprovals === 1 ? "" : "s"} given`} />
+          </ul>
+          <Breakdown rows={[
+            { label: "Amount withdrawn", value: formatMoney(w.amount) },
+            { label: "Charges", value: deduction(w.fee), muted: true },
+            { label: "Tax withheld (TDS)", value: deduction(w.tax), muted: true },
+            { label: "Net payable", value: formatMoney(w.net), strong: true },
+          ]} />
+        </div>
+        <div className="space-y-3 lg:border-l lg:border-border lg:pl-6">
+          <h2 className="font-semibold tracking-tight">Next step</h2>
+          {canTake ? (
+            <>
+              <p className="text-sm text-muted">Review it to approve or reject it. Nobody else can approve it while you hold it.</p>
+              <ActionButton action={withdrawalReviewAction.bind(null, w.id, "review")} label="Review" />
+            </>
+          ) : canApprove ? (
+            <>
+              <p className="text-sm text-muted">Check the investor and the amounts, then approve. To hold or reject it, use the forms below.</p>
+              <ActionButton action={withdrawalReviewAction.bind(null, w.id, "approve")}
+                label={w.requiredApprovals > 1 && w.approvals === 0 ? "Approve (first of two)" : "Approve"}
+                confirm={`Approve ${w.reference} for ${formatMoney(w.net)}?`} />
+            </>
+          ) : w.status === "ON_HOLD" && approve ? (
+            <>
+              <p className="text-sm text-muted">{w.infoRequested ? "The investor has been asked for more information. It returns to review when they answer, or you can resume it now." : "Resume the review when it is settled."}</p>
+              <ActionButton action={withdrawalReviewAction.bind(null, w.id, "resume")} label="Resume review" />
+            </>
+          ) : canPay ? (
+            <>
+              <p className="text-sm text-muted">Hands it to the payout provider. It is marked paid only with the bank&apos;s reference.</p>
+              <ActionButton action={initiatePaymentAction.bind(null, [w.id])} label="Initiate payment"
+                confirm={`Initiate payment of ${formatMoney(w.net)} for ${w.reference}?`} />
+            </>
+          ) : w.status === "FAILED" && process ? (
+            <>
+              <p className="text-sm text-muted">Settle it once the ticket is sorted out. The investor is told and the ticket resolved.</p>
+              <ResolveFailedForm withdrawalId={w.id} amount={formatMoney(w.net)} mayPay={!approvedByMe} />
+            </>
+          ) : ["BATCHED", "PROCESSING"].includes(w.status) && (process || can(Permission.FINANCE_TASK_PROCESS)) && !own && !approvedByMe ? (
+            <>
+              <p className="text-sm text-muted">Pay it, then record the result with the {cash ? "receipt" : "bank's reference"}.</p>
+              <LinkButton href={`/platform/withdrawals?stage=processing&q=${encodeURIComponent(w.reference)}`}>Record the payment</LinkButton>
+            </>
+          ) : (
+            <p className="text-sm text-muted">{approvedByMe && w.status === "PENDING_APPROVAL"
+              ? "You gave the first approval; a different approver must give the second."
+              : approvedByMe && process && ["APPROVED", "BATCHED", "PROCESSING"].includes(w.status) ? "You approved it, so someone else must pay it." : WAITING_FOR[w.status]}</p>
+          )}
+          {mineToReview && w.status === "UNDER_REVIEW" && (
+            <ActionButton action={withdrawalReviewAction.bind(null, w.id, "review/release")} label="Return to queue" variant="quiet" />
+          )}
+        </div>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-6">
@@ -95,15 +159,6 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
               <Item label="Identity verification">{investor.kycStatus}</Item>
               <Item label="Wallet now">{EARNINGS_BALANCE_LABEL[w.balance]} · {formatMoney(detail.walletNow)}</Item>
             </dl>
-          </Card>
-
-          <Card title="Calculation">
-            <Breakdown rows={[
-              { label: "Amount withdrawn", value: formatMoney(w.amount) },
-              { label: "Charges", value: deduction(w.fee), muted: true },
-              { label: "Tax withheld (TDS)", value: deduction(w.tax), muted: true },
-              { label: "Net payable", value: formatMoney(w.net), strong: true },
-            ]} />
           </Card>
 
           <Card title="Beneficiary and payment">
@@ -131,23 +186,6 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
         </div>
 
         <div className="space-y-6 lg:sticky lg:top-24 lg:self-start">
-          {(canTake || canApprove || mineToReview || w.status === "ON_HOLD" && approve) && (
-            <Card title="Review">
-              <div className="space-y-3">
-                {canTake && <ActionButton action={withdrawalReviewAction.bind(null, w.id, "review")} label="Take for review" />}
-                {canApprove && (
-                  <ActionButton action={withdrawalReviewAction.bind(null, w.id, "approve")}
-                    label={w.requiredApprovals > 1 && w.approvals === 0 ? "Approve (first of two)" : "Approve"}
-                    confirm={`Approve ${w.reference} for ${formatMoney(w.net)}?`} />
-                )}
-                {approve && w.status === "ON_HOLD" && <ActionButton action={withdrawalReviewAction.bind(null, w.id, "resume")} label="Resume review" variant="secondary" />}
-                {mineToReview && w.status === "UNDER_REVIEW" && (
-                  <ActionButton action={withdrawalReviewAction.bind(null, w.id, "review/release")} label="Give back to the queue" variant="quiet" />
-                )}
-                {approvedByMe && w.status === "PENDING_APPROVAL" && <p className="text-xs text-muted">You gave the first approval; a different approver must give the second.</p>}
-              </div>
-            </Card>
-          )}
           {canHold && (
             <Card title="Hold or ask the investor">
               <div className="space-y-5">
@@ -160,17 +198,6 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
             <Card title="Reject" description="The investor sees the reason; the amount goes back to their wallet.">
               <WithdrawalDecisionForm withdrawalId={w.id} step="reject" label="Rejection reason" field="Reason" button="Reject withdrawal"
                 variant="danger" confirm={`Reject ${w.reference}? The amount goes back to the investor's wallet.`} />
-            </Card>
-          )}
-          {canPay && (
-            <Card title="Payment" description="Hands it to the payout provider. It is marked paid only with the bank's reference.">
-              <ActionButton action={initiatePaymentAction.bind(null, [w.id])} label="Initiate payment"
-                confirm={`Initiate payment of ${formatMoney(w.net)} for ${w.reference}?`} />
-            </Card>
-          )}
-          {w.status === "FAILED" && process && (
-            <Card title="Resolve the failed payment" description="Once the ticket is sorted out. The investor is told and the ticket resolved.">
-              <ResolveFailedForm withdrawalId={w.id} amount={formatMoney(w.net)} />
             </Card>
           )}
           <Card title="Internal notes" description="Staff only. Never shown to the investor.">
@@ -191,6 +218,32 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
         </div>
       </div>
     </div>
+  );
+}
+
+/** What happens next when it is not the viewer's to do. */
+const WAITING_FOR: Record<WithdrawalStatus, string> = {
+  SUBMITTED: "Waiting for a withdrawal officer to review it.",
+  UNDER_REVIEW: "A withdrawal officer is reviewing it.",
+  ON_HOLD: "Waiting for a withdrawal officer to resume it.",
+  PENDING_APPROVAL: "Waiting for a second approver.",
+  APPROVED: "Waiting for finance to pay it.",
+  BATCHED: "Finance is paying it.",
+  PROCESSING: "Finance is paying it.",
+  FAILED: "Waiting for finance to resolve the failed payment.",
+  PAID: "Nothing to do: it has been paid.",
+  RETURNED: "Nothing to do: the money is back in the investor's wallet.",
+  REJECTED: "Nothing to do: it was rejected.",
+  CANCELLED: "Nothing to do: it was cancelled.",
+};
+
+function Check({ ok, text }: { ok: boolean; text: string }) {
+  const Icon = ok ? CircleCheck : CircleAlert;
+  return (
+    <li className="flex items-center gap-2">
+      <Icon aria-hidden="true" className={`size-4 shrink-0 ${ok ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`} />
+      {text}
+    </li>
   );
 }
 

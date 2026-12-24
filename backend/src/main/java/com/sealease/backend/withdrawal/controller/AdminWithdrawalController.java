@@ -9,6 +9,7 @@ import com.sealease.backend.withdrawal.dto.BatchResponse;
 import com.sealease.backend.withdrawal.dto.ReferralPayoutMode;
 import com.sealease.backend.withdrawal.dto.ReferralPayoutModeRequest;
 import com.sealease.backend.withdrawal.dto.ResolveFailedRequest;
+import com.sealease.backend.withdrawal.dto.InitiatePaymentPreview;
 import com.sealease.backend.withdrawal.dto.InitiatePaymentRequest;
 import com.sealease.backend.withdrawal.dto.InitiatePaymentResponse;
 import com.sealease.backend.withdrawal.dto.WithdrawalAdminDetail;
@@ -101,14 +102,14 @@ public class AdminWithdrawalController {
 	}
 
 	/**
-	 * Withdrawals, paged and sorted on the server. Filters: status, origin, investor, requested between {@code from}
+	 * Withdrawals, paged and sorted on the server. Filters: status (one or several), origin, investor, requested between {@code from}
 	 * and {@code to} (dates, inclusive, in the display time zone), amount range, {@code mine} (being reviewed by me),
 	 * and {@code q}: a whole reference, or an investor's readable ID or email.
 	 */
 	@GetMapping("/api/v1/admin/withdrawals")
 	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
 	public PageResponse<WithdrawalResponse> search(AuthenticatedUser actor,
-			@RequestParam(required = false) WithdrawalStatus status,
+			@RequestParam(defaultValue = "") List<WithdrawalStatus> status,
 			@RequestParam(required = false) String currency, @RequestParam(required = false) UUID userId,
 			@RequestParam(required = false) @Size(max = 100) String q,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -188,6 +189,14 @@ public class AdminWithdrawalController {
 	public WithdrawalNoteResponse addNote(AuthenticatedUser actor, @PathVariable UUID withdrawalId,
 			@Valid @RequestBody WithdrawalDecisionRequest request) {
 		return reviews.addNote(actor.userId(), withdrawalId, request.reason());
+	}
+
+	/** What paying these would do: the totals, and which cannot be paid and why. Changes nothing. */
+	@PostMapping("/api/v1/admin/withdrawals/initiate-payment/preview")
+	@PreAuthorize("hasAuthority('WITHDRAWAL_PROCESS')")
+	public InitiatePaymentPreview previewPayment(AuthenticatedUser actor,
+			@Valid @RequestBody InitiatePaymentRequest request) {
+		return payments.preview(actor.userId(), request.withdrawalIds());
 	}
 
 	/** Hands approved requests to the payout provider. Payment completes only from the bank's evidence. */

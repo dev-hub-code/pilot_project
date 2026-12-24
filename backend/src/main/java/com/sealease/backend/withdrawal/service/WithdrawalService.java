@@ -214,8 +214,8 @@ public class WithdrawalService {
 	private static Specification<Withdrawal> matching(WithdrawalSearchCriteria c) {
 		return (root, query, cb) -> {
 			List<Predicate> predicates = new ArrayList<>();
-			if (c.status() != null) {
-				predicates.add(cb.equal(root.get("status"), c.status()));
+			if (!c.statuses().isEmpty()) {
+				predicates.add(root.get("status").in(c.statuses()));
 			}
 			if (c.currency() != null && !c.currency().isBlank()) {
 				predicates.add(cb.equal(root.get("currency"), c.currency().strip().toUpperCase(Locale.ROOT)));

@@ -94,6 +94,8 @@ export interface WithdrawalAdminDetail {
   withdrawal: Withdrawal;
   investor: { userCode: string | null; name: string; email: string; kycStatus: string };
   walletNow: Money;
+  /** Whether the bank account it pays into is verified now; null for cash at the office. */
+  bankVerified: boolean | null;
   batchReference: string | null;
   timeline: WithdrawalEvent[];
   notes: WithdrawalNote[];
@@ -116,6 +118,17 @@ export interface WithdrawalDashboard {
   paidThisMonth: WithdrawalFigure;
   rejectedThisMonth: WithdrawalFigure;
   avgHoursToPay: number | null;
+}
+
+/** What initiating payment of a selection would do. {@code gross} less {@code deductions} is {@code net}, for the eligible. */
+export interface InitiatePaymentPreview {
+  eligible: string[];
+  gross: Money;
+  deductions: Money;
+  net: Money;
+  blocked: { id: string; reference: string; reason: string }[];
+  /** Can be paid, but should be checked first. */
+  warnings: { id: string; reference: string; reason: string }[];
 }
 
 /** What withdrawing an amount would pay, worked out by the backend. */

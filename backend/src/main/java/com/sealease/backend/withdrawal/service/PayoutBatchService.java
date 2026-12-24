@@ -263,6 +263,7 @@ public class PayoutBatchService {
 		WithdrawalBatch batch = lockSent(batchId);
 		Withdrawal withdrawal = item(batchId, withdrawalId);
 		mayAct.accept(withdrawal);
+		withdrawal.requirePayableBy(actorId);
 		requireEvidence(withdrawal, payoutReference);
 		pay(actorId, batch, withdrawal, blankToNull(payoutReference));
 		closeIfDone(batch);
@@ -301,6 +302,7 @@ public class PayoutBatchService {
 		String text = blankToNull(note);
 		String message;
 		if (paid) {
+			withdrawal.requirePayableBy(actorId);
 			requireEvidence(withdrawal, text);
 			pay(actorId, batch, withdrawal, text);
 			message = "Your withdrawal " + withdrawal.getReference() + " of " + withdrawal.amount().display()

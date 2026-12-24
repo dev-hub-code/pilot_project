@@ -48,7 +48,7 @@ export default async function WithdrawalRunsPage() {
         <HowItWorks title="After you generate" points={[
           { icon: Wallet, text: "Each investor's wallet of that kind moves into withdrawal in progress." },
           { icon: Landmark, text: "Bank payouts go on a bank sheet; cash goes on a batch handed over at the office, as each investor chose." },
-          { icon: ListChecks, text: <>Each withdrawal becomes a task on <Link href="/platform/finance-tasks" className="font-medium text-gold-text hover:underline">Finance tasks</Link>, where finance marks it paid or failed.</> },
+          { icon: ListChecks, text: <>Each withdrawal becomes a task on <Link href="/platform/withdrawals?stage=processing" className="font-medium text-gold-text hover:underline">Finance tasks</Link>, where finance marks it paid or failed.</> },
           { icon: FileSpreadsheet, text: <>Bank batches have an Excel sheet to pay from, under <Link href="/platform/withdrawals/batches" className="font-medium text-gold-text hover:underline">Withdrawal files</Link>.</> },
           { icon: UserX, text: "Online investors are not included: they request their own withdrawals." },
         ]} />

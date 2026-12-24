@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { authFetch } from "@/lib/server/auth/session";
 import { failureState } from "@/lib/server/action-errors";
-import type { WithdrawalKind, WithdrawalRun } from "@/types/withdrawal";
+import type { InitiatePaymentPreview, WithdrawalKind, WithdrawalRun } from "@/types/withdrawal";
 import { type FormState, firstErrors } from "@/validators/form-state";
 import { financeTaskSchema, referralModeSchema, resolveSchema, withdrawalReasonSchema, withdrawalSettingsSchema } from "@/validators/withdrawal";
 
@@ -12,7 +12,6 @@ const id = (value: string) => encodeURIComponent(value);
 function refresh() {
   revalidatePath("/platform/withdrawals", "layout");
   revalidatePath("/platform/platform-config/withdrawals");
-  revalidatePath("/platform/finance-tasks");
   revalidatePath("/platform/ledger", "layout");
 }
 
@@ -25,7 +24,7 @@ export async function financeTaskAssignmentAction(withdrawalId: string, take: bo
   } catch (error) {
     return failureState(error);
   }
-  revalidatePath("/platform/finance-tasks");
+  revalidatePath("/platform/withdrawals");
   return { success: take ? "Assigned to you." : "Returned to the queue." };
 }
 
@@ -37,6 +36,10 @@ export async function updateFinanceTaskAction(withdrawalId: string, outcome: "PA
     reason: formData.get("reason") ?? "",
   });
   if (!parsed.success) return { fieldErrors: firstErrors(parsed.error) };
+  // The form says which it is; the API refuses a bank transfer without its reference whatever the form says.
+  if (outcome === "PAID" && formData.get("bank") === "true" && !parsed.data.reference) {
+    return { fieldErrors: { reference: "Enter the bank's reference (UTR)" } };
+  }
   if (outcome === "FAILED" && !parsed.data.reason) return { fieldErrors: { reason: "Say why it could not be paid" } };
   try {
     await authFetch(`/api/v1/admin/finance-tasks/${id(withdrawalId)}`, { method: "POST", json: parsed.data });
@@ -144,7 +147,7 @@ export async function initiatePaymentAction(withdrawalIds: string[], _p: FormSta
     return failureState(error);
   }
   refresh();
-  return { success: `Payment initiated: ${result.batches.map((b) => b.reference).join(", ")}. Mark it paid in Finance tasks with the bank's reference.` };
+  return { success: `Payment initiated: ${result.batches.map((b) => b.reference).join(", ")}. Pay it at the bank, then record it under Processing with the bank's reference.` };
 }
 
 interface InitiatePaymentResult {
@@ -168,9 +171,15 @@ export async function saveWithdrawalSettingsAction(_p: FormState, formData: Form
   return { success: "Withdrawal settings saved. New requests use them from now on." };
 }
 
-/** Bulk: the approved requests ticked in the queue, handed to the payout provider together. */
-export async function initiateSelectedAction(_p: FormState, formData: FormData): Promise<FormState> {
-  const ids = formData.getAll("withdrawalId").map(String).filter((v) => /^[0-9a-f-]{36}$/i.test(v));
-  if (ids.length === 0) return { error: "Tick the withdrawals to pay." };
-  return initiatePaymentAction(ids, _p);
+/** What paying these would do: totals, and which cannot be paid and why. Changes nothing. */
+export async function previewPaymentAction(withdrawalIds: string[]): Promise<{ preview?: InitiatePaymentPreview; error?: string }> {
+  if (withdrawalIds.length === 0) return { error: "Tick the withdrawals to pay." };
+  try {
+    return {
+      preview: await authFetch<InitiatePaymentPreview>("/api/v1/admin/withdrawals/initiate-payment/preview",
+        { method: "POST", json: { withdrawalIds } }),
+    };
+  } catch (error) {
+    return { error: failureState(error).error ?? "The preview could not be worked out. Try again." };
+  }
 }

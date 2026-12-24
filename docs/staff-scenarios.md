@@ -47,7 +47,8 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
 | **Pooja Singh** | `PAYMENT_EXECUTIVE` | Find payments by exact search, confirm or reject bank transfers, view company bank accounts |
 | **Rajesh Kumar** | `ACCOUNTS_EXECUTIVE` | Ledger, post adjustments (each one needs a second person) |
 | **Divya Pillai** | `PAYOUT_EXECUTIVE` | See and pay investor payouts that have fallen due |
-| **Manish Agarwal** | `WITHDRAWAL_EXECUTIVE` | Withdrawals, generate payout runs, finance tasks (mark paid or failed) |
+| **Manish Agarwal** | `WITHDRAWAL_EXECUTIVE` | Withdrawals, generate payout runs, Processing (mark paid or failed) |
+| **Leela Fernandes** | `WITHDRAWAL_OFFICER` | Review, approve or reject withdrawals; cannot pay them or adjust the ledger |
 | **Sunita Bose** | `FINANCE_APPROVER` | Ledger, adjustments, approvals queue (decide), approve or reject withdrawals |
 
 ### Compliance
@@ -114,8 +115,9 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
    role `FIELD_AGENT` (Sales & CRM: `LEAD_VIEW`, `LEAD_UPDATE`) and confirm it shows the "Custom" badge.
    Try to edit `SUPER_ADMIN`: it is protected and must refuse.
 4. **Permissions**: filter by Sensitive and by Reserved, search "withdraw", and jump between categories.
-5. **Staff Management → New employee**: create every employee in section 1. For each one, pick the role from its
-   department tab. Copy or email the temporary password shown on the credentials card.
+5. **Staff Management → New employee**: create every employee in section 1. Under **What will
+   this person do?** pick a job profile and check what it can and cannot do. For a role with no profile, open
+   **Advanced** and pick it from its department tab. Copy or email the temporary password shown on the credentials card.
 6. Sign in once as each employee. Each one must change the temporary password, and the menu shows only their pages.
 
    Staff can give roles to, reset the password of, or suspend only staff whose permissions they hold all of. With
@@ -129,7 +131,7 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
    - **Assign an employee** to the department, then check they appear under its employees.
    - Assign **Sunita** to Finance first (only a member can be head), then set her as **Department head**.
    - Edit the department's **Details**, then check the change in the department's history.
-   - Check the department's roles list shows the six finance roles.
+   - Check the department's roles list shows the seven finance roles.
 
 **Check:** a role chip and a department chip appear on each staff row. **Audit log → Access control** shows one
 "Staff account created" and one "Roles changed" entry per employee.
@@ -371,14 +373,16 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
 1. Zoya requests a withdrawal of her returns. Charges and TDS are shown before she confirms.
    - Try an amount below the minimum: it is refused.
    - Only one withdrawal per wallet can be open at a time: a second request waits until the first is settled.
-2. Sunita (`WITHDRAWAL_APPROVE`) opens **Withdrawals → Submitted**, starts a review (**Under review**), puts it
+2. Sunita (`WITHDRAWAL_APPROVE`) opens **Withdrawals → New**, presses **Review** (**Under review**), puts it
    **On hold**, and asks Zoya for information. Manish (`WITHDRAWAL_PROCESS`) cannot review.
 3. Zoya provides the information, and the withdrawal goes back to review by itself. (**Resume** is for a hold made
    without asking the investor anything.)
 4. Sunita **approves** it. If the amount is above the second-approver threshold, it waits as **Pending approval**
    until a second, different approver (another finance approver, or the super admin) also approves.
-5. Manish **initiates the payment**. It is batched and goes straight to **Processing**, and appears on **Finance
-   Tasks**. Sunita cannot initiate payments.
+5. Manish opens **Withdrawals → Ready to pay**, ticks the withdrawal, presses **Check and total** (it shows the
+   totals, and anything that cannot be paid and why), then **initiates the payment**. It is batched and goes straight to **Processing**, under
+   **Withdrawals → Processing**. Sunita cannot initiate payments. Nobody can pay a
+   withdrawal they approved, not even the super admin.
 6. Manish takes the task and marks it **Paid** with the bank reference. A second test withdrawal is marked
    **Failed** with a reason; Manish then resolves it as **Returned**, and the money is back in Zoya's wallet.
 7. Zoya sees each status change and downloads her receipt.
@@ -413,7 +417,7 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
 3. The run appears in **Runs**, with the bank sheet, the cash batch and "N left out" (for example an investor
    without a verified bank account), each with a reason.
 4. Under **Withdrawals → Withdrawal files**, Amit downloads the Excel bank sheet to pay from.
-5. Manish works **Finance Tasks**: Open → mark each one paid, or failed with the reason. Done shows the outcomes,
+5. Manish works **Withdrawals → Processing**: To do → mark each one paid, or failed with the reason. **Done** shows the outcomes,
    and **All** shows both.
 
 ---
@@ -716,8 +720,7 @@ the defaults.
 | Orders & Agreements | S3.1 to S3.7, S4.3b |
 | Payments, Unmatched Receipts | S3.1b, S3.1c, S3.2, S3.3, S3.5, S3.6 |
 | Investor Payouts | S4.3, S4.3b |
-| Withdrawals, Withdrawal files | S5.1, S5.1b, S5.1c, S5.2 |
-| Finance Tasks | S5.1, S5.2 |
+| Withdrawals (including Processing, the former Finance Tasks), Withdrawal files | S5.1, S5.1b, S5.1c, S5.2 |
 | Financial Ledger | S6.1 |
 | Reconciliation | S6.2 |
 | KYC & Bank Verification | S2.1, S2.2 |

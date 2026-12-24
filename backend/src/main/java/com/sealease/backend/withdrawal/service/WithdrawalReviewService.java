@@ -1,5 +1,7 @@
 package com.sealease.backend.withdrawal.service;
 
+import com.sealease.backend.bankaccount.dto.PayoutAccount;
+import com.sealease.backend.bankaccount.service.BankAccountService;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
@@ -56,6 +58,7 @@ public class WithdrawalReviewService {
 	private final WithdrawalHistory history;
 	private final UserAccountService accounts;
 	private final UserProfileService profiles;
+	private final BankAccountService bankAccounts;
 	private final LedgerService ledger;
 	private final AuditService audit;
 	private final JdbcTemplate jdbc;
@@ -64,14 +67,15 @@ public class WithdrawalReviewService {
 
 	public WithdrawalReviewService(WithdrawalRepository withdrawals, WithdrawalBatchRepository batches,
 			WithdrawalService withdrawalService, WithdrawalHistory history, UserAccountService accounts,
-			UserProfileService profiles, LedgerService ledger, AuditService audit, JdbcTemplate jdbc,
-			MoneyProperties money, Clock clock) {
+			UserProfileService profiles, BankAccountService bankAccounts, LedgerService ledger,
+			AuditService audit, JdbcTemplate jdbc, MoneyProperties money, Clock clock) {
 		this.withdrawals = withdrawals;
 		this.batches = batches;
 		this.withdrawalService = withdrawalService;
 		this.history = history;
 		this.accounts = accounts;
 		this.profiles = profiles;
+		this.bankAccounts = bankAccounts;
 		this.ledger = ledger;
 		this.audit = audit;
 		this.jdbc = jdbc;
@@ -245,7 +249,9 @@ public class WithdrawalReviewService {
 		return new WithdrawalAdminDetail(WithdrawalResponse.forStaff(w),
 				new WithdrawalAdminDetail.Investor(investor.userCode(), name(investor), investor.email(),
 						profiles.kycStatusOf(w.getUserId()).name()),
-				MoneyResponse.from(wallet), batch, history.timeline(withdrawalId, true), notes(withdrawalId));
+				MoneyResponse.from(wallet), w.isOfficeCash() ? null
+						: bankAccounts.payoutAccount(w.getBankAccountId()).map(PayoutAccount::isVerified).orElse(false),
+				batch, history.timeline(withdrawalId, true), notes(withdrawalId));
 	}
 
 	/** The queue at a glance. */

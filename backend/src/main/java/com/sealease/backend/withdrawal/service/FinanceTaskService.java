@@ -129,6 +129,7 @@ public class FinanceTaskService {
 			if (withdrawal.getTaskAssigneeId() != null) {
 				throw new BusinessException(ErrorCode.CONFLICT, "Another finance member is already paying this withdrawal");
 			}
+			withdrawal.requirePayableBy(actorId);
 			withdrawal.takeTask(actorId, clock.instant());
 			withdrawals.flush();
 			audit.record(AuditRecord.of(actorId, AuditAction.FINANCE_TASK_ASSIGNED, ENTITY, withdrawalId));

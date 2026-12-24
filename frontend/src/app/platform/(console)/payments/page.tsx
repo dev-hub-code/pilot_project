@@ -76,8 +76,8 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/platfor
       <PageHeader title="Payments" description={searchOnly
         ? "Find an investor's payments by a whole order number, payment reference, or the investor's ID or email."
         : confirmOnly
-        ? "Check bank payments against the statement and record cash received at the office. Assign a payment to yourself before confirming or rejecting it."
-        : "Check bank payments against the statement, record cash received at the office, and settle refunds. Assign a payment to yourself before confirming or rejecting it."} />
+        ? "Check bank payments against the statement and record cash received at the office. Press Review on a payment to confirm or reject it."
+        : "Check bank payments against the statement, record cash received at the office, and settle refunds. Press Review on a payment to confirm or reject it."} />
       <div className="space-y-3">
         {!searchOnly && (
           // One row: on narrow screens it scrolls sideways rather than wrapping.

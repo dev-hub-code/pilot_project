@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "New employee" };
 
 const STEPS = [
   { icon: UserPlus, title: "Enter their details", text: "Their name and work email: the email is how they sign in." },
-  { icon: ShieldCheck, title: "Choose their roles", text: "Roles decide what they can see and do. You can only grant roles whose permissions you hold." },
+  { icon: ShieldCheck, title: "Choose their job", text: "It decides what they can see and do, or pick roles one by one under Advanced. You can only grant roles whose permissions you hold." },
   { icon: Mail, title: "They are emailed", text: "Their sign-in details, with a temporary password, go to their work email." },
   { icon: KeyRound, title: "First sign-in", text: "They replace the temporary password before it expires. It is shown to you once, to copy if the email fails." },
 ];

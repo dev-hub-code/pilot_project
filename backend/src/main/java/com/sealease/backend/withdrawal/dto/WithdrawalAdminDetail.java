@@ -9,10 +9,12 @@ import java.util.List;
  * and internal notes.
  *
  * @param walletNow       what is in the investor's wallet the withdrawal draws from, now
+ * @param bankVerified    whether the bank account it pays into is verified now; null for cash at the office
  * @param batchReference  the payout batch it is paid in, once payment is initiated
  */
 public record WithdrawalAdminDetail(WithdrawalResponse withdrawal, Investor investor, MoneyResponse walletNow,
-		String batchReference, List<WithdrawalEventResponse> timeline, List<WithdrawalNoteResponse> notes) {
+		Boolean bankVerified, String batchReference, List<WithdrawalEventResponse> timeline,
+		List<WithdrawalNoteResponse> notes) {
 
 	public record Investor(String userCode, String name, String email, String kycStatus) {
 	}

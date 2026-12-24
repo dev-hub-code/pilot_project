@@ -451,6 +451,13 @@ public class Withdrawal extends BaseEntity {
 		return userId.equals(firstApprovedBy) || userId.equals(secondApprovedBy);
 	}
 
+	/** Whoever approved a withdrawal never pays it too: two people see every payment out. */
+	public void requirePayableBy(UUID staffId) {
+		if (wasApprovedBy(staffId)) {
+			throw new BusinessException(ErrorCode.FORBIDDEN, "You approved " + reference + ": someone else must pay it");
+		}
+	}
+
 	/** What is taken from the wallet. */
 	public Money amount() {
 		return Money.of(amount, Currency.getInstance(currency));

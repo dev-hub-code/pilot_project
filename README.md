@@ -594,12 +594,15 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
 
   Brief's names: BATCHED = payment initiated, PROCESSING = payment pending, FAILED = payment failed. The quote plays the
   part of a draft. Transitions are enforced in `WithdrawalStatus`; nobody reviews, approves or pays their own
-  withdrawal (also a database check).
+  withdrawal (also a database check), and whoever approved one cannot pay it, record it as paid or resolve it as paid.
 - **Charges and tax.** `withdrawal_settings`: flat charge, percentage charge, TDS percentage (all zero by default), the
   second-approval threshold and the processing days shown. Rounded half-up to the paisa and fixed on each withdrawal.
   When paid, the ledger posts: debit *in transit* (gross), credit client money (net), credit `WITHDRAWAL_FEE_INCOME`
   (charges) and `TAX_WITHHELD` (tax). Release on reject/cancel/return gives back the gross amount. Bank sheets, batch
   totals and finance tasks pay the net amount.
+- **Stages.** Staff see five: *New* (submitted, under review), *Needs attention* (second approval, on hold, failed), *Ready
+  to pay* (approved), *Processing* (batched, processing; finance tasks are worked here) and *History*. The API's
+  `status` filter takes several, separated by commas.
 - **Paid only on evidence.** Payment is initiated by staff through a `PayoutProvider` (`BankSheetPayoutProvider` today:
   a batch with its Excel sheet, then finance tasks). PAID comes from the reconciled sheet, finance's entry *with the
   bank's reference (UTR)* (required for bank transfers), or a verified webhook; never from an approval.
@@ -634,6 +637,7 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
 | `POST /…/withdrawals/{id}/review` · `/review/release` · `/approve` · `/hold` · `/request-info` · `/resume` | `WITHDRAWAL_APPROVE` | Review and approve (maker-checker) |
 | `POST /api/v1/admin/withdrawals/{id}/reject` (`{reason}`)               | `WITHDRAWAL_REJECT`  | Reject with a reason; money back               |
 | `POST /api/v1/admin/withdrawals/initiate-payment` (`{withdrawalIds}`)   | `WITHDRAWAL_PROCESS` | Hand approved requests to the payout provider  |
+| `POST /api/v1/admin/withdrawals/initiate-payment/preview` (`{withdrawalIds}`) | `WITHDRAWAL_PROCESS` | Totals, what cannot be paid and why; changes nothing |
 | `POST /api/v1/webhooks/payouts`                                         | signed (HMAC)        | Payout provider status updates                 |
 | `GET`, `POST /api/v1/admin/withdrawals/office`                          | `WITHDRAWAL_PROCESS` | Cash at the office: what is allowed; make one  |
 | `POST /api/v1/admin/withdrawals/{id}/hand-over` · `/reject`             | `WITHDRAWAL_PROCESS` / `WITHDRAWAL_REJECT` | Cash handed over; cancel |
@@ -769,6 +773,9 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
   `ORDER_VIEW`. Downloads are sent `Cache-Control: no-store`.
 - **CSV safety.** Every field is quoted, and values starting with `= + - @` are prefixed with `'` (CSV injection),
   except plain amounts. Payout bank files use the same helper.
+- **Needs your attention.** The admin home page starts with the work the viewer may do now (`GET /api/v1/admin/dashboard/tasks`,
+  any staff): payments to verify, withdrawals to review, approve, pay or record, failed payouts, KYC, bank accounts,
+  approvals and tickets. Items a colleague holds and the viewer's own money are not counted.
 - **Admin overview.** `/admin` shows key figures (investors, capital invested, paid to investors this month, owed to investors,
   withdrawals in progress, support waiting, open leads). Each tile is computed only for viewers holding the permission
   that guards its data.

@@ -1,5 +1,9 @@
 package com.sealease.backend.withdrawal.service;
 
+import com.sealease.backend.common.money.Money;
+import com.sealease.backend.common.money.MoneyResponse;
+import com.sealease.backend.bankaccount.dto.PayoutAccount;
+import com.sealease.backend.bankaccount.service.BankAccountService;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
@@ -14,6 +18,7 @@ import com.sealease.backend.reporting.engine.ReportDocument.Row;
 import com.sealease.backend.reporting.engine.ReportRenderer;
 import com.sealease.backend.user.dto.UserAccount;
 import com.sealease.backend.user.service.UserAccountService;
+import com.sealease.backend.withdrawal.dto.InitiatePaymentPreview;
 import com.sealease.backend.withdrawal.dto.InitiatePaymentResponse;
 import com.sealease.backend.withdrawal.entity.Withdrawal;
 import com.sealease.backend.withdrawal.entity.WithdrawalBatch;
@@ -66,6 +71,7 @@ public class WithdrawalPaymentService {
 	private final List<PayoutProvider> providers;
 	private final WithdrawalProperties properties;
 	private final UserAccountService accounts;
+	private final BankAccountService bankAccounts;
 	private final AuditService audit;
 	private final ReportRenderer renderer;
 	private final DisplayTimeZone zone;
@@ -75,13 +81,15 @@ public class WithdrawalPaymentService {
 
 	public WithdrawalPaymentService(WithdrawalRepository withdrawals, PayoutBatchService batches,
 			List<PayoutProvider> providers, WithdrawalProperties properties, UserAccountService accounts,
-			AuditService audit, ReportRenderer renderer, DisplayTimeZone zone, JdbcTemplate jdbc, JsonMapper json,
+			BankAccountService bankAccounts, AuditService audit, ReportRenderer renderer, DisplayTimeZone zone,
+			JdbcTemplate jdbc, JsonMapper json,
 			Clock clock) {
 		this.withdrawals = withdrawals;
 		this.batches = batches;
 		this.providers = providers;
 		this.properties = properties;
 		this.accounts = accounts;
+		this.bankAccounts = bankAccounts;
 		this.audit = audit;
 		this.renderer = renderer;
 		this.zone = zone;
@@ -104,13 +112,9 @@ public class WithdrawalPaymentService {
 		// Locked in a stable order, so two staff members initiating overlapping lists cannot deadlock.
 		for (UUID id : withdrawalIds.stream().distinct().sorted().toList()) {
 			Withdrawal w = withdrawals.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("Withdrawal", id));
-			if (actorId.equals(w.getUserId())) {
-				throw new BusinessException(ErrorCode.FORBIDDEN, "You cannot pay your own withdrawal");
-			}
-			if (w.getOrigin() != WithdrawalOrigin.REQUESTED) {
-				throw new BusinessException(ErrorCode.CONFLICT, w.getReference()
-						+ " is paid with its withdrawal run, not from here");
-			}
+			refusal(actorId, w).ifPresent(refusal -> {
+				throw refusal;
+			});
 			w.initiatePayment(actorId, provider.name(), now);
 			groups.computeIfAbsent(kind(w) + "|" + w.getPayoutMethod(), k -> new ArrayList<>()).add(w);
 		}
@@ -128,6 +132,55 @@ public class WithdrawalPaymentService {
 			made.add(new InitiatePaymentResponse.Batch(batch.getId(), batch.getReference(), items.size()));
 		}
 		return new InitiatePaymentResponse(provider.name(), made);
+	}
+
+	/** What {@link #initiate} would do with these: the totals of those it can pay, and why it would refuse the others. */
+	@Transactional(readOnly = true)
+	public InitiatePaymentPreview preview(UUID actorId, List<UUID> withdrawalIds) {
+		List<Withdrawal> found = withdrawals.findAllById(withdrawalIds.stream().distinct().toList());
+		if (found.isEmpty()) {
+			throw new ResourceNotFoundException("Withdrawal", withdrawalIds.getFirst());
+		}
+		Money gross = Money.zero(found.getFirst().amount().currency());
+		Money net = gross;
+		List<UUID> eligible = new ArrayList<>();
+		List<InitiatePaymentPreview.Note> blocked = new ArrayList<>();
+		List<InitiatePaymentPreview.Note> warnings = new ArrayList<>();
+		for (Withdrawal w : found) {
+			Optional<BusinessException> refusal = refusal(actorId, w);
+			if (refusal.isPresent()) {
+				blocked.add(new InitiatePaymentPreview.Note(w.getId(), w.getReference(), refusal.get().getMessage()));
+				continue;
+			}
+			if (!w.isOfficeCash() && !bankAccounts.payoutAccount(w.getBankAccountId()).map(PayoutAccount::isVerified).orElse(false)) {
+				warnings.add(new InitiatePaymentPreview.Note(w.getId(), w.getReference(), "The bank account is no longer verified"));
+			}
+			eligible.add(w.getId());
+			gross = gross.plus(w.amount());
+			net = net.plus(w.net());
+		}
+		return new InitiatePaymentPreview(eligible, MoneyResponse.from(gross), MoneyResponse.from(gross.minus(net)),
+				MoneyResponse.from(net), blocked, warnings);
+	}
+
+	/** Why this staff member cannot initiate payment of this withdrawal now; empty when they can. */
+	private Optional<BusinessException> refusal(UUID actorId, Withdrawal w) {
+		if (actorId.equals(w.getUserId())) {
+			return Optional.of(new BusinessException(ErrorCode.FORBIDDEN, "You cannot pay your own withdrawal"));
+		}
+		if (w.wasApprovedBy(actorId)) {
+			return Optional.of(new BusinessException(ErrorCode.FORBIDDEN, "You approved " + w.getReference()
+					+ ": someone else must pay it"));
+		}
+		if (w.getOrigin() != WithdrawalOrigin.REQUESTED) {
+			return Optional.of(new BusinessException(ErrorCode.CONFLICT, w.getReference()
+					+ " is paid with its withdrawal run, not from here"));
+		}
+		if (w.getStatus() != WithdrawalStatus.APPROVED) {
+			return Optional.of(new BusinessException(ErrorCode.CONFLICT, "Only approved withdrawals are paid; "
+					+ w.getReference() + " is " + w.getStatus()));
+		}
+		return Optional.empty();
 	}
 
 	private PayoutProvider provider() {

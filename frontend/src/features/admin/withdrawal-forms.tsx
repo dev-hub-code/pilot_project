@@ -16,18 +16,23 @@ import type { WithdrawalSettings } from "@/types/withdrawal";
 
 
 /** How a failed bank payment was settled: paid by hand, or returned to the investor's balance. */
-export function ResolveFailedForm({ withdrawalId, amount }: { withdrawalId: string; amount: string }) {
+export function ResolveFailedForm({ withdrawalId, amount, mayPay }: {
+  withdrawalId: string;
+  amount: string;
+  /** False for whoever approved it: they may only return it. */
+  mayPay: boolean;
+}) {
   const [state, action] = useActionState<FormState, FormData>(resolveFailedAction.bind(null, withdrawalId), {});
-  const [outcome, setOutcome] = useState<"PAID" | "RETURNED">("PAID");
+  const [outcome, setOutcome] = useState<"PAID" | "RETURNED">(mayPay ? "PAID" : "RETURNED");
   return (
     <form action={action} className="space-y-4" noValidate>
       <FormFeedback state={state} />
       <fieldset className="space-y-2 text-sm">
         <legend className="sr-only">Outcome</legend>
-        <label className="flex items-start gap-2">
+        {mayPay ? <label className="flex items-start gap-2">
           <input type="radio" name="outcome" value="PAID" checked={outcome === "PAID"} onChange={() => setOutcome("PAID")} className="mt-1" />
           <span>Paid by hand <span className="block text-xs text-muted">The bank payment has now been made.</span></span>
-        </label>
+        </label> : <p className="text-xs text-muted">You approved it, so someone else must record it as paid.</p>}
         <label className="flex items-start gap-2">
           <input type="radio" name="outcome" value="RETURNED" checked={outcome === "RETURNED"} onChange={() => setOutcome("RETURNED")} className="mt-1" />
           <span>Return to balance <span className="block text-xs text-muted">It is paid with next month&apos;s withdrawal.</span></span>
@@ -75,7 +80,8 @@ export function FinanceTaskForm({ withdrawalId, reference, amount, cash }: {
     <div className="min-w-64 space-y-2">
       <form action={paid} className="space-y-2" noValidate>
         <FormFeedback state={paidState} />
-        <TextField label={cash ? "Receipt number (optional)" : "Bank reference / UTR (optional)"} name="reference"
+        {!cash && <input type="hidden" name="bank" value="true" />}
+        <TextField label={cash ? "Receipt number (optional)" : "Bank reference (UTR)"} name="reference"
           autoComplete="off" error={paidState.fieldErrors?.reference} />
         <SubmitButton confirm={cash ? `Record that the investor collected ${amount} in cash for ${reference}?`
           : `Record that ${amount} for ${reference} has been paid into the investor's account?`}>

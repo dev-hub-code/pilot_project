@@ -68,7 +68,7 @@ export default async function BatchPage({ params }: PageProps<"/platform/withdra
               </a>
             )}
             {canProcess && (
-              <Link href={`/platform/finance-tasks?view=OPEN&method=${b.payoutMethod}`} className="font-medium text-gold-text hover:underline">
+              <Link href={`/platform/withdrawals?stage=processing&view=OPEN&method=${b.payoutMethod}`} className="font-medium text-gold-text hover:underline">
                 Update on Finance tasks →
               </Link>
             )}

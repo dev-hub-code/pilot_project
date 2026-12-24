@@ -421,6 +421,103 @@ class WithdrawalRequestIntegrationTest {
 		assertThat(wallet(investor, "INVESTOR_EARNINGS")).isEqualByComparingTo("500");
 	}
 
+	@Test
+	void thePaymentPreviewTotalsWhatCanBePaidSaysWhyTheRestCannotAndChangesNothing() throws Exception {
+		charges("5", "1", "2");
+		Account first = withBank();
+		credit(first, "2000", "RENT_BANK");
+		String approved = submitted(first, "1000");
+		act(approver, approved, "review").andExpect(status().isOk());
+		act(approver, approved, "approve").andExpect(jsonPath("$.status").value("APPROVED"));
+		Account second = withBank();
+		credit(second, "1000", "RENT_BANK");
+		String waiting = submitted(second, "300");
+		String both = "{\"withdrawalIds\":[\"%s\",\"%s\"]}".formatted(approved, waiting);
+
+		preview(approver, both).andExpect(status().isForbidden());
+		preview(executive, both).andExpect(status().isOk())
+			.andExpect(jsonPath("$.eligible.length()").value(1))
+			.andExpect(jsonPath("$.eligible[0]").value(approved))
+			.andExpect(jsonPath("$.gross.amount").value("1000.00"))
+			.andExpect(jsonPath("$.deductions.amount").value("35.00"))
+			.andExpect(jsonPath("$.net.amount").value("965.00"))
+			.andExpect(jsonPath("$.warnings").isEmpty())
+			.andExpect(jsonPath("$.blocked[0].reference").value(reference(waiting)))
+			.andExpect(jsonPath("$.blocked[0].reason").value(containsString("Only approved withdrawals are paid")));
+		assertThat(statusOf(approved)).isEqualTo("APPROVED");
+
+		// An account rejected since is pointed out; paying is still finance's decision.
+		jdbc.update("UPDATE bank_accounts SET status = 'REJECTED', is_primary = FALSE, rejection_reason = 'Closed' WHERE user_id = ?", first.id());
+		preview(executive, both).andExpect(jsonPath("$.eligible.length()").value(1))
+			.andExpect(jsonPath("$.warnings[0].reference").value(reference(approved)));
+
+		// Paying still refuses the whole selection when one cannot be paid.
+		mvc.perform(post("/api/v1/admin/withdrawals/initiate-payment").header(HttpHeaders.AUTHORIZATION, executive.bearer())
+				.contentType(MediaType.APPLICATION_JSON).content(both))
+			.andExpect(status().isConflict());
+		assertThat(statusOf(approved)).isEqualTo("APPROVED");
+	}
+
+	@Test
+	void whoeverApprovedAWithdrawalCannotPayIt() throws Exception {
+		Account both = api.staff("FINANCE_APPROVER", "WITHDRAWAL_EXECUTIVE");
+		Account investor = withBank();
+		credit(investor, "1000", "RENT_BANK");
+		String id = submitted(investor, "400");
+		act(both, id, "review").andExpect(status().isOk());
+		act(both, id, "approve").andExpect(jsonPath("$.status").value("APPROVED"));
+
+		preview(both, "{\"withdrawalIds\":[\"" + id + "\"]}").andExpect(jsonPath("$.eligible").isEmpty())
+			.andExpect(jsonPath("$.blocked[0].reason").value(containsString("someone else must pay it")));
+		initiate(both, id).andExpect(status().isForbidden());
+		assertThat(statusOf(id)).isEqualTo("APPROVED");
+		initiate(executive, id).andExpect(status().isOk());
+
+		// Nor record it as paid, even if the task was theirs from before.
+		mvc.perform(post("/api/v1/admin/finance-tasks/{id}/take", id).header(HttpHeaders.AUTHORIZATION, both.bearer()))
+			.andExpect(status().isForbidden());
+		jdbc.update("UPDATE withdrawals SET task_assignee_id = ?, task_assigned_at = now() WHERE id = ?::uuid", both.id(), id);
+		task(both, id, "{\"outcome\":\"PAID\",\"reference\":\"UTR-BOTH-1\"}").andExpect(status().isForbidden());
+		assertThat(statusOf(id)).isEqualTo("PROCESSING");
+
+		// Nor settle a failed payment as paid; giving the money back is not paying.
+		jdbc.update("UPDATE withdrawals SET task_assignee_id = ? WHERE id = ?::uuid", executive.id(), id);
+		task(executive, id, "{\"outcome\":\"FAILED\",\"reason\":\"Account closed\"}").andExpect(status().isOk());
+		resolve(both, id, "{\"outcome\":\"PAID\",\"note\":\"UTR-BOTH-2\"}").andExpect(status().isForbidden());
+		assertThat(statusOf(id)).isEqualTo("FAILED");
+		resolve(both, id, "{\"outcome\":\"RETURNED\"}").andExpect(status().isOk());
+		assertThat(statusOf(id)).isEqualTo("RETURNED");
+	}
+
+	@Test
+	void theSecondApproverCannotPayEither() throws Exception {
+		jdbc.update("UPDATE withdrawal_settings SET dual_approval_threshold = 500 WHERE id = 1");
+		Account investor = withBank();
+		credit(investor, "1000", "RENT_BANK");
+		String id = submitted(investor, "600");
+		Account second = api.staff("FINANCE_APPROVER", "WITHDRAWAL_EXECUTIVE");
+		act(approver, id, "review").andExpect(status().isOk());
+		act(approver, id, "approve").andExpect(status().isOk());
+		act(second, id, "approve").andExpect(jsonPath("$.status").value("APPROVED"));
+		initiate(second, id).andExpect(status().isForbidden());
+		initiate(executive, id).andExpect(status().isOk());
+	}
+
+	@Test
+	void theQueueIsFilteredByOneOrSeveralStatuses() throws Exception {
+		Account investor = withBank();
+		credit(investor, "1000", "RENT_BANK");
+		String id = submitted(investor, "100");
+		for (String[] expected : new String[][] { { "SUBMITTED", "1" }, { "SUBMITTED,UNDER_REVIEW", "1" }, { "PAID,FAILED", "0" }, { "", "1" } }) {
+			mvc.perform(get("/api/v1/admin/withdrawals").param("status", expected[0]).param("userId", investor.id().toString())
+					.header(HttpHeaders.AUTHORIZATION, approver.bearer()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalElements").value(Integer.parseInt(expected[1])));
+		}
+		mvc.perform(get("/api/v1/admin/withdrawals/{id}", id).header(HttpHeaders.AUTHORIZATION, approver.bearer()))
+			.andExpect(jsonPath("$.bankVerified").value(true));
+	}
+
 	// ------------------------------------------------------------------------------------------- helpers
 
 	private String approvedAndInitiated(Account investor, String amount) throws Exception {
@@ -473,6 +570,16 @@ class WithdrawalRequestIntegrationTest {
 		return mvc.perform(post("/api/v1/admin/withdrawals/initiate-payment")
 			.header(HttpHeaders.AUTHORIZATION, staff.bearer()).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"withdrawalIds\":[\"%s\"]}".formatted(id)));
+	}
+
+	private ResultActions preview(Account staff, String body) throws Exception {
+		return mvc.perform(post("/api/v1/admin/withdrawals/initiate-payment/preview")
+			.header(HttpHeaders.AUTHORIZATION, staff.bearer()).contentType(MediaType.APPLICATION_JSON).content(body));
+	}
+
+	private ResultActions resolve(Account staff, String id, String body) throws Exception {
+		return mvc.perform(post("/api/v1/admin/withdrawals/{id}/resolve", id).header(HttpHeaders.AUTHORIZATION, staff.bearer())
+			.contentType(MediaType.APPLICATION_JSON).content(body));
 	}
 
 	private ResultActions task(Account staff, String id, String body) throws Exception {

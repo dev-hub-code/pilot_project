@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  ArrowUpRight, Briefcase, Handshake, Headset, Landmark, LayoutGrid, type LucideIcon, Network, ShieldCheck, Target, Users,
+  ArrowUpRight, Briefcase, CircleCheck, Handshake, Headset, Landmark, LayoutGrid, type LucideIcon, Network, ShieldCheck, Target, Users,
 } from "lucide-react";
 import { PortPhoto } from "@/components/brand/port-photo";
-import { EmptyState } from "@/components/ui/empty-state";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
-import type { DashboardSection } from "@/types/admin-portal";
+import type { DashboardSection, DashboardTask } from "@/types/admin-portal";
 import type { Profile } from "@/types/user";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -26,13 +25,15 @@ const SECTION_ICON: Record<string, LucideIcon> = {
 /** Sections follow the viewer's permissions: the API sends only what they may see. */
 export default async function AdminDashboardPage() {
   const session = await requireStaff();
-  const [sections, me] = await Promise.all([
+  const [tasks, sections, me] = await Promise.all([
+    authFetch<DashboardTask[]>("/api/v1/admin/dashboard/tasks"),
     authFetch<DashboardSection[]>("/api/v1/admin/dashboard"),
     // Only for the greeting.
     authFetch<Profile>("/api/v1/users/me").catch(() => null),
   ]);
   const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
-  const metricCount = sections.reduce((sum, s) => sum + s.metrics.length, 0);
+  const waiting = tasks.reduce((sum, t) => sum + t.count, 0);
+  const mine = tasks.reduce((sum, t) => sum + t.mine, 0);
 
   return (
     <div className="space-y-10">
@@ -57,22 +58,47 @@ export default async function AdminDashboardPage() {
               ))}
             </p>
           </div>
-          {sections.length > 0 && (
+          {tasks.length > 0 && (
             <dl className="grid grid-cols-2 gap-3">
               <div className="rounded-2xl border border-on-ink/15 bg-on-ink/[0.08] px-5 py-3 backdrop-blur-md">
-                <dt className="text-xs text-on-ink/60">Areas</dt>
-                <dd className="font-display text-2xl font-semibold tabular-nums">{sections.length}</dd>
+                <dt className="text-xs text-on-ink/60">Waiting</dt>
+                <dd className="font-display text-2xl font-semibold tabular-nums">{waiting.toLocaleString("en-IN")}</dd>
               </div>
               <div className="rounded-2xl border border-on-ink/15 bg-on-ink/[0.08] px-5 py-3 backdrop-blur-md">
-                <dt className="text-xs text-on-ink/60">Figures</dt>
-                <dd className="font-display text-2xl font-semibold tabular-nums">{metricCount}</dd>
+                <dt className="text-xs text-on-ink/60">Yours</dt>
+                <dd className="font-display text-2xl font-semibold tabular-nums">{mine.toLocaleString("en-IN")}</dd>
               </div>
             </dl>
           )}
         </div>
       </section>
 
-      {sections.length === 0 && <EmptyState title="Nothing to show yet" description="Your role has no dashboard data." />}
+      <section aria-labelledby="attention-title" className="space-y-4">
+        <h2 id="attention-title" className="text-lg font-semibold tracking-tight">Needs your attention</h2>
+        {tasks.length === 0 ? (
+          <p className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-5 text-sm text-muted">
+            <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" /> Nothing is waiting for you.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+            {tasks.map((task) => (
+              <li key={task.key}>
+                <Link href={task.href} className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-background">
+                  <span className={`min-w-10 rounded-lg px-2 py-1 text-center font-display text-lg font-semibold tabular-nums ${task.urgent
+                    ? "bg-rose-500/10 text-rose-700 dark:text-rose-400" : "bg-gold/10 text-gold-text"}`}>
+                    {task.count.toLocaleString("en-IN")}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{task.label}</span>
+                    {task.mine > 0 && <span className="block text-xs text-muted">{task.mine === task.count ? "All yours" : `${task.mine} of them yours`}</span>}
+                  </span>
+                  <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-muted group-hover:text-gold-text" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {sections.map((section) => {
         const Icon = SECTION_ICON[section.key] ?? Handshake;

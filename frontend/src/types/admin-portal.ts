@@ -58,6 +58,16 @@ export interface Approval {
   createdAt: string;
 }
 
+/** Work waiting that the viewer may do; {@code mine} of the count are already theirs. */
+export interface DashboardTask {
+  key: string;
+  label: string;
+  count: number;
+  mine: number;
+  urgent: boolean;
+  href: string;
+}
+
 export interface DashboardSection {
   key: string;
   title: string;
