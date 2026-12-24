@@ -585,16 +585,20 @@ cash at the office (from the withdrawal day) ──finance makes it in front of 
   investment, what it has earned (credited to the wallets) and what is locked and why.
 
 ```text
-SUBMITTED ──take──▶ UNDER_REVIEW ──approve──▶ APPROVED            (above the threshold: PENDING_APPROVAL, then a
-    │                  │  ▲                       │                 second, different approver)
-    │                  ▼  │ resume / investor answers                ──initiate payment──▶ BATCHED ──▶ PROCESSING
-    └──────────────▶ ON_HOLD (reason; optionally "information needed")                        │
+SUBMITTED ──take──▶ UNDER_REVIEW ──forward──▶ PENDING_APPROVAL ──approve──▶ APPROVED   (above the threshold: a second,
+    │                  │  ▲  ◀──send back────────  │  ▲                       │         different approver first)
+    │                  ▼  │ resume / investor answers │                       └──initiate payment──▶ BATCHED ──▶ PROCESSING
+    └──────────────▶ ON_HOLD (reason; optionally "information needed"; resumes where it was held)      │
 REJECTED (reason, money back) · CANCELLED by the investor until approved          PAID ◀──────┴──▶ FAILED (held + ticket)
 ```
 
   Brief's names: BATCHED = payment initiated, PROCESSING = payment pending, FAILED = payment failed. The quote plays the
   part of a draft. Transitions are enforced in `WithdrawalStatus`; nobody reviews, approves or pays their own
   withdrawal (also a database check), and whoever approved one cannot pay it, record it as paid or resolve it as paid.
+  Reviewing (`WITHDRAWAL_REVIEW`, the Withdrawal Executive) and approving (`WITHDRAWAL_APPROVE`, the Finance Manager)
+  are separate (V51): whoever reviewed a withdrawal never approves it, even holding both permissions (also a database
+  check). Reviewers hold and resume a request until they forward it, approvers from then on. Sending it back starts the
+  review and the approvals over.
 - **Charges and tax.** `withdrawal_settings`: flat charge, percentage charge, TDS percentage (all zero by default), the
   second-approval threshold and the processing days shown. Rounded half-up to the paisa and fixed on each withdrawal.
   When paid, the ledger posts: debit *in transit* (gross), credit client money (net), credit `WITHDRAWAL_FEE_INCOME`
@@ -634,7 +638,9 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
 | `GET /api/v1/admin/withdrawals` (`status`, `q`, `from`, `to`, `minAmount`, `maxAmount`, `origin`, `mine`, `sort`, paged) | `WITHDRAWAL_VIEW` | Search, server-side |
 | `GET /api/v1/admin/withdrawals/dashboard`, `/{id}`, `/{id}/receipt`     | `WITHDRAWAL_VIEW`    | Queue metrics; detail with investor, timeline, notes; receipt |
 | `POST /api/v1/admin/withdrawals/{id}/notes`                             | `WITHDRAWAL_VIEW`    | Internal note                                  |
-| `POST /…/withdrawals/{id}/review` · `/review/release` · `/approve` · `/hold` · `/request-info` · `/resume` | `WITHDRAWAL_APPROVE` | Review and approve (maker-checker) |
+| `POST /…/withdrawals/{id}/review` · `/review/release` · `/review/forward` (`{note}`) | `WITHDRAWAL_REVIEW` | Take for review, give back, forward for approval |
+| `POST /…/withdrawals/{id}/approve` · `/send-back` (`{reason}`)          | `WITHDRAWAL_APPROVE` | Approve (never one they reviewed), or back to review |
+| `POST /…/withdrawals/{id}/hold` · `/request-info` · `/resume`           | `WITHDRAWAL_REVIEW` or `_APPROVE`, whoever has it now | Hold, ask the investor, resume |
 | `POST /api/v1/admin/withdrawals/{id}/reject` (`{reason}`)               | `WITHDRAWAL_REJECT`  | Reject with a reason; money back               |
 | `POST /api/v1/admin/withdrawals/initiate-payment` (`{withdrawalIds}`)   | `WITHDRAWAL_PROCESS` | Hand approved requests to the payout provider  |
 | `POST /api/v1/admin/withdrawals/initiate-payment/preview` (`{withdrawalIds}`) | `WITHDRAWAL_PROCESS` | Totals, what cannot be paid and why; changes nothing |

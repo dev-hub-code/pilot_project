@@ -13,6 +13,8 @@ import com.sealease.backend.common.money.MoneyProperties;
 import com.sealease.backend.common.money.MoneyResponse;
 import com.sealease.backend.kafka.KafkaTopics;
 import com.sealease.backend.ledger.service.LedgerService;
+import com.sealease.backend.permission.PermissionCode;
+import com.sealease.backend.security.AuthenticatedUser;
 import com.sealease.backend.user.dto.UserAccount;
 import com.sealease.backend.user.service.UserAccountService;
 import com.sealease.backend.user.service.UserProfileService;
@@ -42,11 +44,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The finance team's review of online investors' requests: a reviewer takes a submitted request, then approves it,
- * rejects it with a reason, or puts it on hold (with a reason, possibly asking the investor for more information) and
- * resumes it. Above the dual-approval threshold, a second, different approver is needed (maker-checker). Nobody
- * reviews or approves their own withdrawal. Every step is audited, goes on the withdrawal's timeline and, where the
- * investor should know, notifies them.
+ * Head Office's review and approval of online investors' requests, two separate jobs. A reviewer
+ * ({@code WITHDRAWAL_REVIEW}) takes a submitted request, checks it and forwards it; an approver
+ * ({@code WITHDRAWAL_APPROVE}), never the person who reviewed it, approves it or sends it back. Above the dual-approval
+ * threshold a second, different approver is needed. Whoever has it at that point may put it on hold (with a reason,
+ * possibly asking the investor for more information) and resume it. Nobody reviews or approves their own withdrawal.
+ * Every step is audited, goes on the withdrawal's timeline and, where the investor should know, notifies them.
  *
  * <p>Paying an approved withdrawal is {@link WithdrawalPaymentService}'s job.
  */
@@ -125,22 +128,45 @@ public class WithdrawalReviewService {
 		return WithdrawalResponse.forStaff(w);
 	}
 
-	/**
-	 * Approves: the reviewer holding it gives the first approval; above the threshold it then waits for a second,
-	 * different approver (who need not hold it).
-	 */
+	/** The reviewer holding it has checked it and forwards it for approval, with an optional note to the approver. */
+	@Transactional
+	public WithdrawalResponse forward(UUID reviewerId, UUID withdrawalId, String note) {
+		Withdrawal w = lock(withdrawalId);
+		notOwn(reviewerId, w);
+		if (w.getStatus() != WithdrawalStatus.UNDER_REVIEW || !reviewerId.equals(w.getReviewAssigneeId())) {
+			throw new BusinessException(ErrorCode.CONFLICT, w.getStatus() == WithdrawalStatus.UNDER_REVIEW
+					? "Take the withdrawal for review before forwarding it" : "This withdrawal is " + w.getStatus());
+		}
+		String text = note == null || note.isBlank() ? null : note.strip();
+		WithdrawalStatus before = w.forward(reviewerId, clock.instant());
+		withdrawals.flush();
+		audit.record(AuditRecord.of(reviewerId, AuditAction.WITHDRAWAL_REVIEWED, WithdrawalService.ENTITY, withdrawalId)
+			.withOldValue(Map.of("status", before)).withNewValue(Map.of("status", w.getStatus())));
+		history.record(w, before, reviewerId, text == null ? "Reviewed and forwarded for approval" : text, false, null);
+		return WithdrawalResponse.forStaff(w);
+	}
+
+	/** An approver sends it back to be reviewed again, saying why; approvals given so far no longer count. */
+	@Transactional
+	public WithdrawalResponse sendBack(UUID approverId, UUID withdrawalId, String reason) {
+		String why = required(reason, "Say what needs checking");
+		Withdrawal w = lock(withdrawalId);
+		notOwn(approverId, w);
+		WithdrawalStatus before = w.sendBack(clock.instant());
+		withdrawals.flush();
+		audit.record(AuditRecord.of(approverId, AuditAction.WITHDRAWAL_SENT_BACK, WithdrawalService.ENTITY, withdrawalId)
+			.withOldValue(Map.of("status", before)).withNewValue(Map.of("status", w.getStatus(), "reason", why)));
+		history.record(w, before, approverId, why, false, null);
+		return WithdrawalResponse.forStaff(w);
+	}
+
+	/** Approves a reviewed request; above the threshold it then waits for a second, different approver. */
 	@Transactional
 	public WithdrawalResponse approve(UUID approverId, UUID withdrawalId) {
 		Withdrawal w = lock(withdrawalId);
 		notOwn(approverId, w);
-		// The first approval comes from the reviewer holding it; a second (after a hold, too) from anyone else.
-		if (w.getStatus() == WithdrawalStatus.UNDER_REVIEW && w.approvals() == 0
-				&& !approverId.equals(w.getReviewAssigneeId())) {
-			throw new BusinessException(ErrorCode.CONFLICT, "Take the withdrawal for review before approving it");
-		}
-		if (w.getStatus() != WithdrawalStatus.UNDER_REVIEW && w.getStatus() != WithdrawalStatus.PENDING_APPROVAL) {
-			throw new BusinessException(ErrorCode.CONFLICT, "This withdrawal is " + w.getStatus()
-					+ " and cannot be approved");
+		if (w.getStatus() == WithdrawalStatus.SUBMITTED || w.getStatus() == WithdrawalStatus.UNDER_REVIEW) {
+			throw new BusinessException(ErrorCode.CONFLICT, "This withdrawal must be reviewed before it is approved");
 		}
 		WithdrawalStatus before = w.approve(approverId, clock.instant());
 		withdrawals.flush();
@@ -182,10 +208,12 @@ public class WithdrawalReviewService {
 	 * more information and the request comes back to review when they answer.
 	 */
 	@Transactional
-	public WithdrawalResponse hold(UUID actorId, UUID withdrawalId, String reason, boolean askInvestor) {
+	public WithdrawalResponse hold(AuthenticatedUser actor, UUID withdrawalId, String reason, boolean askInvestor) {
+		UUID actorId = actor.userId();
 		String why = required(reason, askInvestor ? "Say what information is needed" : "Give a reason for the hold");
 		Withdrawal w = lock(withdrawalId);
 		notOwn(actorId, w);
+		requireTurn(actor, w);
 		WithdrawalStatus before = w.hold(why, askInvestor, clock.instant());
 		withdrawals.flush();
 		audit.record(AuditRecord.of(actorId, askInvestor ? AuditAction.WITHDRAWAL_INFO_REQUESTED
@@ -196,11 +224,13 @@ public class WithdrawalReviewService {
 		return WithdrawalResponse.forStaff(w);
 	}
 
-	/** Back to review from hold. */
+	/** Back from hold to where it was held: review, or approval. */
 	@Transactional
-	public WithdrawalResponse resume(UUID actorId, UUID withdrawalId) {
+	public WithdrawalResponse resume(AuthenticatedUser actor, UUID withdrawalId) {
+		UUID actorId = actor.userId();
 		Withdrawal w = lock(withdrawalId);
 		notOwn(actorId, w);
+		requireTurn(actor, w);
 		WithdrawalStatus before = w.resume(clock.instant());
 		withdrawals.flush();
 		audit.record(AuditRecord.of(actorId, AuditAction.WITHDRAWAL_RESUMED, WithdrawalService.ENTITY, withdrawalId));
@@ -273,8 +303,8 @@ public class WithdrawalReviewService {
 				  coalesce(sum(amount) FILTER (WHERE status = 'UNDER_REVIEW'), 0) AS review_a,
 				  count(*) FILTER (WHERE status = 'ON_HOLD') AS hold_n,
 				  coalesce(sum(amount) FILTER (WHERE status = 'ON_HOLD'), 0) AS hold_a,
-				  count(*) FILTER (WHERE status = 'PENDING_APPROVAL') AS second_n,
-				  coalesce(sum(amount) FILTER (WHERE status = 'PENDING_APPROVAL'), 0) AS second_a,
+				  count(*) FILTER (WHERE status = 'PENDING_APPROVAL') AS approval_n,
+				  coalesce(sum(amount) FILTER (WHERE status = 'PENDING_APPROVAL'), 0) AS approval_a,
 				  count(*) FILTER (WHERE status = 'APPROVED') AS approved_n,
 				  coalesce(sum(amount) FILTER (WHERE status = 'APPROVED'), 0) AS approved_a,
 				  count(*) FILTER (WHERE status IN ('BATCHED', 'PROCESSING')) AS payment_n,
@@ -297,7 +327,7 @@ public class WithdrawalReviewService {
 				currency.getCurrencyCode(), limit, limit);
 		Number avg = (Number) row.get("avg_hours");
 		return new WithdrawalDashboard(figure(row, "submitted", currency), figure(row, "review", currency),
-				figure(row, "hold", currency), figure(row, "second", currency), figure(row, "approved", currency),
+				figure(row, "hold", currency), figure(row, "approval", currency), figure(row, "approved", currency),
 				figure(row, "payment", currency), figure(row, "failed", currency), figure(row, "today", currency),
 				figure(row, "month", currency), figure(row, "rejected", currency),
 				avg == null ? null : Math.round(avg.doubleValue() * 10) / 10.0);
@@ -314,6 +344,15 @@ public class WithdrawalReviewService {
 	private static void notOwn(UUID actorId, Withdrawal w) {
 		if (actorId.equals(w.getUserId())) {
 			throw new BusinessException(ErrorCode.FORBIDDEN, "You cannot review your own withdrawal");
+		}
+	}
+
+	/** Reviewers hold and resume a request until they forward it; from then on approvers do. */
+	private static void requireTurn(AuthenticatedUser actor, Withdrawal w) {
+		PermissionCode needed = w.isWithApprovers() ? PermissionCode.WITHDRAWAL_APPROVE : PermissionCode.WITHDRAWAL_REVIEW;
+		if (!actor.hasPermission(needed.name())) {
+			throw new BusinessException(ErrorCode.FORBIDDEN, w.isWithApprovers()
+					? "This withdrawal is with the approvers" : "This withdrawal is still being reviewed");
 		}
 	}
 

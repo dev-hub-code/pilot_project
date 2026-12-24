@@ -10,7 +10,7 @@ export const WITHDRAWAL_STATUS_LABEL: Record<WithdrawalStatus, string> = {
   SUBMITTED: "Submitted",
   UNDER_REVIEW: "Under review",
   ON_HOLD: "On hold",
-  PENDING_APPROVAL: "Awaiting second approval",
+  PENDING_APPROVAL: "Awaiting approval",
   APPROVED: "Approved",
   BATCHED: "Payment initiated",
   PROCESSING: "Payment pending",

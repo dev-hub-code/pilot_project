@@ -53,7 +53,7 @@ class DashboardTasksIntegrationTest {
 		long review = count(officer, "withdrawals-review");
 		long pay = count(operator, "withdrawals-pay");
 		long record = count(operator, "payouts-record");
-		assertThat(keys(operator)).doesNotContain("withdrawals-review", "withdrawals-second", "bank-payments");
+		assertThat(keys(operator)).doesNotContain("withdrawals-review", "withdrawals-approve", "bank-payments");
 
 		String id = submittedWithdrawal();
 		assertThat(count(officer, "withdrawals-review")).isEqualTo(review + 1);
@@ -64,7 +64,13 @@ class DashboardTasksIntegrationTest {
 		assertThat(count(colleague, "withdrawals-review")).isEqualTo(review + 1);
 		assertThat(mine(colleague, "withdrawals-review")).isEqualTo(1);
 
-		act(colleague, id, "approve");
+		// Forwarded, it waits for an approver, never the colleague who reviewed it.
+		long approve = count(officer, "withdrawals-approve");
+		long own = count(colleague, "withdrawals-approve");
+		forward(colleague, id);
+		assertThat(count(officer, "withdrawals-approve")).isEqualTo(approve + 1);
+		assertThat(count(colleague, "withdrawals-approve")).isEqualTo(own);
+		act(officer, id, "approve");
 		assertThat(count(operator, "withdrawals-pay")).isEqualTo(pay + 1);
 		mvc.perform(post("/api/v1/admin/withdrawals/initiate-payment").header(HttpHeaders.AUTHORIZATION, operator.bearer())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"withdrawalIds\":[\"" + id + "\"]}"))
@@ -77,19 +83,44 @@ class DashboardTasksIntegrationTest {
 	void aSecondApprovalIsNotOfferedToWhoeverGaveTheFirst() throws Exception {
 		Account officer = api.staff("WITHDRAWAL_OFFICER");
 		Account second = api.staff("WITHDRAWAL_OFFICER");
-		long before = count(second, "withdrawals-second");
-		long own = count(officer, "withdrawals-second");
+		long before = count(second, "withdrawals-approve");
+		long own = count(officer, "withdrawals-approve");
 		jdbc.update("UPDATE withdrawal_settings SET dual_approval_threshold = 50 WHERE id = 1");
 		try {
 			String id = submittedWithdrawal();
-			act(officer, id, "review");
+			Account reviewer = api.staff("HO_WITHDRAWAL_EXECUTIVE");
+			act(reviewer, id, "review");
+			forward(reviewer, id);
 			act(officer, id, "approve");
 		}
 		finally {
 			jdbc.update("UPDATE withdrawal_settings SET dual_approval_threshold = NULL WHERE id = 1");
 		}
-		assertThat(count(second, "withdrawals-second")).isEqualTo(before + 1);
-		assertThat(count(officer, "withdrawals-second")).isEqualTo(own);
+		assertThat(count(second, "withdrawals-approve")).isEqualTo(before + 1);
+		assertThat(count(officer, "withdrawals-approve")).isEqualTo(own);
+	}
+
+	@Test
+	void theWithdrawalExecutiveAndTheFinanceManagerSeeOnlyTheirOwnHalf() throws Exception {
+		Account executive = api.staff("HO_WITHDRAWAL_EXECUTIVE");
+		Account manager = api.staff("HO_FINANCE_MANAGER");
+		long review = count(executive, "withdrawals-review");
+		long heldInReview = count(executive, "withdrawals-hold");
+		long heldForApproval = count(manager, "withdrawals-hold");
+		String id = submittedWithdrawal();
+		assertThat(count(executive, "withdrawals-review")).isEqualTo(review + 1);
+		assertThat(keys(executive)).doesNotContain("withdrawals-approve", "withdrawals-pay");
+		assertThat(keys(manager)).doesNotContain("withdrawals-review", "withdrawals-pay");
+
+		act(executive, id, "review");
+		hold(executive, id);
+		assertThat(count(executive, "withdrawals-hold")).isEqualTo(heldInReview + 1);
+		assertThat(count(manager, "withdrawals-hold")).isEqualTo(heldForApproval);
+		act(executive, id, "resume");
+		forward(executive, id);
+		hold(manager, id);
+		assertThat(count(executive, "withdrawals-hold")).isEqualTo(heldInReview);
+		assertThat(count(manager, "withdrawals-hold")).isEqualTo(heldForApproval + 1);
 	}
 
 	@Test
@@ -127,7 +158,7 @@ class DashboardTasksIntegrationTest {
 		assertThat(jdbc.queryForList("""
 				SELECT p.code FROM role_permissions rp JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id
 				WHERE r.name = 'WITHDRAWAL_OFFICER'""", String.class))
-			.containsExactlyInAnyOrder("WITHDRAWAL_VIEW", "WITHDRAWAL_APPROVE", "WITHDRAWAL_REJECT");
+			.containsExactlyInAnyOrder("WITHDRAWAL_VIEW", "WITHDRAWAL_REVIEW", "WITHDRAWAL_APPROVE", "WITHDRAWAL_REJECT");
 		mvc.perform(post("/api/v1/admin/ledger/adjustments").header(HttpHeaders.AUTHORIZATION, officer.bearer())
 				.header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
 				.content(adjustment(officer.id())))
@@ -138,6 +169,18 @@ class DashboardTasksIntegrationTest {
 	}
 
 	// ------------------------------------------------------------------------------------------- helpers
+
+	private void hold(Account staff, String id) throws Exception {
+		mvc.perform(post("/api/v1/admin/withdrawals/{id}/hold", id).header(HttpHeaders.AUTHORIZATION, staff.bearer())
+				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Checking\"}"))
+			.andExpect(status().isOk());
+	}
+
+	private void forward(Account staff, String id) throws Exception {
+		mvc.perform(post("/api/v1/admin/withdrawals/{id}/review/forward", id).header(HttpHeaders.AUTHORIZATION, staff.bearer())
+				.contentType(MediaType.APPLICATION_JSON).content("{}"))
+			.andExpect(status().isOk());
+	}
 
 	private String submittedWithdrawal() throws Exception {
 		Account investor = investors.approvedInvestor();

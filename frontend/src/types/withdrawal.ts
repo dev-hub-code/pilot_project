@@ -57,6 +57,9 @@ export interface Withdrawal {
   /** Who is reviewing it (staff views only). */
   reviewerId: string | null;
   reviewStartedAt: string | null;
+  /** Who forwarded it for approval, and so cannot approve it (staff views only). */
+  reviewedBy: string | null;
+  reviewedAt: string | null;
   /** Why it is on hold; infoRequested when the investor is asked for more information. */
   holdReason: string | null;
   infoRequested: boolean;
@@ -110,7 +113,8 @@ export interface WithdrawalDashboard {
   submitted: WithdrawalFigure;
   underReview: WithdrawalFigure;
   onHold: WithdrawalFigure;
-  pendingSecondApproval: WithdrawalFigure;
+  /** Reviewed, and waiting for its first or second approval. */
+  awaitingApproval: WithdrawalFigure;
   approved: WithdrawalFigure;
   inPayment: WithdrawalFigure;
   failed: WithdrawalFigure;

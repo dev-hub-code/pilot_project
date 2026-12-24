@@ -136,13 +136,22 @@ public class DashboardController {
 			tasks.add(task("cash-payments", "Cash payments to confirm", false, "/platform/payments?view=office", "task_assignee_id", me,
 					"payments WHERE status = 'PENDING' AND method = 'OFFICE_CASH' AND receipt_submitted_at IS NOT NULL AND user_id <> ?", me));
 		}
-		if (may(viewer, PermissionCode.WITHDRAWAL_APPROVE)) {
+		boolean reviews = may(viewer, PermissionCode.WITHDRAWAL_REVIEW);
+		boolean approves = may(viewer, PermissionCode.WITHDRAWAL_APPROVE);
+		if (reviews) {
 			tasks.add(task("withdrawals-review", "Withdrawals to review", false, "/platform/withdrawals?stage=new", "review_assignee_id", me,
 					"withdrawals WHERE status IN ('SUBMITTED', 'UNDER_REVIEW') AND user_id <> ?", me));
-			tasks.add(task("withdrawals-second", "Withdrawals needing a second approval", false, "/platform/withdrawals?status=PENDING_APPROVAL", null, me,
-					"withdrawals WHERE status = 'PENDING_APPROVAL' AND user_id <> ? AND first_approved_by IS DISTINCT FROM ?", me, me));
+		}
+		if (approves) {
+			tasks.add(task("withdrawals-approve", "Withdrawals to approve", false, "/platform/withdrawals?status=PENDING_APPROVAL", null, me,
+					"withdrawals WHERE status = 'PENDING_APPROVAL' AND user_id <> ? AND reviewed_by IS DISTINCT FROM ?"
+							+ " AND first_approved_by IS DISTINCT FROM ?", me, me, me));
+		}
+		if (reviews || approves) {
+			// Held during review: the reviewers' to resume; held after it: the approvers'.
+			String theirs = reviews && approves ? "" : " AND (reviewed_by IS NULL AND first_approved_by IS NULL) = " + reviews;
 			tasks.add(task("withdrawals-hold", "Withdrawals on hold", false, "/platform/withdrawals?status=ON_HOLD", null, me,
-					"withdrawals WHERE status = 'ON_HOLD' AND NOT info_requested AND user_id <> ?", me));
+					"withdrawals WHERE status = 'ON_HOLD' AND NOT info_requested AND user_id <> ?" + theirs, me));
 		}
 		if (may(viewer, PermissionCode.WITHDRAWAL_PROCESS)) {
 			tasks.add(task("withdrawals-pay", "Withdrawals ready to pay", false, "/platform/withdrawals?stage=ready", null, me,

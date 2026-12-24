@@ -116,12 +116,28 @@ export async function withdrawalReviewAction(withdrawalId: string, step: "review
   }
   refresh();
   return {
-    success: { review: "Taken for review.", "review/release": "Returned to the queue.", approve: "Approval recorded.", resume: "Back under review." }[step],
+    success: { review: "Taken for review.", "review/release": "Returned to the queue.", approve: "Approval recorded.", resume: "Resumed." }[step],
   };
 }
 
-/** Decisions that need a reason the investor sees: reject, hold, ask for more information. And an internal note. */
-export async function withdrawalDecisionAction(withdrawalId: string, step: "reject" | "hold" | "request-info" | "notes",
+/** The reviewer forwards it for approval, with an optional note to the approver. */
+export async function forwardWithdrawalAction(withdrawalId: string, _p: FormState, formData: FormData): Promise<FormState> {
+  const note = String(formData.get("note") ?? "").trim();
+  if (note.length > 1000) return { fieldErrors: { note: "Use at most 1000 characters" }, values: { note } };
+  try {
+    await authFetch(`/api/v1/admin/withdrawals/${id(withdrawalId)}/review/forward`, { method: "POST", json: { note } });
+  } catch (error) {
+    return failureState(error, { note });
+  }
+  refresh();
+  return { success: "Forwarded for approval." };
+}
+
+/**
+ * Decisions that need a reason: reject, hold, ask for more information (the investor sees it), and sending it back to
+ * review (staff only). And an internal note.
+ */
+export async function withdrawalDecisionAction(withdrawalId: string, step: "reject" | "hold" | "request-info" | "send-back" | "notes",
   _p: FormState, formData: FormData): Promise<FormState> {
   const parsed = withdrawalReasonSchema.safeParse({ reason: formData.get("reason") ?? "" });
   if (!parsed.success) return { fieldErrors: firstErrors(parsed.error) };
@@ -133,7 +149,7 @@ export async function withdrawalDecisionAction(withdrawalId: string, step: "reje
   refresh();
   return {
     success: { reject: "Rejected. The amount is back in the investor's wallet.", hold: "Put on hold.",
-      "request-info": "The investor has been asked for more information.", notes: "Note added." }[step],
+      "request-info": "The investor has been asked for more information.", "send-back": "Sent back to be reviewed again.", notes: "Note added." }[step],
   };
 }
 

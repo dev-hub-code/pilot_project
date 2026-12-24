@@ -16,9 +16,9 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
 |---|---|---|---|
 | Super Admin | `SUPER_ADMIN` | Everything, including staff, products, agreements, referral rates and settings | Arjun, Neha, Vikram, Meera, Rohan, Siddharth, Kavita, Varun |
 | Operations Manager | `HO_OPERATIONS_MANAGER` | Branches, investors, leads, support | Priya, Sneha, Karan, Imran, Aditya, Gaurav |
-| Finance Manager | `HO_FINANCE_MANAGER` | Approves withdrawals and corrections | Amit, Sunita, Leela |
+| Finance Manager | `HO_FINANCE_MANAGER` | Approves withdrawals and corrections | Amit, Sunita |
 | Payment Executive | `HO_PAYMENT_EXECUTIVE` | Checks and confirms payments | Pooja |
-| Withdrawal Executive | `HO_WITHDRAWAL_EXECUTIVE` | Views withdrawal requests | |
+| Withdrawal Executive | `HO_WITHDRAWAL_EXECUTIVE` | Reviews withdrawal requests and forwards them for approval | Leela |
 | Finance Executive | `HO_FINANCE_EXECUTIVE` | Pays approved withdrawals and payouts | Manish, Divya |
 | Accounts Executive | `HO_ACCOUNTS_EXECUTIVE` | Keeps the ledger, prepares corrections | Rajesh |
 | Compliance Executive | `HO_COMPLIANCE_EXECUTIVE` | Verifies identities and bank accounts | Farhan, Lakshmi, Deepak |
@@ -68,7 +68,7 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
 | **Rajesh Kumar** | `ACCOUNTS_EXECUTIVE` | Ledger, post adjustments (each one needs a second person) |
 | **Divya Pillai** | `PAYOUT_EXECUTIVE` | See and pay investor payouts that have fallen due |
 | **Manish Agarwal** | `WITHDRAWAL_EXECUTIVE` | Withdrawals, generate payout runs, Processing (mark paid or failed) |
-| **Leela Fernandes** | `WITHDRAWAL_OFFICER` | Review, approve or reject withdrawals; cannot pay them or adjust the ledger |
+| **Leela Fernandes** | `WITHDRAWAL_OFFICER` | Review, approve or reject withdrawals (never review and approve the same one); cannot pay them or adjust the ledger |
 | **Sunita Bose** | `FINANCE_APPROVER` | Ledger, adjustments, approvals queue (decide), approve or reject withdrawals |
 
 ### Compliance
@@ -387,17 +387,19 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
 
 ## 7. Withdrawals (Day 30)
 
-### S5.1 Online withdrawal request (Zoya, Manish, Sunita)
+### S5.1 Online withdrawal request (Zoya, Leela, Sunita, Manish)
 
 1. Zoya requests a withdrawal of her returns. Charges and TDS are shown before she confirms.
    - Try an amount below the minimum: it is refused.
    - Only one withdrawal per wallet can be open at a time: a second request waits until the first is settled.
-2. Sunita (`WITHDRAWAL_APPROVE`) opens **Withdrawals → New**, presses **Review** (**Under review**), puts it
+2. Leela (`WITHDRAWAL_REVIEW`) opens **Withdrawals → New**, presses **Review** (**Under review**), puts it
    **On hold**, and asks Zoya for information. Manish (`WITHDRAWAL_PROCESS`) cannot review.
 3. Zoya provides the information, and the withdrawal goes back to review by itself. (**Resume** is for a hold made
    without asking the investor anything.)
-4. Sunita **approves** it. If the amount is above the second-approver threshold, it waits as **Pending approval**
-   until a second, different approver (another finance approver, or the super admin) also approves.
+4. Leela presses **Forward for approval**, with an optional note, and can no longer approve this one.
+   Sunita finds it under **New → Awaiting approval**, reads the note, and **approves** it, or **sends it back** to be
+   reviewed again. If the amount is above the second-approver threshold, it stays **Awaiting approval** until a second,
+   different approver (another finance approver, or the super admin) also approves.
 5. Manish opens **Withdrawals → Ready to pay**, ticks the withdrawal, presses **Check and total** (it shows the
    totals, and anything that cannot be paid and why), then **initiates the payment**. It is batched and goes straight to **Processing**, under
    **Withdrawals → Processing**. Sunita cannot initiate payments. Nobody can pay a

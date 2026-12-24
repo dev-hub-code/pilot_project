@@ -17,6 +17,7 @@ import com.sealease.backend.withdrawal.dto.InitiatePaymentResponse;
 import com.sealease.backend.withdrawal.dto.WithdrawalAdminDetail;
 import com.sealease.backend.withdrawal.dto.WithdrawalDashboard;
 import com.sealease.backend.withdrawal.dto.WithdrawalDecisionRequest;
+import com.sealease.backend.withdrawal.dto.WithdrawalForwardRequest;
 import com.sealease.backend.withdrawal.dto.WithdrawalNoteResponse;
 import com.sealease.backend.withdrawal.dto.WithdrawalResponse;
 import com.sealease.backend.withdrawal.entity.WithdrawalOrigin;
@@ -139,19 +140,38 @@ public class AdminWithdrawalController {
 
 	/** Takes a submitted request for review. */
 	@PostMapping("/api/v1/admin/withdrawals/{withdrawalId}/review")
-	@PreAuthorize("hasAuthority('WITHDRAWAL_APPROVE')")
+	@PreAuthorize("hasAuthority('WITHDRAWAL_REVIEW')")
 	public WithdrawalResponse take(AuthenticatedUser actor, @PathVariable UUID withdrawalId) {
 		return reviews.take(actor.userId(), withdrawalId);
 	}
 
 	/** Gives it back to the queue. */
 	@PostMapping("/api/v1/admin/withdrawals/{withdrawalId}/review/release")
-	@PreAuthorize("hasAuthority('WITHDRAWAL_APPROVE')")
+	@PreAuthorize("hasAuthority('WITHDRAWAL_REVIEW')")
 	public WithdrawalResponse releaseReview(AuthenticatedUser actor, @PathVariable UUID withdrawalId) {
 		return reviews.release(actor.userId(), withdrawalId);
 	}
 
-	/** Approves (first or second approval). Never one's own; a second approval comes from someone else. */
+	/** Forwards a reviewed request for approval, with an optional note to the approver. Only whoever is reviewing it. */
+	@PostMapping("/api/v1/admin/withdrawals/{withdrawalId}/review/forward")
+	@PreAuthorize("hasAuthority('WITHDRAWAL_REVIEW')")
+	public WithdrawalResponse forward(AuthenticatedUser actor, @PathVariable UUID withdrawalId,
+			@Valid @RequestBody WithdrawalForwardRequest request) {
+		return reviews.forward(actor.userId(), withdrawalId, request.note());
+	}
+
+	/** Sends a forwarded request back to be reviewed again, saying what needs checking (staff only). */
+	@PostMapping("/api/v1/admin/withdrawals/{withdrawalId}/send-back")
+	@PreAuthorize("hasAuthority('WITHDRAWAL_APPROVE')")
+	public WithdrawalResponse sendBack(AuthenticatedUser actor, @PathVariable UUID withdrawalId,
+			@Valid @RequestBody WithdrawalDecisionRequest request) {
+		return reviews.sendBack(actor.userId(), withdrawalId, request.reason());
+	}
+
+	/**
+	 * Approves a reviewed request (first or second approval). Never one's own, nor one they reviewed; a second approval
+	 * comes from someone else.
+	 */
 	@PostMapping("/api/v1/admin/withdrawals/{withdrawalId}/approve")
 	@PreAuthorize("hasAuthority('WITHDRAWAL_APPROVE')")
 	public WithdrawalResponse approve(AuthenticatedUser actor, @PathVariable UUID withdrawalId) {
@@ -166,25 +186,26 @@ public class AdminWithdrawalController {
 		return reviews.reject(actor.userId(), withdrawalId, request.reason());
 	}
 
+	/** On hold, by whoever has it now: reviewers until it is forwarded, then approvers. */
 	@PostMapping("/api/v1/admin/withdrawals/{withdrawalId}/hold")
-	@PreAuthorize("hasAuthority('WITHDRAWAL_APPROVE')")
+	@PreAuthorize("hasAnyAuthority('WITHDRAWAL_REVIEW', 'WITHDRAWAL_APPROVE')")
 	public WithdrawalResponse hold(AuthenticatedUser actor, @PathVariable UUID withdrawalId,
 			@Valid @RequestBody WithdrawalDecisionRequest request) {
-		return reviews.hold(actor.userId(), withdrawalId, request.reason(), false);
+		return reviews.hold(actor, withdrawalId, request.reason(), false);
 	}
 
 	/** On hold, asking the investor for more information; back to review when they answer. */
 	@PostMapping("/api/v1/admin/withdrawals/{withdrawalId}/request-info")
-	@PreAuthorize("hasAuthority('WITHDRAWAL_APPROVE')")
+	@PreAuthorize("hasAnyAuthority('WITHDRAWAL_REVIEW', 'WITHDRAWAL_APPROVE')")
 	public WithdrawalResponse requestInfo(AuthenticatedUser actor, @PathVariable UUID withdrawalId,
 			@Valid @RequestBody WithdrawalDecisionRequest request) {
-		return reviews.hold(actor.userId(), withdrawalId, request.reason(), true);
+		return reviews.hold(actor, withdrawalId, request.reason(), true);
 	}
 
 	@PostMapping("/api/v1/admin/withdrawals/{withdrawalId}/resume")
-	@PreAuthorize("hasAuthority('WITHDRAWAL_APPROVE')")
+	@PreAuthorize("hasAnyAuthority('WITHDRAWAL_REVIEW', 'WITHDRAWAL_APPROVE')")
 	public WithdrawalResponse resume(AuthenticatedUser actor, @PathVariable UUID withdrawalId) {
-		return reviews.resume(actor.userId(), withdrawalId);
+		return reviews.resume(actor, withdrawalId);
 	}
 
 	/** An internal note: staff only, never shown to the investor. */

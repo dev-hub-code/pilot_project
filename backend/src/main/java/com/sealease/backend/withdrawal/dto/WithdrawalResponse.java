@@ -22,6 +22,7 @@ import java.util.UUID;
  * @param ticketId     the support ticket opened when its bank payment failed
  * @param fee          charges taken from the amount; {@code tax} the tax withheld; {@code net} what is paid
  * @param reviewerId   who is reviewing it (staff views only)
+ * @param reviewedBy   who checked it and forwarded it for approval; they cannot approve it (staff views only)
  * @param holdReason   why it is on hold; {@code infoRequested} when the investor is asked for more information
  * @param paymentInitiatedAt when payment was handed to the payout provider ({@code payoutProvider})
  * @param investorCode the investor's readable ID, and {@code investorName}: staff lists only
@@ -58,6 +59,8 @@ public record WithdrawalResponse(
 		MoneyResponse net,
 		UUID reviewerId,
 		Instant reviewStartedAt,
+		UUID reviewedBy,
+		Instant reviewedAt,
 		String holdReason,
 		boolean infoRequested,
 		Instant statusChangedAt,
@@ -73,7 +76,8 @@ public record WithdrawalResponse(
 		return new WithdrawalResponse(id, reference, userId, amount, origin, status, payoutMethod, balance, bankHolderName,
 				bankName, bankAccountMasked, requiredApprovals, approvals, firstApprovedBy, firstApprovedAt, secondApprovedBy,
 				secondApprovedAt, rejectedBy, rejectionReason, batchId, payoutReference, failureReason, createdBy, ticketId,
-				createdAt, closedAt, fee, tax, net, reviewerId, reviewStartedAt, holdReason, infoRequested, statusChangedAt,
+				createdAt, closedAt, fee, tax, net, reviewerId, reviewStartedAt, reviewedBy, reviewedAt, holdReason, infoRequested,
+				statusChangedAt,
 				paymentInitiatedAt, payoutProvider, code, name, earlyExitId);
 	}
 
@@ -94,7 +98,8 @@ public record WithdrawalResponse(
 				w.getRejectionReason(), staff ? w.getBatchId() : null, w.getPayoutReference(), w.getFailureReason(),
 				staff ? w.getCreatedBy() : null, w.getTicketId(), w.getCreatedAt(), w.getClosedAt(),
 				MoneyResponse.from(w.fee()), MoneyResponse.from(w.tax()), MoneyResponse.from(w.net()),
-				staff ? w.getReviewAssigneeId() : null, staff ? w.getReviewAssignedAt() : null, w.getHoldReason(),
+				staff ? w.getReviewAssigneeId() : null, staff ? w.getReviewAssignedAt() : null,
+				staff ? w.getReviewedBy() : null, staff ? w.getReviewedAt() : null, w.getHoldReason(),
 				w.isInfoRequested(), w.getStatusChangedAt(), w.getPaymentInitiatedAt(),
 				staff ? w.getPayoutProvider() : null, null, null, w.getEarlyExitId());
 	}

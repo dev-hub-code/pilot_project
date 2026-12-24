@@ -7,7 +7,7 @@ import { LinkButton } from "@/components/ui/link-button";
 import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { initiatePaymentAction, withdrawalReviewAction } from "@/features/admin/withdrawal-actions";
-import { ResolveFailedForm, WithdrawalDecisionForm } from "@/features/admin/withdrawal-forms";
+import { ForwardWithdrawalForm, ResolveFailedForm, WithdrawalDecisionForm } from "@/features/admin/withdrawal-forms";
 import { EARNINGS_BALANCE_LABEL } from "@/features/earnings/labels";
 import { ActionButton } from "@/features/orders/action-button";
 import { CANCELLABLE, WITHDRAWAL_STATUS_LABEL, WITHDRAWAL_TONE } from "@/features/withdrawals/labels";
@@ -37,6 +37,7 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
   const { withdrawal: w, investor, timeline, notes } = detail;
   const own = w.userId === session.userId;
   const cash = w.payoutMethod === "OFFICE_CASH";
+  const review = can(Permission.WITHDRAWAL_REVIEW) && !own;
   const approve = can(Permission.WITHDRAWAL_APPROVE) && !own;
   const reject = can(Permission.WITHDRAWAL_REJECT) && !own;
   const process = can(Permission.WITHDRAWAL_PROCESS) && !own;
@@ -44,10 +45,20 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
   const approvedByMe = [w.firstApprovedBy, w.secondApprovedBy].includes(session.userId);
   const made = w.origin === "SCHEDULED" ? "By a withdrawal run" : w.origin === "OFFICE" ? "At the office" : "Requested by the investor";
 
-  const canTake = approve && (w.status === "SUBMITTED" || (w.status === "UNDER_REVIEW" && !w.reviewerId));
-  const canApprove = approve && !approvedByMe
-    && ((w.status === "UNDER_REVIEW" && (mineToReview || w.approvals > 0)) || w.status === "PENDING_APPROVAL");
-  const canHold = approve && ["SUBMITTED", "UNDER_REVIEW", "PENDING_APPROVAL"].includes(w.status);
+  // Reviewers have it until they forward it; from then on it is the approvers'.
+  const withApprovers = w.status === "PENDING_APPROVAL" || Boolean(w.reviewedBy) || w.approvals > 0;
+  const reviewedByMe = w.reviewedBy === session.userId;
+  const myTurn = withApprovers ? approve : review;
+  // The latest time an approver sent it back, while it is being reviewed again.
+  const lastStep = timeline.findLast((e) => e.to === "UNDER_REVIEW" || e.to === "PENDING_APPROVAL");
+  const sentBack = w.status === "UNDER_REVIEW" && lastStep?.from === "PENDING_APPROVAL" ? lastStep : undefined;
+  const forwarded = w.status === "PENDING_APPROVAL" ? timeline.findLast((e) => e.from === "UNDER_REVIEW" && e.to === "PENDING_APPROVAL") : undefined;
+
+  const canTake = review && (w.status === "SUBMITTED" || (w.status === "UNDER_REVIEW" && !w.reviewerId));
+  const canForward = review && mineToReview && w.status === "UNDER_REVIEW";
+  const canApprove = approve && !approvedByMe && !reviewedByMe && w.status === "PENDING_APPROVAL";
+  const canSendBack = approve && w.status === "PENDING_APPROVAL";
+  const canHold = myTurn && ["SUBMITTED", "UNDER_REVIEW", "PENDING_APPROVAL"].includes(w.status);
   const canReject = reject && (CANCELLABLE.includes(w.status) || w.status === "APPROVED");
   const canPay = process && !approvedByMe && w.status === "APPROVED" && w.origin === "REQUESTED";
 
@@ -78,6 +89,7 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
       </section>
 
       {own && <Notice tone="warning">This is your own withdrawal: someone else must review and pay it.</Notice>}
+      {sentBack && <Notice tone="warning">Sent back by {sentBack.actorName || "an approver"} to be checked again: {sentBack.reason}</Notice>}
       {w.status === "ON_HOLD" && <Notice tone="warning">On hold{w.infoRequested ? ", waiting for the investor" : ""}: {w.holdReason}</Notice>}
       {w.status === "FAILED" && (
         <Notice tone="warning">
@@ -94,6 +106,9 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
             {detail.bankVerified !== null && (
               <Check ok={detail.bankVerified} text={detail.bankVerified ? "Bank account verified" : "The bank account is not verified now"} />
             )}
+            {w.origin === "REQUESTED" && w.status !== "REJECTED" && w.status !== "CANCELLED" && (withApprovers || !["APPROVED", "PAID"].includes(w.status)) && (
+              <Check ok={withApprovers} text={withApprovers ? "Reviewed and forwarded" : "Not reviewed yet"} />
+            )}
             <Check ok={w.approvals >= w.requiredApprovals} text={`${w.approvals} of ${w.requiredApprovals} approval${w.requiredApprovals === 1 ? "" : "s"} given`} />
           </ul>
           <Breakdown rows={[
@@ -107,20 +122,26 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
           <h2 className="font-semibold tracking-tight">Next step</h2>
           {canTake ? (
             <>
-              <p className="text-sm text-muted">Review it to approve or reject it. Nobody else can approve it while you hold it.</p>
+              <p className="text-sm text-muted">Take it to check the investor, the amounts and where it is paid. Nobody else can review it while you hold it.</p>
               <ActionButton action={withdrawalReviewAction.bind(null, w.id, "review")} label="Review" />
+            </>
+          ) : canForward ? (
+            <>
+              <p className="text-sm text-muted">When everything is in order, forward it. Someone else then approves it.</p>
+              <ForwardWithdrawalForm withdrawalId={w.id} />
             </>
           ) : canApprove ? (
             <>
-              <p className="text-sm text-muted">Check the investor and the amounts, then approve. To hold or reject it, use the forms below.</p>
+              <p className="text-sm text-muted">{forwarded?.actorName ? `Reviewed by ${forwarded.actorName}. ` : ""}Approve it, or use the forms below to send it back, hold it or reject it.</p>
+              {forwarded?.reason && <p className="rounded-lg bg-background px-3 py-2 text-sm">{forwarded.reason}</p>}
               <ActionButton action={withdrawalReviewAction.bind(null, w.id, "approve")}
                 label={w.requiredApprovals > 1 && w.approvals === 0 ? "Approve (first of two)" : "Approve"}
                 confirm={`Approve ${w.reference} for ${formatMoney(w.net)}?`} />
             </>
-          ) : w.status === "ON_HOLD" && approve ? (
+          ) : w.status === "ON_HOLD" && myTurn ? (
             <>
-              <p className="text-sm text-muted">{w.infoRequested ? "The investor has been asked for more information. It returns to review when they answer, or you can resume it now." : "Resume the review when it is settled."}</p>
-              <ActionButton action={withdrawalReviewAction.bind(null, w.id, "resume")} label="Resume review" />
+              <p className="text-sm text-muted">{w.infoRequested ? "The investor has been asked for more information. It comes back when they answer, or you can resume it now." : "Resume it when it is settled."}</p>
+              <ActionButton action={withdrawalReviewAction.bind(null, w.id, "resume")} label="Resume" />
             </>
           ) : canPay ? (
             <>
@@ -139,9 +160,12 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
               <LinkButton href={`/platform/withdrawals?stage=processing&q=${encodeURIComponent(w.reference)}`}>Record the payment</LinkButton>
             </>
           ) : (
-            <p className="text-sm text-muted">{approvedByMe && w.status === "PENDING_APPROVAL"
+            <p className="text-sm text-muted">{reviewedByMe && approve && w.status === "PENDING_APPROVAL"
+              ? "You reviewed it, so someone else must approve it."
+              : approvedByMe && w.status === "PENDING_APPROVAL"
               ? "You gave the first approval; a different approver must give the second."
-              : approvedByMe && process && ["APPROVED", "BATCHED", "PROCESSING"].includes(w.status) ? "You approved it, so someone else must pay it." : WAITING_FOR[w.status]}</p>
+              : approvedByMe && process && ["APPROVED", "BATCHED", "PROCESSING"].includes(w.status) ? "You approved it, so someone else must pay it." : w.status === "ON_HOLD" && withApprovers ? "Waiting for an approver to resume it."
+                : w.status === "PENDING_APPROVAL" && w.approvals > 0 ? "Waiting for a second approver." : WAITING_FOR[w.status]}</p>
           )}
           {mineToReview && w.status === "UNDER_REVIEW" && (
             <ActionButton action={withdrawalReviewAction.bind(null, w.id, "review/release")} label="Return to queue" variant="quiet" />
@@ -186,6 +210,11 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
         </div>
 
         <div className="space-y-6 lg:sticky lg:top-24 lg:self-start">
+          {canSendBack && (
+            <Card title="Send back to review" description="Only staff see the reason. It is reviewed, and approved, from the start again.">
+              <WithdrawalDecisionForm withdrawalId={w.id} step="send-back" label="What to check" field="What needs checking?" button="Send back" />
+            </Card>
+          )}
           {canHold && (
             <Card title="Hold or ask the investor">
               <div className="space-y-5">
@@ -223,10 +252,10 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
 
 /** What happens next when it is not the viewer's to do. */
 const WAITING_FOR: Record<WithdrawalStatus, string> = {
-  SUBMITTED: "Waiting for a withdrawal officer to review it.",
-  UNDER_REVIEW: "A withdrawal officer is reviewing it.",
-  ON_HOLD: "Waiting for a withdrawal officer to resume it.",
-  PENDING_APPROVAL: "Waiting for a second approver.",
+  SUBMITTED: "Waiting for the withdrawal team to review it.",
+  UNDER_REVIEW: "The withdrawal team is reviewing it.",
+  ON_HOLD: "Waiting for the withdrawal team to resume it.",
+  PENDING_APPROVAL: "Waiting for a Finance Manager to approve it.",
   APPROVED: "Waiting for finance to pay it.",
   BATCHED: "Finance is paying it.",
   PROCESSING: "Finance is paying it.",

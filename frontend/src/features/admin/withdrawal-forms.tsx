@@ -8,7 +8,7 @@ import { TextField } from "@/components/ui/text-field";
 import type { FormState } from "@/validators/form-state";
 import {
   resolveFailedAction, saveWithdrawalSettingsAction, setReferralModeAction,
-  updateFinanceTaskAction, withdrawalDecisionAction,
+  updateFinanceTaskAction, forwardWithdrawalAction, withdrawalDecisionAction,
 } from "./withdrawal-actions";
 import { TextArea } from "@/components/ui/text-area";
 import type { WithdrawalSettings } from "@/types/withdrawal";
@@ -123,10 +123,24 @@ export function WithdrawalSettingsForm({ settings }: { settings: WithdrawalSetti
   );
 }
 
+/** The end of a review: forward it for approval, telling the approver anything worth knowing. */
+export function ForwardWithdrawalForm({ withdrawalId }: { withdrawalId: string }) {
+  const [state, action] = useActionState<FormState, FormData>(forwardWithdrawalAction.bind(null, withdrawalId), {});
+  return (
+    <form action={action} className="space-y-3" noValidate>
+      <FormFeedback state={state} />
+      <TextArea label="Note to the approver (optional)" name="note" rows={2} maxLength={1000} defaultValue={state.values?.note}
+        error={state.fieldErrors?.note} />
+      <p className="text-xs text-muted">Anything unusual, or why it should be rejected. The investor does not see it.</p>
+      <SubmitButton>Forward for approval</SubmitButton>
+    </form>
+  );
+}
+
 /** A decision that needs a reason (reject, hold, ask for information) or an internal note. */
 export function WithdrawalDecisionForm({ withdrawalId, step, label, field, button, confirm, variant = "secondary" }: {
   withdrawalId: string;
-  step: "reject" | "hold" | "request-info" | "notes";
+  step: "reject" | "hold" | "request-info" | "send-back" | "notes";
   label: string;
   field: string;
   button: string;

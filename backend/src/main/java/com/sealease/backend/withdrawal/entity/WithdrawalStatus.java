@@ -8,10 +8,10 @@ import java.util.Set;
 /**
  * The withdrawal lifecycle. Stored by name, so constants must never be renamed once released.
  *
- * <p>An online investor's request: SUBMITTED → UNDER_REVIEW (a reviewer takes it) → APPROVED, or PENDING_APPROVAL
- * first when it needs a second, different approver. Review may put it ON_HOLD (with a reason, possibly asking the
- * investor for more information) and resume it, or REJECT it with a reason. The investor may CANCEL it until it is
- * approved.
+ * <p>An online investor's request: SUBMITTED → UNDER_REVIEW (a reviewer takes it) → PENDING_APPROVAL (reviewed and
+ * forwarded; it stays there between its first and second approval) → APPROVED. An approver may send it back to
+ * UNDER_REVIEW. Either may put it ON_HOLD (with a reason, possibly asking the investor for more information); it resumes
+ * where it was held. It may be REJECTED with a reason, and the investor may CANCEL it until it is approved.
  *
  * <p>Payment: APPROVED → BATCHED (payment initiated: handed to the payout provider) → PROCESSING (with the bank,
  * awaiting confirmation) → PAID, or FAILED. A failed payment is held until finance resolves it: PAID (paid by hand,
@@ -48,9 +48,9 @@ public enum WithdrawalStatus {
 
 	static {
 		NEXT.put(SUBMITTED, EnumSet.of(UNDER_REVIEW, ON_HOLD, REJECTED, CANCELLED));
-		NEXT.put(UNDER_REVIEW, EnumSet.of(PENDING_APPROVAL, APPROVED, ON_HOLD, REJECTED, CANCELLED));
-		NEXT.put(PENDING_APPROVAL, EnumSet.of(APPROVED, ON_HOLD, REJECTED, CANCELLED));
-		NEXT.put(ON_HOLD, EnumSet.of(UNDER_REVIEW, REJECTED, CANCELLED));
+		NEXT.put(UNDER_REVIEW, EnumSet.of(PENDING_APPROVAL, ON_HOLD, REJECTED, CANCELLED));
+		NEXT.put(PENDING_APPROVAL, EnumSet.of(UNDER_REVIEW, APPROVED, ON_HOLD, REJECTED, CANCELLED));
+		NEXT.put(ON_HOLD, EnumSet.of(UNDER_REVIEW, PENDING_APPROVAL, REJECTED, CANCELLED));
 		// Office withdrawals are handed over (PAID) straight from APPROVED; earlier ones could be rejected or cancelled.
 		NEXT.put(APPROVED, EnumSet.of(BATCHED, PAID, REJECTED, CANCELLED));
 		NEXT.put(BATCHED, EnumSet.of(PROCESSING, APPROVED));

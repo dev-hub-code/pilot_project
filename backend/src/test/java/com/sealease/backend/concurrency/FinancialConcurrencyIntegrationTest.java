@@ -120,6 +120,7 @@ class FinancialConcurrencyIntegrationTest {
 	private InvestorFixtures investors;
 	private OfferingFixtures offerings;
 	private Account approver;
+	private Account withdrawalReviewer;
 	private Account executive;
 
 	@BeforeEach
@@ -129,6 +130,7 @@ class FinancialConcurrencyIntegrationTest {
 		offerings = new OfferingFixtures(mvc, api.admin());
 		api.companyBankAccount();
 		approver = api.staff("FINANCE_APPROVER");
+		withdrawalReviewer = api.staff("HO_WITHDRAWAL_EXECUTIVE");
 		executive = api.staff("WITHDRAWAL_EXECUTIVE");
 	}
 
@@ -206,8 +208,11 @@ class FinancialConcurrencyIntegrationTest {
 		UUID reviewer = jdbc.queryForObject("SELECT review_assignee_id FROM withdrawals WHERE id = ?::uuid", UUID.class, id);
 		Account holder = approvers.stream().filter(a -> a.id().equals(reviewer)).findFirst().orElseThrow();
 
-		act(holder, id, "approve").andExpect(jsonPath("$.status").value("PENDING_APPROVAL"));
-		List<Account> others = approvers.stream().filter(a -> !a.id().equals(reviewer)).toList();
+		forward(holder, id);
+		Account first = approvers.stream().filter(a -> !a.id().equals(reviewer)).findFirst().orElseThrow();
+		act(first, id, "approve").andExpect(jsonPath("$.approvals").value(1));
+		// The reviewer tries too, and is always refused.
+		List<Account> others = approvers.stream().filter(a -> !a.id().equals(first.id())).toList();
 		Race second = race("4 approvers give the second approval at once", others.size(),
 				i -> act(others.get(i), id, "approve").andReturn().getResponse().getStatus());
 
@@ -215,7 +220,8 @@ class FinancialConcurrencyIntegrationTest {
 		Map<String, Object> row = jdbc.queryForMap(
 				"SELECT status, first_approved_by, second_approved_by FROM withdrawals WHERE id = ?::uuid", id);
 		assertThat(row.get("status")).isEqualTo("APPROVED");
-		assertThat(row.get("second_approved_by")).isNotNull().isNotEqualTo(row.get("first_approved_by"));
+		assertThat(row.get("second_approved_by")).isNotNull().isNotEqualTo(row.get("first_approved_by"))
+			.isNotEqualTo(reviewer);
 	}
 
 	@Test
@@ -224,7 +230,7 @@ class FinancialConcurrencyIntegrationTest {
 			Account investor = withBank();
 			credit(investor, "1000", "RENT_BANK");
 			String id = submitted(investor, "400");
-			act(approver, id, "review").andExpect(status().isOk());
+			reviewed(id);
 
 			race("approve vs investor cancel (round " + round + ")", 2, i -> i == 0
 					? act(approver, id, "approve").andReturn().getResponse().getStatus()
@@ -287,7 +293,7 @@ class FinancialConcurrencyIntegrationTest {
 		Account investor = withBank();
 		credit(investor, "1000", "RENT_BANK");
 		String id = submitted(investor, "500");
-		act(approver, id, "review").andExpect(status().isOk());
+		reviewed(id);
 		act(approver, id, "approve").andExpect(status().isOk());
 
 		Race race = race("5 simultaneous initiate-payment calls, one withdrawal", 5,
@@ -765,10 +771,22 @@ class FinancialConcurrencyIntegrationTest {
 
 	private String approvedAndInitiated(Account investor, String amount) throws Exception {
 		String id = submitted(investor, amount);
-		act(approver, id, "review").andExpect(status().isOk());
+		reviewed(id);
 		act(approver, id, "approve").andExpect(jsonPath("$.status").value("APPROVED"));
 		initiate(executive, id).andExpect(status().isOk());
 		return id;
+	}
+
+	/** Reviewed and forwarded: ready for its first approval. */
+	private void reviewed(String id) throws Exception {
+		act(withdrawalReviewer, id, "review").andExpect(status().isOk());
+		forward(withdrawalReviewer, id);
+	}
+
+	private void forward(Account staff, String id) throws Exception {
+		mvc.perform(post("/api/v1/admin/withdrawals/{id}/review/forward", id)
+			.header(HttpHeaders.AUTHORIZATION, staff.bearer()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+			.andExpect(status().isOk());
 	}
 
 	private ResultActions act(Account staff, String id, String action) throws Exception {
