@@ -3,6 +3,7 @@ package com.sealease.backend.department.service;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
+import com.sealease.backend.branch.dto.BranchRef;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
@@ -14,6 +15,7 @@ import com.sealease.backend.department.dto.DepartmentDtos.DepartmentSummary;
 import com.sealease.backend.department.dto.DepartmentDtos.Employee;
 import com.sealease.backend.department.dto.DepartmentDtos.HistoryEntry;
 import com.sealease.backend.department.dto.DepartmentDtos.StaffDepartment;
+import com.sealease.backend.department.dto.DepartmentDtos.StaffManager;
 import com.sealease.backend.department.dto.DepartmentDtos.StaffMember;
 import com.sealease.backend.department.dto.DepartmentDtos.UpdateDepartmentRequest;
 import com.sealease.backend.department.entity.Department;
@@ -29,6 +31,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -178,16 +181,19 @@ public class DepartmentService {
 		return summaryOf(id);
 	}
 
+	/** @param branches only employees working at one of these; null for everyone */
 	@Transactional(readOnly = true)
-	public List<StaffMember> staff() {
-		return jdbc.query(STAFF + " GROUP BY u.id ORDER BY name", DepartmentService::staffMember).stream()
-			.map(this::withDepartments).toList();
+	public List<StaffMember> staff(Set<UUID> branches) {
+		String where = branches == null ? "" : " AND u.id IN (SELECT user_id FROM staff_branches WHERE branch_id = ANY (?))";
+		Object[] args = branches == null ? new Object[0] : new Object[] { branches.toArray(UUID[]::new) };
+		return jdbc.query(STAFF + where + " GROUP BY u.id ORDER BY name", DepartmentService::staffMember, args).stream()
+			.map(this::withPlaces).toList();
 	}
 
 	@Transactional(readOnly = true)
 	public StaffMember staffMember(UUID userId) {
 		return jdbc.query(STAFF + " AND u.id = ? GROUP BY u.id", DepartmentService::staffMember, userId).stream()
-			.findFirst().map(this::withDepartments)
+			.findFirst().map(this::withPlaces)
 			.orElseThrow(() -> new ResourceNotFoundException("Staff member", userId));
 	}
 
@@ -204,17 +210,26 @@ public class DepartmentService {
 
 	private static StaffMember staffMember(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
 		return new StaffMember(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("email"),
-				rs.getString("status"), List.of((String[]) rs.getArray("roles").getArray()), List.of());
+				rs.getString("status"), List.of((String[]) rs.getArray("roles").getArray()), List.of(), List.of(), null);
 	}
 
-	private StaffMember withDepartments(StaffMember member) {
+	private StaffMember withPlaces(StaffMember member) {
 		List<StaffDepartment> assigned = jdbc.query("""
 				SELECT d.id, d.code, d.name, s.primary_assignment
 				FROM staff_departments s JOIN departments d ON d.id = s.department_id
 				WHERE s.user_id = ? ORDER BY s.primary_assignment DESC, d.name""",
 				(rs, n) -> new StaffDepartment(rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name"),
 						rs.getBoolean("primary_assignment")), member.id());
-		return new StaffMember(member.id(), member.name(), member.email(), member.status(), member.roles(), assigned);
+		List<BranchRef> branches = jdbc.query("""
+				SELECT b.id, b.name, b.active
+				FROM staff_branches s JOIN branches b ON b.id = s.branch_id
+				WHERE s.user_id = ? ORDER BY b.name""",
+				(rs, n) -> new BranchRef(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("active")),
+				member.id());
+		StaffManager manager = jdbc.query("SELECT u.id, " + NAME + " AS name FROM staff_managers m JOIN users u ON u.id = m.manager_id"
+				+ " WHERE m.user_id = ?", (rs, n) -> new StaffManager(rs.getObject("id", UUID.class), rs.getString("name")),
+				member.id()).stream().findFirst().orElse(null);
+		return new StaffMember(member.id(), member.name(), member.email(), member.status(), member.roles(), assigned, branches, manager);
 	}
 
 	private static boolean seesAll(AuthenticatedUser viewer) {

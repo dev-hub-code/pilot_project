@@ -1,5 +1,7 @@
 package com.sealease.backend.order.controller;
 
+import com.sealease.backend.branch.service.BranchAccess.InvestorRecord;
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.common.api.PageResponse;
 import com.sealease.backend.invoice.dto.InvoiceResponse;
 import com.sealease.backend.invoice.service.InvoiceService;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -31,13 +34,15 @@ import java.util.UUID;
 @PreAuthorize("hasAuthority('ORDER_VIEW')")
 public class AdminOrderController {
 
+	private final BranchAccess access;
 	private final OrderService orders;
 	private final InvoiceService invoices;
 	private final HoldingService holdings;
 	private final UserAccountService accounts;
 
 	public AdminOrderController(OrderService orders, InvoiceService invoices, HoldingService holdings,
-			UserAccountService accounts) {
+			UserAccountService accounts, BranchAccess access) {
+		this.access = access;
 		this.accounts = accounts;
 		this.orders = orders;
 		this.invoices = invoices;
@@ -49,23 +54,28 @@ public class AdminOrderController {
 	public PageResponse<OrderResponse> search(@RequestParam(required = false) @Size(max = 100) String q,
 			@RequestParam(required = false) OrderStatus status, @RequestParam(required = false) UUID userId,
 			@PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable, AuthenticatedUser viewer) {
-		boolean exact = !viewer.hasPermission(PermissionCode.RECORD_BROWSE.name());
+		Set<UUID> branches = access.limitOf(viewer);
+		// Branch employees may browse, as they only ever see their own branch.
+		boolean exact = branches == null && !viewer.hasPermission(PermissionCode.RECORD_BROWSE.name());
 		return PageResponse.from(orders.search(new OrderSearchCriteria(q, status, exact ? null : userId, exact,
-				accounts.findIdExactly(q).orElse(null)), pageable));
+				accounts.findIdExactly(q).orElse(null), branches), pageable));
 	}
 
 	@GetMapping("/{orderId}")
-	public OrderResponse detail(@PathVariable UUID orderId) {
+	public OrderResponse detail(AuthenticatedUser viewer, @PathVariable UUID orderId) {
+		access.requireRecord(viewer, InvestorRecord.ORDER, orderId);
 		return orders.detail(orderId);
 	}
 
 	@GetMapping("/{orderId}/holdings")
-	public List<HoldingResponse> holdings(@PathVariable UUID orderId) {
+	public List<HoldingResponse> holdings(AuthenticatedUser viewer, @PathVariable UUID orderId) {
+		access.requireRecord(viewer, InvestorRecord.ORDER, orderId);
 		return holdings.forOrder(orderId);
 	}
 
 	@GetMapping("/{orderId}/invoice")
-	public InvoiceResponse invoice(@PathVariable UUID orderId) {
+	public InvoiceResponse invoice(AuthenticatedUser viewer, @PathVariable UUID orderId) {
+		access.requireRecord(viewer, InvestorRecord.ORDER, orderId);
 		return invoices.forOrder(orderId, orders.detail(orderId).orderNumber(), null);
 	}
 

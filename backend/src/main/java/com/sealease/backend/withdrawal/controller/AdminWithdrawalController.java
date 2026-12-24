@@ -1,5 +1,7 @@
 package com.sealease.backend.withdrawal.controller;
 
+import com.sealease.backend.branch.service.BranchAccess.InvestorRecord;
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.common.api.PageResponse;
 import com.sealease.backend.security.AuthenticatedUser;
 import com.sealease.backend.user.service.UserAccountService;
@@ -68,6 +70,7 @@ public class AdminWithdrawalController {
 	private static final MediaType XLSX =
 			MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
+	private final BranchAccess access;
 	private final WithdrawalService withdrawals;
 	private final PayoutBatchService batches;
 	private final WithdrawalRunService runs;
@@ -80,7 +83,8 @@ public class AdminWithdrawalController {
 
 	public AdminWithdrawalController(WithdrawalService withdrawals, PayoutBatchService batches, WithdrawalRunService runs,
 			ReferralPayoutModeService referralModes, WithdrawalSettingsService settings, UserAccountService accounts,
-			WithdrawalReviewService reviews, WithdrawalPaymentService payments, DisplayTimeZone zone) {
+			WithdrawalReviewService reviews, WithdrawalPaymentService payments, DisplayTimeZone zone, BranchAccess access) {
+		this.access = access;
 		this.accounts = accounts;
 		this.reviews = reviews;
 		this.payments = payments;
@@ -97,8 +101,8 @@ public class AdminWithdrawalController {
 	/** The queue at a glance: counts and amounts per stage, paid today and this month. */
 	@GetMapping("/api/v1/admin/withdrawals/dashboard")
 	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
-	public WithdrawalDashboard dashboard() {
-		return reviews.dashboard();
+	public WithdrawalDashboard dashboard(AuthenticatedUser viewer) {
+		return reviews.dashboard(access.limitOf(viewer));
 	}
 
 	/**
@@ -122,13 +126,14 @@ public class AdminWithdrawalController {
 				q == null || q.isBlank() ? null : accounts.findIdExactly(q).orElse(null),
 				from == null ? null : from.atStartOfDay(zone.zone()).toInstant(),
 				to == null ? null : to.plusDays(1).atStartOfDay(zone.zone()).toInstant(), minAmount, maxAmount, origin,
-				mine ? actor.userId() : null), pageable));
+				mine ? actor.userId() : null, access.limitOf(actor)), pageable));
 	}
 
 	/** One withdrawal with its investor, timeline (every step and who made it) and internal notes. */
 	@GetMapping("/api/v1/admin/withdrawals/{withdrawalId}")
 	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
-	public WithdrawalAdminDetail detail(@PathVariable UUID withdrawalId) {
+	public WithdrawalAdminDetail detail(AuthenticatedUser viewer, @PathVariable UUID withdrawalId) {
+		access.requireRecord(viewer, InvestorRecord.WITHDRAWAL, withdrawalId);
 		return reviews.detail(withdrawalId);
 	}
 
@@ -188,6 +193,7 @@ public class AdminWithdrawalController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public WithdrawalNoteResponse addNote(AuthenticatedUser actor, @PathVariable UUID withdrawalId,
 			@Valid @RequestBody WithdrawalDecisionRequest request) {
+		access.requireRecord(actor, InvestorRecord.WITHDRAWAL, withdrawalId);
 		return reviews.addNote(actor.userId(), withdrawalId, request.reason());
 	}
 
@@ -210,7 +216,8 @@ public class AdminWithdrawalController {
 	/** A paid withdrawal's receipt (PDF), as the investor gets it. */
 	@GetMapping("/api/v1/admin/withdrawals/{withdrawalId}/receipt")
 	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
-	public ResponseEntity<byte[]> receipt(@PathVariable UUID withdrawalId) {
+	public ResponseEntity<byte[]> receipt(AuthenticatedUser viewer, @PathVariable UUID withdrawalId) {
+		access.requireRecord(viewer, InvestorRecord.WITHDRAWAL, withdrawalId);
 		return WithdrawalController.pdf(payments.receipt(null, withdrawalId));
 	}
 
@@ -226,7 +233,8 @@ public class AdminWithdrawalController {
 	/** How an investor's referral earnings are paid this year. */
 	@GetMapping("/api/v1/admin/users/{userId}/referral-mode")
 	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
-	public ReferralPayoutMode referralMode(@PathVariable UUID userId) {
+	public ReferralPayoutMode referralMode(AuthenticatedUser viewer, @PathVariable UUID userId) {
+		access.requireInvestor(viewer, userId);
 		return referralModes.current(userId);
 	}
 
@@ -242,14 +250,16 @@ public class AdminWithdrawalController {
 
 	@GetMapping("/api/v1/admin/withdrawal-batches")
 	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
-	public PageResponse<BatchResponse> batches(@RequestParam(required = false) BatchStatus status,
+	public PageResponse<BatchResponse> batches(AuthenticatedUser viewer, @RequestParam(required = false) BatchStatus status,
 			@PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+		access.requireHeadOffice(viewer);
 		return PageResponse.from(batches.search(status, pageable));
 	}
 
 	@GetMapping("/api/v1/admin/withdrawal-batches/{batchId}")
 	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
-	public BatchDetail batch(@PathVariable UUID batchId) {
+	public BatchDetail batch(AuthenticatedUser viewer, @PathVariable UUID batchId) {
+		access.requireHeadOffice(viewer);
 		return batches.detail(batchId);
 	}
 
@@ -263,7 +273,8 @@ public class AdminWithdrawalController {
 	/** The files kept with a batch: its payment file and the status files uploaded for it. */
 	@GetMapping("/api/v1/admin/withdrawal-batches/{batchId}/files")
 	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
-	public List<BatchFileResponse> files(@PathVariable UUID batchId) {
+	public List<BatchFileResponse> files(AuthenticatedUser viewer, @PathVariable UUID batchId) {
+		access.requireHeadOffice(viewer);
 		return batches.files(batchId);
 	}
 
@@ -278,7 +289,8 @@ public class AdminWithdrawalController {
 
 	@GetMapping("/api/v1/admin/withdrawal-runs")
 	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
-	public List<WithdrawalRunResponse> runs() {
+	public List<WithdrawalRunResponse> runs(AuthenticatedUser viewer) {
+		access.requireHeadOffice(viewer);
 		return runs.recent(24);
 	}
 

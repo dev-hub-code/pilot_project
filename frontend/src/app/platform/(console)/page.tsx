@@ -5,6 +5,8 @@ import {
 } from "lucide-react";
 import { PortPhoto } from "@/components/brand/port-photo";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
+import { roleName } from "@/features/admin/role-labels";
+import { myBranches } from "@/lib/server/my-branches";
 import type { DashboardSection, DashboardTask } from "@/types/admin-portal";
 import type { Profile } from "@/types/user";
 
@@ -25,11 +27,12 @@ const SECTION_ICON: Record<string, LucideIcon> = {
 /** Sections follow the viewer's permissions: the API sends only what they may see. */
 export default async function AdminDashboardPage() {
   const session = await requireStaff();
-  const [tasks, sections, me] = await Promise.all([
+  const [tasks, sections, me, place] = await Promise.all([
     authFetch<DashboardTask[]>("/api/v1/admin/dashboard/tasks"),
     authFetch<DashboardSection[]>("/api/v1/admin/dashboard"),
     // Only for the greeting.
     authFetch<Profile>("/api/v1/users/me").catch(() => null),
+    myBranches(),
   ]);
   const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
   const waiting = tasks.reduce((sum, t) => sum + t.count, 0);
@@ -53,9 +56,12 @@ export default async function AdminDashboardPage() {
               Signed in as
               {session.roles.map((role) => (
                 <span key={role} className="rounded-full border border-on-ink/20 bg-on-ink/10 px-2.5 py-0.5 text-xs font-medium text-on-ink backdrop-blur-md">
-                  {role}
+                  {roleName(role)}
                 </span>
               ))}
+              {!place.headOffice && (place.branches.length > 0
+                ? <span>at {place.branches.map((b) => b.name).join(", ")}. You see only {place.branches.length === 1 ? "this branch" : "these branches"}.</span>
+                : <span>You are not at a branch yet, so there is nothing to see. Ask Head Office to assign you one.</span>)}
             </p>
           </div>
           {tasks.length > 0 && (

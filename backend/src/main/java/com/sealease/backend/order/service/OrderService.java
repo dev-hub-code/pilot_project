@@ -1,5 +1,6 @@
 package com.sealease.backend.order.service;
 
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
@@ -372,6 +373,9 @@ public class OrderService {
 	private static Specification<InvestmentOrder> matching(OrderSearchCriteria c) {
 		return (root, query, cb) -> {
 			List<Predicate> predicates = new ArrayList<>();
+			if (c.branches() != null) {
+				predicates.add(BranchAccess.investorAt(root.get("userId"), c.branches(), query, cb));
+			}
 			if (c.exact()) {
 				// Without browsing: only a whole order number, or the orders of the investor the search names.
 				if (c.q() == null || c.q().isBlank()) {

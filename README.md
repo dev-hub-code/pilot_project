@@ -711,6 +711,26 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
 | `POST /…/tickets/{id}/messages` (multipart, `internal`), `/status`, `/priority`, `/assign`; `GET /…/agents` | `SUPPORT_TICKET_MANAGE` | Handle tickets |
 | `GET /api/v1/notifications`, `/unread-count`; `POST /{id}/read`, `/read-all` | signed in       | Own notifications                    |
 
+### Branches
+
+One company: Head Office and its branches (`branches`; Head Office is the row with `head_office`, made by the migration
+at the office address).
+
+- **Branch employees** hold a *branch role* (`roles.branch_role`: Branch Manager, Branch Finance Executive, Branch
+  Relationship Manager) and work at one or several branches (`staff_branches`). They see only those branches' investors
+  and records; without a branch they see nobody. A branch role can hold only the permissions in
+  `PermissionCode.isAllowedAtBranch` and is not combined with other roles. Everyone else is Head Office and sees all.
+- **One check.** `BranchAccess` limits lists, counts and exports, and answers 404 for another branch's record. A new
+  admin endpoint that a branch role can reach must use it; `BranchAccessIntegrationTest` lists those endpoints and
+  fails when one is added.
+- **Investors.** Network investors always have a branch (Head Office by default); online investors only once assigned.
+  A sign-up through a referral link joins the referrer's branch. Moves need `INVESTOR_BRANCH_ASSIGN` and a reason, and
+  the history is kept in `investor_branches`.
+- **Retired roles** (`roles.retired`) keep working for those who hold them and cannot be given to anyone new. The user
+  page shows what someone gains and loses before their job is changed.
+- **API.** `/api/v1/admin/branches` (`BRANCH_MANAGE` to change), `/…/branches/mine`, `/…/staff/{id}/branches`,
+  `/…/staff/{id}/manager`, `/…/users/{id}/branch` and its history `/…/users/{id}/branches`.
+
 ### Staff accounts
 
 - **Creating staff.** Holders of `USER_ROLE_ASSIGN` create staff accounts with name, work email and roles

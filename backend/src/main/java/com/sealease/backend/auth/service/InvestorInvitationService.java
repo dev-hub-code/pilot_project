@@ -7,6 +7,7 @@ import com.sealease.backend.auth.config.AuthProperties;
 import com.sealease.backend.auth.dto.AcceptInvitationRequest;
 import com.sealease.backend.auth.dto.InvitationDetails;
 import com.sealease.backend.auth.dto.InviteInvestorRequest;
+import com.sealease.backend.branch.service.BranchService;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.validation.PhoneNumbers;
@@ -50,6 +51,7 @@ public class InvestorInvitationService {
 	private final UserAccountService accounts;
 	private final UserRoleService userRoles;
 	private final ReferralSchemeService schemes;
+	private final BranchService branches;
 	private final TermsService terms;
 	private final PrivacyService privacy;
 	private final AuditService audit;
@@ -57,12 +59,13 @@ public class InvestorInvitationService {
 	private final Clock clock;
 
 	public InvestorInvitationService(JdbcTemplate jdbc, UserAccountService accounts, UserRoleService userRoles,
-			ReferralSchemeService schemes, TermsService terms, PrivacyService privacy, AuditService audit,
+			ReferralSchemeService schemes, BranchService branches, TermsService terms, PrivacyService privacy, AuditService audit,
 			AuthProperties properties, Clock clock) {
 		this.jdbc = jdbc;
 		this.accounts = accounts;
 		this.userRoles = userRoles;
 		this.schemes = schemes;
+		this.branches = branches;
 		this.terms = terms;
 		this.privacy = privacy;
 		this.audit = audit;
@@ -82,10 +85,13 @@ public class InvestorInvitationService {
 	}
 
 	@Transactional
-	public IssuedInvitation invite(UUID actorId, InviteInvestorRequest request) {
+	public IssuedInvitation invite(UUID actorId, InviteInvestorRequest request, UUID branchId) {
 		String email = EmailNormalizer.normalize(request.email());
 		if (accounts.findByEmail(email).isPresent()) {
 			throw new BusinessException(ErrorCode.EMAIL_ALREADY_REGISTERED, "An account with this email already exists");
+		}
+		if (branchId != null) {
+			branches.requireActive(branchId);
 		}
 		Instant now = clock.instant();
 		jdbc.update("""
@@ -98,11 +104,11 @@ public class InvestorInvitationService {
 		Instant expiresAt = now.plus(VALIDITY);
 		String firstName = request.firstName().strip();
 		jdbc.update("""
-				INSERT INTO investor_invitations (id, email, first_name, last_name, signups_join_network,
+				INSERT INTO investor_invitations (id, email, first_name, last_name, signups_join_network, branch_id,
 				    token_hash, invited_by, created_at, expires_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				""", id, email, firstName, request.lastName().strip(), request.signupsJoinNetwork(),
-				OpaqueTokens.hash(token), actorId, Timestamp.from(now), Timestamp.from(expiresAt));
+				branchId, OpaqueTokens.hash(token), actorId, Timestamp.from(now), Timestamp.from(expiresAt));
 
 		audit.record(AuditRecord.of(actorId, AuditAction.INVESTOR_INVITATION_SENT, ENTITY, id)
 			.withNewValue(Map.of("email", email, "signupsJoinNetwork", request.signupsJoinNetwork())));
@@ -132,7 +138,7 @@ public class InvestorInvitationService {
 		userRoles.grantSystemRole(userId, properties.defaultRole());
 		terms.accept(userId);
 		privacy.agree(userId, request.privacyNoticeVersion(), ConsentSource.INVITATION);
-		schemes.enrol(pending.invitedBy(), userId, pending.signupsJoinNetwork());
+		schemes.enrol(pending.invitedBy(), userId, pending.signupsJoinNetwork(), pending.branchId());
 		jdbc.update("UPDATE investor_invitations SET accepted_at = ?, accepted_user_id = ? WHERE id = ?",
 				Timestamp.from(clock.instant()), userId, pending.id());
 		audit.record(AuditRecord.of(userId, AuditAction.INVESTOR_INVITATION_ACCEPTED, ENTITY, pending.id())
@@ -140,18 +146,19 @@ public class InvestorInvitationService {
 		return userId;
 	}
 
-	private record Pending(UUID id, String email, String firstName, String lastName, boolean signupsJoinNetwork, UUID invitedBy, Instant expiresAt) {
+	private record Pending(UUID id, String email, String firstName, String lastName, boolean signupsJoinNetwork,
+			UUID branchId, UUID invitedBy, Instant expiresAt) {
 	}
 
 	/** @param lock lock the row so the same link cannot open two accounts at once */
 	private Pending find(String token, boolean lock) {
 		return jdbc.query("""
-				SELECT id, email, first_name, last_name, signups_join_network, invited_by, expires_at
+				SELECT id, email, first_name, last_name, signups_join_network, branch_id, invited_by, expires_at
 				FROM investor_invitations
 				WHERE token_hash = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?
 				""" + (lock ? " FOR UPDATE" : ""),
 				(rs, i) -> new Pending(rs.getObject("id", UUID.class), rs.getString("email"), rs.getString("first_name"),
-						rs.getString("last_name"), rs.getBoolean("signups_join_network"),
+						rs.getString("last_name"), rs.getBoolean("signups_join_network"), rs.getObject("branch_id", UUID.class),
 						rs.getObject("invited_by", UUID.class), rs.getTimestamp("expires_at").toInstant()),
 				OpaqueTokens.hash(token), Timestamp.from(clock.instant()))
 			.stream()

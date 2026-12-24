@@ -17,6 +17,7 @@ export async function createInvestorAction(_p: CredentialsState, formData: FormD
     phone: String(formData.get("phone") ?? ""),
     phoneCountry: String(formData.get("phoneCountry") ?? ""),
     referralCode: String(formData.get("referralCode") ?? ""),
+    branchId: String(formData.get("branchId") ?? ""),
   };
   const parsed = investorSchema.safeParse({ ...input, signupsJoinNetwork: formData.get("signupsJoinNetwork") === "on" });
   if (!parsed.success) return { fieldErrors: firstErrors(parsed.error), values: input };
@@ -38,6 +39,7 @@ export async function inviteInvestorAction(_p: FormState, formData: FormData): P
     email: String(formData.get("email") ?? ""),
     firstName: String(formData.get("firstName") ?? ""),
     lastName: String(formData.get("lastName") ?? ""),
+    branchId: String(formData.get("branchId") ?? ""),
   };
   const signupsJoinNetwork = formData.get("signupsJoinNetwork") === "on";
   const parsed = inviteInvestorSchema.safeParse({ ...input, signupsJoinNetwork });
@@ -65,14 +67,15 @@ export async function changeInvestorTypeAction(userId: string, _p: FormState, fo
   const input = {
     investorType: String(formData.get("investorType") ?? ""),
     reason: String(formData.get("reason") ?? ""),
+    branchId: String(formData.get("branchId") ?? ""),
   };
   const parsed = investorTypeSchema.safeParse({ ...input, signupsJoinNetwork: formData.get("signupsJoinNetwork") === "on" });
   if (!parsed.success) return { fieldErrors: firstErrors(parsed.error), values: input };
-  const { investorType, signupsJoinNetwork, reason } = parsed.data;
+  const { investorType, signupsJoinNetwork, branchId, reason } = parsed.data;
   try {
     await authFetch(`/api/v1/admin/users/${encodeURIComponent(userId)}/investor-type`, {
       method: "PUT",
-      json: { investorType, signupsJoinNetwork: investorType === "NETWORK" && signupsJoinNetwork, reason },
+      json: { investorType, signupsJoinNetwork: investorType === "NETWORK" && signupsJoinNetwork, branchId, reason },
     });
   } catch (error) {
     return failureState(error, input);

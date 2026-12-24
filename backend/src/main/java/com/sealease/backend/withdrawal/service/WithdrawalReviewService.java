@@ -38,6 +38,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Currency;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -256,12 +257,14 @@ public class WithdrawalReviewService {
 
 	/** The queue at a glance. */
 	@Transactional(readOnly = true)
-	public WithdrawalDashboard dashboard() {
+	public WithdrawalDashboard dashboard(Set<UUID> branches) {
 		Currency currency = money.defaultCurrency();
 		Instant now = clock.instant();
 		LocalDate today = LocalDate.ofInstant(now, ZoneOffset.UTC);
 		Instant dayStart = today.atStartOfDay(ZoneOffset.UTC).toInstant();
 		Instant monthStart = today.withDayOfMonth(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+		String limit = branches == null ? null
+				: branches.stream().map(UUID::toString).collect(java.util.stream.Collectors.joining(",", "{", "}"));
 		Map<String, Object> row = jdbc.queryForMap("""
 				SELECT
 				  count(*) FILTER (WHERE status = 'SUBMITTED') AS submitted_n,
@@ -286,10 +289,12 @@ public class WithdrawalReviewService {
 				  coalesce(sum(amount) FILTER (WHERE status = 'REJECTED' AND closed_at >= ?), 0) AS rejected_a,
 				  avg(extract(epoch FROM closed_at - created_at) / 3600)
 				    FILTER (WHERE status = 'PAID' AND closed_at >= ?) AS avg_hours
-				FROM withdrawals WHERE currency = ?""",
+				FROM withdrawals WHERE currency = ?
+				  AND (?::uuid[] IS NULL OR user_id IN (SELECT user_id FROM investor_branches
+				                                        WHERE to_at IS NULL AND branch_id = ANY (?::uuid[])))""",
 				Timestamp.from(dayStart), Timestamp.from(dayStart), Timestamp.from(monthStart), Timestamp.from(monthStart),
 				Timestamp.from(monthStart), Timestamp.from(monthStart), Timestamp.from(now.minus(30, ChronoUnit.DAYS)),
-				currency.getCurrencyCode());
+				currency.getCurrencyCode(), limit, limit);
 		Number avg = (Number) row.get("avg_hours");
 		return new WithdrawalDashboard(figure(row, "submitted", currency), figure(row, "review", currency),
 				figure(row, "hold", currency), figure(row, "second", currency), figure(row, "approved", currency),

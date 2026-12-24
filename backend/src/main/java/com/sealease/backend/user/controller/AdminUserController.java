@@ -1,5 +1,9 @@
 package com.sealease.backend.user.controller;
 
+import com.sealease.backend.branch.dto.InvestorBranchPeriod;
+import com.sealease.backend.branch.dto.InvestorBranchRequest;
+import com.sealease.backend.branch.service.BranchAccess;
+import com.sealease.backend.branch.service.InvestorBranchService;
 import com.sealease.backend.common.api.PageResponse;
 import com.sealease.backend.common.api.ReasonRequest;
 import com.sealease.backend.permission.PermissionCode;
@@ -27,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -34,8 +39,13 @@ import java.util.UUID;
 public class AdminUserController {
 
 	private final UserAdministrationService administration;
+	private final InvestorBranchService investorBranches;
+	private final BranchAccess access;
 
-	public AdminUserController(UserAdministrationService administration) {
+	public AdminUserController(UserAdministrationService administration, InvestorBranchService investorBranches,
+			BranchAccess access) {
+		this.investorBranches = investorBranches;
+		this.access = access;
 		this.administration = administration;
 	}
 
@@ -47,16 +57,18 @@ public class AdminUserController {
 			@RequestParam(required = false) KycStatus kycStatus,
 			@RequestParam(required = false) Boolean emailVerified,
 			@RequestParam(required = false) UserKind kind,
+			@RequestParam(required = false) UUID branchId,
 			@PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
 			AuthenticatedUser viewer) {
-		return PageResponse.from(administration.search(new UserSearchCriteria(q, status, kycStatus, emailVerified, kind, investorsOnly(viewer)),
-				pageable));
+		return PageResponse.from(administration.search(new UserSearchCriteria(q, status, kycStatus, emailVerified, kind,
+				investorsOnly(viewer), access.limitOf(viewer, branchId)), pageable));
 	}
 
 	/** A viewer who may not see employees gets 404 for a staff account, as if it did not exist. */
 	@GetMapping("/{userId}")
 	@PreAuthorize("hasAuthority('USER_VIEW')")
 	public AdminUserDetail detail(AuthenticatedUser viewer, @PathVariable UUID userId) {
+		access.requireInvestor(viewer, userId);
 		return forViewer(viewer, administration.view(viewer.userId(), userId, investorsOnly(viewer)));
 	}
 
@@ -65,8 +77,9 @@ public class AdminUserController {
 		return viewer.hasPermission(PermissionCode.PHONE_NUMBER_VIEW.name()) ? detail : detail.withMaskedPhone();
 	}
 
-	private static boolean investorsOnly(AuthenticatedUser viewer) {
-		return !viewer.hasPermission(PermissionCode.STAFF_ACCOUNT_VIEW.name());
+	/** Branch employees see their colleagues only in the staff list. */
+	private boolean investorsOnly(AuthenticatedUser viewer) {
+		return !viewer.hasPermission(PermissionCode.STAFF_ACCOUNT_VIEW.name()) || access.limitOf(viewer) != null;
 	}
 
 	@PostMapping("/{userId}/suspend")
@@ -92,7 +105,24 @@ public class AdminUserController {
 	public AdminUserDetail changeInvestorType(AuthenticatedUser actor, @PathVariable UUID userId,
 			@Valid @RequestBody ChangeInvestorTypeRequest request) {
 		return forViewer(actor, administration.changeInvestorType(actor.userId(), userId, request.investorType(),
-				request.signupsJoinNetwork(), request.reason()));
+				request.signupsJoinNetwork(), request.branchId(), request.reason()));
+	}
+
+	/** The branches an investor has belonged to, newest first. */
+	@GetMapping("/{userId}/branches")
+	@PreAuthorize("hasAuthority('USER_VIEW')")
+	public List<InvestorBranchPeriod> branchHistory(AuthenticatedUser viewer, @PathVariable UUID userId) {
+		access.requireInvestor(viewer, userId);
+		return investorBranches.history(userId);
+	}
+
+	/** Moves an investor to another branch. */
+	@PutMapping("/{userId}/branch")
+	@PreAuthorize("hasAuthority('INVESTOR_BRANCH_ASSIGN')")
+	public AdminUserDetail changeInvestorBranch(AuthenticatedUser actor, @PathVariable UUID userId,
+			@Valid @RequestBody InvestorBranchRequest request) {
+		return forViewer(actor, administration.changeInvestorBranch(actor.userId(), userId, request.branchId(),
+				request.reason()));
 	}
 
 	/** Reopens a closed account. If its deletion was scheduled, that is cancelled. */

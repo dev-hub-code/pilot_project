@@ -8,6 +8,26 @@ and later migrations). Admins can change them on **Roles**, so if a step is refu
 
 Every person and email below is made up. Use your own test addresses (Mailpit locally) when you create the accounts.
 
+> **Current jobs.** New employees are given one of the jobs in the table below. The older roles used by the cast in
+> section 1 are retired: whoever has one keeps it until an admin gives them a new job, and nobody new can be given it.
+> To run these scenarios with new accounts, give each person the job named in the last column.
+
+| Job | Role | What they can do | Stands in for |
+|---|---|---|---|
+| Super Admin | `SUPER_ADMIN` | Everything, including staff, products, agreements, referral rates and settings | Arjun, Neha, Vikram, Meera, Rohan, Siddharth, Kavita, Varun |
+| Operations Manager | `HO_OPERATIONS_MANAGER` | Branches, investors, leads, support | Priya, Sneha, Karan, Imran, Aditya, Gaurav |
+| Finance Manager | `HO_FINANCE_MANAGER` | Approves withdrawals and corrections | Amit, Sunita, Leela |
+| Payment Executive | `HO_PAYMENT_EXECUTIVE` | Checks and confirms payments | Pooja |
+| Withdrawal Executive | `HO_WITHDRAWAL_EXECUTIVE` | Views withdrawal requests | |
+| Finance Executive | `HO_FINANCE_EXECUTIVE` | Pays approved withdrawals and payouts | Manish, Divya |
+| Accounts Executive | `HO_ACCOUNTS_EXECUTIVE` | Keeps the ledger, prepares corrections | Rajesh |
+| Compliance Executive | `HO_COMPLIANCE_EXECUTIVE` | Verifies identities and bank accounts | Farhan, Lakshmi, Deepak |
+| Support Executive | `HO_SUPPORT_EXECUTIVE` | Answers tickets | Tanvi, Nikhil |
+| Auditor | `HO_AUDITOR` | Views records | Ritu |
+| Branch Manager | `BRANCH_MANAGER` | Views their branches' investors, orders, withdrawals and employees | |
+| Branch Finance Executive | `BRANCH_FINANCE_EXECUTIVE` | Views their branches' investors and withdrawals | |
+| Branch Relationship Manager | `BRANCH_RELATIONSHIP_MANAGER` | Views their branches' investors, orders and withdrawals | |
+
 ---
 
 ## 1. The cast
@@ -115,9 +135,8 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
    role `FIELD_AGENT` (Sales & CRM: `LEAD_VIEW`, `LEAD_UPDATE`) and confirm it shows the "Custom" badge.
    Try to edit `SUPER_ADMIN`: it is protected and must refuse.
 4. **Permissions**: filter by Sensitive and by Reserved, search "withdraw", and jump between categories.
-5. **Staff Management → New employee**: create every employee in section 1. Under **What will
-   this person do?** pick a job profile and check what it can and cannot do. For a role with no profile, open
-   **Advanced** and pick it from its department tab. Copy or email the temporary password shown on the credentials card.
+5. **Staff Management → New employee**: create every employee in section 1. Choose **Head Office** or
+   **Branch** (and which branches), then their job, and check what it can and cannot do. Copy or email the temporary password shown on the credentials card.
 6. Sign in once as each employee. Each one must change the temporary password, and the menu shows only their pages.
 
    Staff can give roles to, reset the password of, or suspend only staff whose permissions they hold all of. With

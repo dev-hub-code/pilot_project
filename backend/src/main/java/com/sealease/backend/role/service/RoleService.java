@@ -117,6 +117,11 @@ public class RoleService {
 		Set<String> before = codes(role.getPermissions());
 		Set<String> after = codes(newPermissions);
 		requireNotMixed(after);
+		if (role.isBranchRole() && !after.stream().allMatch(PermissionCode::isAllowedAtBranch)) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "A branch role cannot hold "
+					+ after.stream().filter(c -> !PermissionCode.isAllowedAtBranch(c)).sorted().toList()
+					+ ": Head Office does that work");
+		}
 
 		Set<String> changedCodes = new HashSet<>(before);
 		changedCodes.addAll(after);

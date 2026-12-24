@@ -1,59 +1,85 @@
 import type { Role } from "@/types/auth";
+import { readableCode } from "./role-labels";
 
-/**
- * What people are hired to do, as sets of existing roles. Access still comes only from the roles: a profile is a
- * shorter way to pick them, and what it can do is read from the roles as they are now.
- */
-export interface JobProfile {
-  key: string;
+export type Office = "HEAD_OFFICE" | "BRANCH";
+
+/** One of the company's employee roles, as offered when hiring. What it can do is read from the role as it is now. */
+export interface Job {
+  role: string;
   title: string;
   summary: string;
-  roles: readonly string[];
+  office: Office;
 }
 
-export const JOB_PROFILES: readonly JobProfile[] = [
-  { key: "support", title: "Customer support", summary: "Answers investors' tickets", roles: ["SUPPORT_EXECUTIVE"] },
-  { key: "payments", title: "Payment officer", summary: "Checks and confirms investors' payments", roles: ["PAYMENT_EXECUTIVE"] },
-  { key: "withdrawals", title: "Withdrawal officer", summary: "Reviews and approves withdrawals", roles: ["WITHDRAWAL_OFFICER"] },
-  { key: "payouts", title: "Payout operator", summary: "Pays approved withdrawals and payouts", roles: ["WITHDRAWAL_EXECUTIVE", "PAYOUT_EXECUTIVE"] },
-  { key: "finance", title: "Finance manager", summary: "Oversees money and company accounts", roles: ["FINANCE_MANAGER"] },
-  { key: "compliance", title: "Compliance manager", summary: "Verifies identities and bank accounts", roles: ["COMPLIANCE_MANAGER"] },
-  { key: "administrator", title: "Administrator", summary: "Manages staff, roles and settings", roles: ["PLATFORM_ADMIN"] },
+const JOBS: readonly Job[] = [
+  { role: "HO_OPERATIONS_MANAGER", title: "Operations Manager", summary: "Runs branches, investors, leads and support", office: "HEAD_OFFICE" },
+  { role: "HO_FINANCE_MANAGER", title: "Finance Manager", summary: "Approves withdrawals and corrections", office: "HEAD_OFFICE" },
+  { role: "HO_PAYMENT_EXECUTIVE", title: "Payment Executive", summary: "Checks and confirms investors' payments", office: "HEAD_OFFICE" },
+  { role: "HO_WITHDRAWAL_EXECUTIVE", title: "Withdrawal Executive", summary: "Follows withdrawal requests; a Finance Manager approves them", office: "HEAD_OFFICE" },
+  { role: "HO_FINANCE_EXECUTIVE", title: "Finance Executive", summary: "Pays approved withdrawals and payouts", office: "HEAD_OFFICE" },
+  { role: "HO_ACCOUNTS_EXECUTIVE", title: "Accounts Executive", summary: "Keeps the books and prepares corrections", office: "HEAD_OFFICE" },
+  { role: "HO_COMPLIANCE_EXECUTIVE", title: "Compliance Executive", summary: "Verifies identities and bank accounts", office: "HEAD_OFFICE" },
+  { role: "HO_SUPPORT_EXECUTIVE", title: "Support Executive", summary: "Answers investors' tickets", office: "HEAD_OFFICE" },
+  { role: "HO_AUDITOR", title: "Auditor", summary: "Sees records across the company", office: "HEAD_OFFICE" },
+  { role: "SUPER_ADMIN", title: "Super Admin", summary: "Manages staff, branches, products and settings", office: "HEAD_OFFICE" },
+  { role: "BRANCH_MANAGER", title: "Branch Manager", summary: "Looks after the branch, its people and its records", office: "BRANCH" },
+  { role: "BRANCH_FINANCE_EXECUTIVE", title: "Branch Finance Executive", summary: "Looks up the branch's investors and withdrawals", office: "BRANCH" },
+  { role: "BRANCH_RELATIONSHIP_MANAGER", title: "Branch Relationship Manager", summary: "Follows the branch's investors and their history", office: "BRANCH" },
 ];
 
 /** The abilities worth naming, each by the permission that gives it. */
 const ABILITIES: readonly (readonly [permission: string, ability: string])[] = [
-  ["SUPPORT_TICKET_MANAGE", "Answer support tickets"],
   ["USER_VIEW", "See investors' accounts"],
+  ["ORDER_VIEW", "See orders and agreements"],
+  ["WITHDRAWAL_VIEW", "See withdrawals"],
+  ["STAFF_ACCOUNT_VIEW", "See employees"],
+  ["SUPPORT_TICKET_MANAGE", "Answer support tickets"],
   ["KYC_REVIEW", "Verify identities"],
   ["BANK_ACCOUNT_VERIFY", "Verify investors' bank accounts"],
   ["PAYMENT_CONFIRM", "Confirm payments"],
-  ["WITHDRAWAL_VIEW", "See withdrawals"],
   ["WITHDRAWAL_APPROVE", "Approve withdrawals"],
   ["WITHDRAWAL_PROCESS", "Pay withdrawals"],
   ["PAYOUT_PROCESS", "Run investor payouts"],
   ["FINANCE_VIEW", "See finance figures"],
   ["FINANCE_ADJUST", "Adjust the ledger"],
   ["COMPANY_BANK_ACCOUNT_MANAGE", "Change company bank accounts"],
+  ["INVESTOR_BRANCH_ASSIGN", "Move investors between branches"],
+  ["BRANCH_MANAGE", "Add and change branches"],
   ["USER_ROLE_ASSIGN", "Give staff their access"],
   ["SYSTEM_SETTINGS_MANAGE", "Change platform settings"],
 ];
 
-/** The profiles whose roles all exist here. */
-export function availableProfiles(roles: readonly Role[]): JobProfile[] {
+/** The jobs whose role exists here. */
+export function availableJobs(roles: readonly Role[]): Job[] {
   const names = new Set(roles.map((r) => r.name));
-  return JOB_PROFILES.filter((p) => p.roles.every((r) => names.has(r)));
+  return JOBS.filter((j) => names.has(j.role));
 }
 
-/** The profile that is exactly these roles, if any. */
-export function profileOf(profiles: readonly JobProfile[], roles: readonly string[]): JobProfile | undefined {
-  return profiles.find((p) => p.roles.length === roles.length && p.roles.every((r) => roles.includes(r)));
+/** The job these roles are, if they are exactly one. */
+export function jobOf(jobs: readonly Job[], roles: readonly string[]): Job | undefined {
+  return roles.length === 1 ? jobs.find((j) => j.role === roles[0]) : undefined;
 }
 
-export function abilities(profile: JobProfile, roles: readonly Role[]): { can: string[]; cannot: string[] } {
-  const held = new Set(roles.filter((r) => profile.roles.includes(r.name)).flatMap((r) => r.permissions));
+function permissionsOf(names: readonly string[], roles: readonly Role[]): Set<string> {
+  return new Set(roles.filter((r) => names.includes(r.name)).flatMap((r) => r.permissions));
+}
+
+export function abilities(job: Job, roles: readonly Role[]): { can: string[]; cannot: string[] } {
+  const held = permissionsOf([job.role], roles);
   return {
     can: ABILITIES.filter(([p]) => held.has(p)).map(([, a]) => a),
     cannot: ABILITIES.filter(([p]) => !held.has(p)).map(([, a]) => a),
+  };
+}
+
+/** Every permission someone gains and loses by going from one set of roles to another. */
+export function accessChange(from: readonly string[], to: readonly string[], roles: readonly Role[]): { gains: string[]; loses: string[] } {
+  const before = permissionsOf(from, roles);
+  const after = permissionsOf(to, roles);
+  const names = new Map(ABILITIES);
+  const label = (p: string) => names.get(p) ?? readableCode(p);
+  return {
+    gains: [...after].filter((p) => !before.has(p)).map(label).sort(),
+    loses: [...before].filter((p) => !after.has(p)).map(label).sort(),
   };
 }

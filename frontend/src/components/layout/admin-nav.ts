@@ -41,6 +41,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { id: "reconciliation", label: "Reconciliation", href: "/platform/reconciliation", icon: "scale", category: "Finance", requires: [P.FINANCE_VIEW] },
 
   { id: "staff", label: "Staff Management", href: "/platform/staff", icon: "badge", category: "Team", requires: [P.STAFF_ACCOUNT_VIEW, P.USER_ROLE_ASSIGN] },
+  { id: "branches", label: "Branches", href: "/platform/branches", icon: "building", category: "Team", requires: [P.BRANCH_MANAGE] },
   { id: "departments", label: "Departments", href: "/platform/departments", icon: "building", category: "Team", requires: [P.DEPARTMENT_VIEW, P.DEPARTMENT_MANAGE] },
   { id: "roles", label: "Roles", href: "/platform/roles", icon: "shield", category: "Team", requires: [P.ROLE_VIEW] },
   { id: "permissions", label: "Permissions", href: "/platform/permissions", icon: "key", category: "Team", requires: [P.ROLE_VIEW] },

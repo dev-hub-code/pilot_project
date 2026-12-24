@@ -1,5 +1,7 @@
 package com.sealease.backend.payment.controller;
 
+import com.sealease.backend.branch.service.BranchAccess.InvestorRecord;
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.approval.entity.ApprovalType;
 import com.sealease.backend.approval.service.ApprovalService;
 import com.sealease.backend.common.api.PageResponse;
@@ -35,6 +37,7 @@ import java.util.UUID;
 @RestController
 public class AdminPaymentController {
 
+	private final BranchAccess access;
 	private final PaymentService payments;
 	private final ApprovalService approvals;
 
@@ -43,7 +46,8 @@ public class AdminPaymentController {
 	private final UnmatchedGatewayReceipts unmatched;
 
 	public AdminPaymentController(ApprovalService approvals, PaymentService payments, OrderService orders,
-			UserAccountService accounts, UnmatchedGatewayReceipts unmatched) {
+			UserAccountService accounts, UnmatchedGatewayReceipts unmatched, BranchAccess access) {
+		this.access = access;
 		this.unmatched = unmatched;
 		this.orders = orders;
 		this.accounts = accounts;
@@ -101,7 +105,8 @@ public class AdminPaymentController {
 
 	@GetMapping("/api/v1/admin/orders/{orderId}/payments")
 	@PreAuthorize("hasAnyAuthority('FINANCE_VIEW', 'ORDER_VIEW')")
-	public List<PaymentResponse> forOrder(@PathVariable UUID orderId) {
+	public List<PaymentResponse> forOrder(AuthenticatedUser viewer, @PathVariable UUID orderId) {
+		access.requireRecord(viewer, InvestorRecord.ORDER, orderId);
 		return payments.forOrder(orderId, null);
 	}
 

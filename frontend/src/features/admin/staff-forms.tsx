@@ -4,14 +4,16 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormFeedback } from "@/components/ui/form-feedback";
+import { SelectField } from "@/components/ui/select-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField } from "@/components/ui/text-field";
 import type { Role } from "@/types/auth";
 import { JobChoice } from "./job-choice";
 import type { RoleDepartment } from "./role-choices";
+import type { BranchChoice } from "./branch-choices";
 import type { StaffCredentials } from "@/types/staff";
 import type { FormState } from "@/validators/form-state";
-import { type CredentialsState, createStaffAction, resetStaffPasswordAction, updateRolesAction } from "./staff-actions";
+import { type CredentialsState, createStaffAction, resetStaffPasswordAction, updateManagerAction, updateRolesAction } from "./staff-actions";
 import { copyText } from "@/utils/clipboard";
 import { formatDateTime } from "@/utils/format";
 import { EmailText } from "@/components/ui/email-text";
@@ -56,7 +58,23 @@ export function IssuedCredentials({ credentials }: { credentials: StaffCredentia
   );
 }
 
-export function CreateStaffForm({ roles, departments }: { roles: Role[]; departments?: RoleDepartment[] }) {
+/** An employee, as far as choosing a manager needs them. */
+export interface Colleague {
+  id: string;
+  name: string;
+}
+
+function ManagerSelect({ staff, selected }: { staff: Colleague[]; selected?: string }) {
+  if (staff.length === 0) return null;
+  return (
+    <SelectField label="Reports to" name="managerId" defaultValue={selected ?? ""}
+      options={[{ value: "", label: "Nobody" }, ...staff.map((s) => ({ value: s.id, label: s.name }))]} />
+  );
+}
+
+export function CreateStaffForm({ roles, departments, branches, staff }: {
+  roles: Role[]; departments?: RoleDepartment[]; branches: BranchChoice[]; staff: Colleague[];
+}) {
   const [state, action] = useActionState<CredentialsState, FormData>(createStaffAction, {});
   const e = state.fieldErrors ?? {};
   if (state.credentials) {
@@ -88,7 +106,8 @@ export function CreateStaffForm({ roles, departments }: { roles: Role[]; departm
         </div>
       </div>
       </fieldset>
-      <JobChoice roles={roles} departments={departments} selected={[]} error={e.roles} />
+      <JobChoice roles={roles} departments={departments} branches={branches} selected={[]} error={e.roles} branchError={e.branches} />
+      <ManagerSelect staff={staff} selected={state.values?.managerId} />
       <div className="border-t border-border pt-5">
         <SubmitButton>Create employee account</SubmitButton>
       </div>
@@ -96,15 +115,30 @@ export function CreateStaffForm({ roles, departments }: { roles: Role[]; departm
   );
 }
 
-export function RolesForm({ userId, roles, current, departments }: {
-  userId: string; roles: Role[]; current: string[]; departments?: RoleDepartment[];
+/** Changes someone's job, showing what they gain and lose before it is saved. */
+export function RolesForm({ userId, roles, current, departments, branches, currentBranches }: {
+  userId: string; roles: Role[]; current: string[]; departments?: RoleDepartment[]; branches: BranchChoice[]; currentBranches: string[];
 }) {
   const [state, action] = useActionState<FormState, FormData>(updateRolesAction.bind(null, userId), {});
   return (
     <form action={action} className="space-y-4" noValidate>
       <FormFeedback state={state} />
-      <JobChoice roles={roles} departments={departments} selected={current} />
-      <SubmitButton variant="secondary" confirm="Change this user's roles? They are signed out of current sessions.">Save roles</SubmitButton>
+      {/* Starts again from what was saved. */}
+      <JobChoice key={[...current, ...currentBranches].join()} roles={roles} departments={departments} branches={branches} selected={current}
+        selectedBranches={currentBranches} error={state.fieldErrors?.roles} branchError={state.fieldErrors?.branches} />
+      <SubmitButton variant="secondary" confirm="Change what this person can see and do? If their access changes, they are signed out.">Save job</SubmitButton>
+    </form>
+  );
+}
+
+/** Changes who an employee reports to. */
+export function ManagerForm({ userId, staff, current }: { userId: string; staff: Colleague[]; current?: string }) {
+  const [state, action] = useActionState<FormState, FormData>(updateManagerAction.bind(null, userId), {});
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <FormFeedback state={state} />
+      <ManagerSelect staff={staff} selected={state.values?.managerId ?? current} />
+      <SubmitButton variant="secondary">Save</SubmitButton>
     </form>
   );
 }

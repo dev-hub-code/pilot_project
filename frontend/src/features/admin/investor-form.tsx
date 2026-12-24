@@ -7,11 +7,13 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { TextField } from "@/components/ui/text-field";
 import { DEFAULT_PHONE_COUNTRY } from "@/lib/phone";
 import type { Country } from "@/types/location";
+import type { BranchChoice } from "./branch-choices";
+import { BranchSelect } from "./branch-form";
 import { createInvestorAction } from "./investor-actions";
 import type { CredentialsState } from "./staff-actions";
 import { IssuedCredentials } from "./staff-forms";
 
-export function CreateInvestorForm({ countries }: { countries: Country[] }) {
+export function CreateInvestorForm({ countries, branches }: { countries: Country[]; branches: BranchChoice[] }) {
   const [state, action] = useActionState<CredentialsState, FormData>(createInvestorAction, {});
   const e = state.fieldErrors ?? {};
   if (state.credentials) {
@@ -35,6 +37,7 @@ export function CreateInvestorForm({ countries }: { countries: Country[] }) {
           error={e.phone ?? e.phoneCountry} />
         <TextField label="Referral code of who referred them (optional)" name="referralCode"
           defaultValue={state.values?.referralCode} error={e.referralCode} />
+        <BranchSelect branches={branches} selected={state.values?.branchId} error={e.branchId} />
       </div>
       <label className="flex items-start gap-3 border border-border px-3 py-2 text-sm">
         <input type="checkbox" name="signupsJoinNetwork" className="mt-0.5 size-4" />

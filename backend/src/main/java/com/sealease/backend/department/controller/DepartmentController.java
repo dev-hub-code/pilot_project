@@ -1,5 +1,6 @@
 package com.sealease.backend.department.controller;
 
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.common.api.PageResponse;
 import com.sealease.backend.department.dto.DepartmentDtos.AssignStaffRequest;
 import com.sealease.backend.department.dto.DepartmentDtos.CreateDepartmentRequest;
@@ -40,10 +41,12 @@ public class DepartmentController {
 
 	private static final String BASE = "/api/v1/admin/departments";
 
+	private final BranchAccess access;
 	private final DepartmentService departments;
 	private final UserAdministrationService users;
 
-	public DepartmentController(DepartmentService departments, UserAdministrationService users) {
+	public DepartmentController(DepartmentService departments, UserAdministrationService users, BranchAccess access) {
+		this.access = access;
 		this.departments = departments;
 		this.users = users;
 	}
@@ -107,22 +110,23 @@ public class DepartmentController {
 
 	@GetMapping("/api/v1/admin/staff")
 	@PreAuthorize("hasAuthority('STAFF_ACCOUNT_VIEW')")
-	public List<StaffMember> staff() {
-		return departments.staff();
+	public List<StaffMember> staff(AuthenticatedUser viewer) {
+		return departments.staff(access.limitOf(viewer));
 	}
 
 	/** Employees only, so this needs no permission to see investors. */
 	@GetMapping("/api/v1/admin/staff/search")
 	@PreAuthorize("hasAuthority('STAFF_ACCOUNT_VIEW')")
-	public PageResponse<AdminUserSummary> searchStaff(@RequestParam(required = false) @Size(max = 100) String q,
+	public PageResponse<AdminUserSummary> searchStaff(AuthenticatedUser viewer, @RequestParam(required = false) @Size(max = 100) String q,
 			@RequestParam(required = false) UserStatus status,
 			@PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-		return PageResponse.from(users.search(new UserSearchCriteria(q, status, null, null, UserKind.EMPLOYEE, false), pageable));
+		return PageResponse.from(users.search(new UserSearchCriteria(q, status, null, null, UserKind.EMPLOYEE, false, access.limitOf(viewer)), pageable));
 	}
 
 	@GetMapping("/api/v1/admin/staff/{userId}")
 	@PreAuthorize("hasAuthority('STAFF_ACCOUNT_VIEW')")
-	public StaffMember staffMember(@PathVariable UUID userId) {
+	public StaffMember staffMember(AuthenticatedUser viewer, @PathVariable UUID userId) {
+		access.requireColleague(viewer, userId);
 		return departments.staffMember(userId);
 	}
 

@@ -2,6 +2,7 @@ package com.sealease.backend.auth.service;
 
 import com.sealease.backend.auth.config.AuthProperties;
 import com.sealease.backend.auth.dto.CreateInvestorRequest;
+import com.sealease.backend.branch.service.BranchService;
 import com.sealease.backend.common.validation.PhoneNumbers;
 import com.sealease.backend.referral.service.ReferralSchemeService;
 import com.sealease.backend.referral.service.ReferralService;
@@ -26,25 +27,30 @@ public class NetworkInvestorService {
 	private final UserRoleService userRoles;
 	private final ReferralService referrals;
 	private final ReferralSchemeService schemes;
+	private final BranchService branches;
 	private final AuthProperties properties;
 
 	public NetworkInvestorService(UserAccountService accounts, UserRoleService userRoles, ReferralService referrals,
-			ReferralSchemeService schemes, AuthProperties properties) {
+			ReferralSchemeService schemes, BranchService branches, AuthProperties properties) {
 		this.accounts = accounts;
 		this.userRoles = userRoles;
 		this.referrals = referrals;
 		this.schemes = schemes;
+		this.branches = branches;
 		this.properties = properties;
 	}
 
 	@Transactional
 	public StaffCredentialsResponse create(UUID actorId, CreateInvestorRequest request) {
+		if (request.branchId() != null) {
+			branches.requireActive(request.branchId());
+		}
 		IssuedCredentials issued = accounts.createInvestorAccount(request.email(), request.firstName(), request.lastName(),
 				PhoneNumbers.require(request.phone(), request.phoneCountry()), actorId);
 		UUID userId = issued.account().id();
 		userRoles.grantSystemRole(userId, properties.defaultRole());
-		// Enrolled first: their own setting stands, whatever the referrer's is.
-		schemes.enrol(actorId, userId, request.signupsJoinNetwork());
+		// Enrolled first: their own setting and branch stand, whatever the referrer's are.
+		schemes.enrol(actorId, userId, request.signupsJoinNetwork(), request.branchId());
 		if (request.referralCode() != null && !request.referralCode().isBlank()) {
 			referrals.link(userId, request.referralCode());
 		}

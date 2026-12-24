@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import type { DepartmentSummary } from "@/types/admin-portal";
+import type { DepartmentSummary, StaffMember } from "@/types/admin-portal";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/card";
@@ -15,6 +15,8 @@ import { AccountActions } from "@/features/admin/account-actions";
 import { ACCOUNT_STATUS_LABEL } from "@/features/admin/account-status";
 import { ConfirmForm, ReasonForm } from "@/features/admin/decision-forms";
 import { ReviewAssignment } from "@/features/admin/review-assignment";
+import { roleName } from "@/features/admin/role-labels";
+import { myBranches } from "@/lib/server/my-branches";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { BackendError } from "@/lib/server/backend-client";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
@@ -28,6 +30,8 @@ import { DownlineView } from "@/features/admin/downline-view";
 import { InvestorTypeForm } from "@/features/admin/investor-type-form";
 import { MfaCard } from "@/features/admin/mfa-card";
 import { NomineeCard } from "@/features/admin/nominee-card";
+import { InvestorBranchForm } from "@/features/admin/branch-form";
+import type { Branch, InvestorBranchPeriod } from "@/types/branch";
 import type { AccountDeletion } from "@/types/privacy";
 import type { UserAuthorities } from "@/types/staff";
 import { formatMoney } from "@/utils/money";
@@ -59,13 +63,16 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
     if (error instanceof BackendError && error.status === 404) notFound();
     throw error;
   }
-  const [kyc, banks, referral, downline] = await Promise.all([
+  const { headOffice } = await myBranches();
+  const [kyc, banks, referral, downline, branchHistory] = await Promise.all([
     can(Permission.KYC_REVIEW) ? authFetch<KycSubmission[]>(`/api/v1/admin/users/${id}/kyc`) : null,
     can(Permission.BANK_ACCOUNT_VERIFY) || can(Permission.FINANCE_VIEW)
       ? authFetch<AdminBankAccount[]>(`/api/v1/admin/users/${id}/bank-accounts`)
       : null,
-    authFetch<AdminReferralView>(`/api/v1/admin/users/${id}/referrals`),
-    fromBankVerification ? null : authFetch<AdminDownline>(`/api/v1/admin/users/${id}/downline`),
+    // Referrals name people of any branch, so they are for Head Office.
+    headOffice ? authFetch<AdminReferralView>(`/api/v1/admin/users/${id}/referrals`) : null,
+    fromBankVerification || !headOffice ? null : authFetch<AdminDownline>(`/api/v1/admin/users/${id}/downline`),
+    fromBankVerification ? [] : authFetch<InvestorBranchPeriod[]>(`/api/v1/admin/users/${id}/branches`),
   ]);
   const [authorities, allRoles, departments] = can(Permission.ROLE_VIEW)
     ? await Promise.all([
@@ -83,6 +90,11 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
   const referralMode = showWithdrawals ? await authFetch<ReferralPayoutMode>(`/api/v1/admin/users/${id}/referral-mode`) : null;
   const { summary, profile } = user;
   const isSelf = session.userId === id;
+  const canChangeType = summary.investorType !== null && can(Permission.INVESTOR_TYPE_CHANGE) && !isSelf && !fromBankVerification;
+  const canMoveBranch = summary.investorType !== null && can(Permission.INVESTOR_BRANCH_ASSIGN) && !isSelf && !fromBankVerification;
+  const canChangeJob = isStaffAccount && can(Permission.USER_ROLE_ASSIGN) && !isSelf && !fromBankVerification;
+  const branches = canChangeType || canMoveBranch || canChangeJob ? await authFetch<Branch[]>("/api/v1/admin/branches") : [];
+  const staff = canChangeJob && can(Permission.STAFF_ACCOUNT_VIEW) ? await authFetch<StaffMember>(`/api/v1/admin/staff/${id}`) : null;
   const showAccountActions = !isSelf && !fromBankVerification
     && [Permission.USER_SUSPEND, Permission.USER_DISABLE, Permission.PRIVACY_REQUEST_MANAGE].some(can);
   const deletion = showAccountActions ? await authFetch<AccountDeletion>(`/api/v1/admin/users/${id}/deletion`) : null;
@@ -223,17 +235,18 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
           )}
 
           {authorities && !fromBankVerification && (
-            <Card title="Roles" description={authorities.roles.length === 0 ? "No roles." : authorities.roles.join(", ")}>
+            <Card title={isStaffAccount ? "Job and access" : "Roles"} description={authorities.roles.map(roleName).join(", ") || "No roles."}>
               {/* Roles are changed only for employees; an investor's roles are shown, not edited. */}
-              {isStaffAccount && can(Permission.USER_ROLE_ASSIGN) && !isSelf && allRoles ? (
-                <RolesForm userId={id} roles={allRoles.content} current={authorities.roles} departments={departments.filter((d) => d.active)} />
+              {canChangeJob && allRoles ? (
+                <RolesForm userId={id} roles={allRoles.content.filter((r) => !r.permissions.includes(Permission.INVESTOR_PORTAL))}
+                  branches={branches} currentBranches={staff?.branches.map((b) => b.id) ?? []} current={authorities.roles} departments={departments.filter((d) => d.active)} />
               ) : (
                 <p className="text-sm text-muted">{authorities.permissions.length} permission(s).</p>
               )}
             </Card>
           )}
 
-          {!fromBankVerification && (
+          {!fromBankVerification && referral && (
           <Card title="Referrals" description={referral.code ? `Referral code ${referral.code}` : "Has not opened their referral page yet."}>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <Item label="Referral scheme" icon={<Globe />}>
@@ -259,12 +272,12 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
                 {referral.totalEarned.length === 0 ? "—" : referral.totalEarned.map((m) => formatMoney(m)).join(" · ")}
               </Item>
             </dl>
-            {summary.investorType && can(Permission.INVESTOR_TYPE_CHANGE) && !isSelf && (
+            {canChangeType && summary.investorType && (
               <details className="mt-5 border-t border-border pt-4">
                 <summary className="cursor-pointer text-sm font-medium text-gold-text">Change investor type…</summary>
                 <div className="mt-3">
                   <InvestorTypeForm userId={id} current={summary.investorType}
-                    signupsJoinNetwork={referral.signupsJoinNetwork} />
+                    signupsJoinNetwork={referral.signupsJoinNetwork} branches={branches} currentBranch={summary.branch?.id} />
                 </div>
               </details>
             )}
@@ -281,6 +294,25 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
         </div>
 
         <div className="space-y-6">
+          {summary.investorType && !fromBankVerification && (
+            <Card title="Branch" description={summary.branch
+              ? `Belongs to ${summary.branch.name}${summary.branch.active ? "" : " (inactive)"}.` : "Not at a branch."}>
+              <div className="space-y-4">
+                {canMoveBranch && <InvestorBranchForm userId={id} branches={branches} current={summary.branch?.id} />}
+                {branchHistory.length > 1 && (
+                  <ol aria-label="Branch history" className="space-y-2 border-t border-border pt-3 text-xs">
+                    {branchHistory.map((p) => (
+                      <li key={p.from}>
+                        <span className="font-medium">{p.branch}</span>{" "}
+                        <span className="text-muted">{formatDate(p.from)} to {p.to ? formatDate(p.to) : "now"}</span>
+                        {(p.reason || p.assignedBy) && <span className="block text-muted">{[p.reason, p.assignedBy].filter(Boolean).join(" · ")}</span>}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </Card>
+          )}
           {referralMode && (
             <Card title="Withdrawals" description="Online investors are always paid by bank. Network investors are paid by bank sheet or in cash at the office, as they choose; cash is marked collected by hand.">
               <div className="space-y-5 text-sm">

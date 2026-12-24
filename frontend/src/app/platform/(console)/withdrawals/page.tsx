@@ -17,6 +17,7 @@ import { WITHDRAWAL_STATUS_LABEL, WITHDRAWAL_TONE } from "@/features/withdrawals
 import { MetricCard, STATUS_ICON, age, olderThanDays } from "@/features/withdrawals/ui";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
+import { myBranches } from "@/lib/server/my-branches";
 import type { PageResponse } from "@/types/api";
 import type { Withdrawal, WithdrawalDashboard, WithdrawalFigure, WithdrawalStatus } from "@/types/withdrawal";
 import { formatDateTime } from "@/utils/format";
@@ -93,6 +94,7 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
     paying ? null : authFetch<PageResponse<Withdrawal>>(`/api/v1/admin/withdrawals?${query}`),
     authFetch<WithdrawalDashboard>("/api/v1/admin/withdrawals/dashboard"),
   ]);
+  const { headOffice } = await myBranches();
   const canPay = can(Permission.WITHDRAWAL_PROCESS) && stage?.key === "ready";
   const payable = canPay && withdrawals
     ? withdrawals.content.filter((w) => w.origin === "REQUESTED" && w.userId !== session.userId
@@ -110,11 +112,12 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
   return (
     <div className="space-y-6">
       <PageHeader title="Withdrawal management"
-        description="Review, approve and pay investors' withdrawal requests. Withdrawal runs pay network investors."
+        description={headOffice ? "Review, approve and pay investors' withdrawal requests. Withdrawal runs pay network investors."
+          : "Your branch's withdrawal requests. Head Office approves and pays them."}
         actions={
           <div className="flex flex-wrap gap-2">
-            <LinkButton href="/platform/reports/withdrawal-register" variant="secondary"><Download className="size-4" aria-hidden="true" /> Export</LinkButton>
-            <LinkButton href="/platform/withdrawals/batches" variant="secondary"><FileStack className="size-4" aria-hidden="true" /> Withdrawal files</LinkButton>
+            {(can(Permission.REPORT_VIEW) || can(Permission.REPORT_GENERATE)) && <LinkButton href="/platform/reports/withdrawal-register" variant="secondary"><Download className="size-4" aria-hidden="true" /> Export</LinkButton>}
+            {headOffice && <LinkButton href="/platform/withdrawals/batches" variant="secondary"><FileStack className="size-4" aria-hidden="true" /> Withdrawal files</LinkButton>}
           </div>
         } />
 

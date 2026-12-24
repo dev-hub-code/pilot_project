@@ -1,5 +1,8 @@
 package com.sealease.backend.agreement.controller;
 
+import com.sealease.backend.security.AuthenticatedUser;
+import com.sealease.backend.branch.service.BranchAccess.InvestorRecord;
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.agreement.dto.LeaseAgreementResponse;
 import com.sealease.backend.agreement.service.LeaseAgreementService;
 import org.springframework.http.ResponseEntity;
@@ -19,19 +22,23 @@ import java.util.UUID;
 @PreAuthorize("hasAuthority('ORDER_VIEW')")
 public class AdminAgreementController {
 
+	private final BranchAccess access;
 	private final LeaseAgreementService agreements;
 
-	public AdminAgreementController(LeaseAgreementService agreements) {
+	public AdminAgreementController(LeaseAgreementService agreements, BranchAccess access) {
+		this.access = access;
 		this.agreements = agreements;
 	}
 
 	@GetMapping
-	public List<LeaseAgreementResponse> forOrder(@RequestParam UUID orderId) {
+	public List<LeaseAgreementResponse> forOrder(AuthenticatedUser viewer, @RequestParam UUID orderId) {
+		access.requireRecord(viewer, InvestorRecord.ORDER, orderId);
 		return agreements.forOrder(orderId);
 	}
 
 	@GetMapping("/{holdingId}/pdf")
-	public ResponseEntity<byte[]> pdf(@PathVariable UUID holdingId) {
+	public ResponseEntity<byte[]> pdf(AuthenticatedUser viewer, @PathVariable UUID holdingId) {
+		access.requireRecord(viewer, InvestorRecord.HOLDING, holdingId);
 		return agreements.pdf(holdingId, null).toResponse();
 	}
 

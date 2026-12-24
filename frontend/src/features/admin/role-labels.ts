@@ -22,6 +22,11 @@ export function readableCode(name: string): string {
   return words.map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(" ");
 }
 
+/** "HO_PAYMENT_EXECUTIVE" → "Payment Executive": a role by its code alone. */
+export function roleName(name: string): string {
+  return name.replace(/^HO_/, "").toLowerCase().split("_").map((w) => ["kyc", "crm", "bi"].includes(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+
 /** A role's display name: its description when it reads as a name, else its code made readable. */
 export function roleTitle(role: Pick<Role, "name" | "description">): string {
   const d = role.description?.trim();

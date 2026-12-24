@@ -1,5 +1,6 @@
 package com.sealease.backend.role.controller;
 
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.auth.dto.MfaStatusResponse;
 import com.sealease.backend.auth.mfa.MfaService;
 import com.sealease.backend.common.api.ReasonRequest;
@@ -29,11 +30,13 @@ import java.util.UUID;
 @RestController
 public class AdminStaffController {
 
+	private final BranchAccess access;
 	private final StaffAccountService staff;
 	private final CredentialsEmailSender credentialsEmail;
 	private final MfaService mfa;
 
-	public AdminStaffController(StaffAccountService staff, CredentialsEmailSender credentialsEmail, MfaService mfa) {
+	public AdminStaffController(StaffAccountService staff, CredentialsEmailSender credentialsEmail, MfaService mfa, BranchAccess access) {
+		this.access = access;
 		this.staff = staff;
 		this.credentialsEmail = credentialsEmail;
 		this.mfa = mfa;
@@ -56,7 +59,8 @@ public class AdminStaffController {
 	/** Whether the account signs in with an authenticator app, and how many recovery codes it has left. */
 	@GetMapping("/api/v1/admin/users/{userId}/mfa")
 	@PreAuthorize("hasAuthority('STAFF_ACCOUNT_VIEW') or hasAuthority('USER_MFA_RESET')")
-	public MfaStatusResponse mfaStatus(@PathVariable UUID userId) {
+	public MfaStatusResponse mfaStatus(AuthenticatedUser viewer, @PathVariable UUID userId) {
+		access.requireColleague(viewer, userId);
 		return mfa.status(userId);
 	}
 

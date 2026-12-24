@@ -1,5 +1,6 @@
 package com.sealease.backend.dashboard;
 
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.permission.PermissionCode;
 import com.sealease.backend.security.AuthenticatedUser;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -46,9 +47,11 @@ public class DashboardController {
 			         JOIN permissions p ON p.id = rp.permission_id
 			WHERE p.code = 'INVESTOR_PORTAL'""";
 
+	private final BranchAccess access;
 	private final JdbcTemplate jdbc;
 
-	public DashboardController(JdbcTemplate jdbc) {
+	public DashboardController(JdbcTemplate jdbc, BranchAccess access) {
+		this.access = access;
 		this.jdbc = jdbc;
 	}
 
@@ -60,23 +63,28 @@ public class DashboardController {
 			return List.of();
 		}
 		UUID me = viewer.userId();
+		Set<UUID> limit = access.limitOf(viewer);
+		Object[] at = limit == null ? new Object[0] : new Object[] { limit.toArray(UUID[]::new) };
+		String investorAt = limit == null ? "" : " AND user_id IN (SELECT user_id FROM investor_branches"
+				+ " WHERE to_at IS NULL AND branch_id = ANY (?))";
+		String staffAt = limit == null ? "" : " AND user_id IN (SELECT user_id FROM staff_branches WHERE branch_id = ANY (?))";
 		List<Section> sections = new ArrayList<>();
 		add(sections, "platform", "Platform", java.util.Arrays.asList(
-				when(held, PermissionCode.STAFF_ACCOUNT_VIEW, "Employees", "SELECT count(DISTINCT user_id) FROM user_roles WHERE user_id NOT IN (" + INVESTORS + ")", "/platform/staff"),
+				when(held, PermissionCode.STAFF_ACCOUNT_VIEW, "Employees", "SELECT count(DISTINCT user_id) FROM user_roles WHERE user_id NOT IN (" + INVESTORS + ")" + staffAt, "/platform/staff", at),
 				when(held, PermissionCode.DEPARTMENT_MANAGE, "Active departments", "SELECT count(*) FROM departments WHERE active", "/platform/departments"),
 				when(held, PermissionCode.ROLE_VIEW, "Roles", "SELECT count(*) FROM roles", "/platform/roles"),
 				when(held, PermissionCode.APPROVAL_VIEW, "Approvals waiting", "SELECT count(*) FROM approval_requests WHERE status = 'PENDING'", "/platform/approvals")));
 		add(sections, "investors", "Investor relations", java.util.Arrays.asList(
-				when(held, PermissionCode.USER_VIEW, "Investors", "SELECT count(*) FROM (" + INVESTORS + ") i", "/platform/users"),
-				when(held, PermissionCode.USER_VIEW, "New in 7 days", "SELECT count(*) FROM users WHERE created_at > now() - interval '7 days' AND id IN (" + INVESTORS + ")", "/platform/users")));
+				when(held, PermissionCode.USER_VIEW, "Investors", "SELECT count(*) FROM (" + INVESTORS + ") i WHERE TRUE" + investorAt, "/platform/users", at),
+				when(held, PermissionCode.USER_VIEW, "New in 7 days", "SELECT count(*) FROM (" + INVESTORS + ") i WHERE user_id IN (SELECT id FROM users WHERE created_at > now() - interval '7 days')" + investorAt, "/platform/users", at)));
 		add(sections, "investments", "Investment operations", java.util.Arrays.asList(
 				when(held, PermissionCode.INVESTMENT_VIEW, "Open plans", "SELECT count(*) FROM investment_products WHERE status = 'OPEN'", "/platform/products"),
-				when(held, PermissionCode.ORDER_VIEW, "Orders awaiting payment", "SELECT count(*) FROM orders WHERE status = 'PENDING_PAYMENT'", "/platform/orders"),
-				when(held, PermissionCode.ORDER_VIEW, "Confirmed orders", "SELECT count(*) FROM orders WHERE status = 'CONFIRMED'", "/platform/orders")));
+				when(held, PermissionCode.ORDER_VIEW, "Orders awaiting payment", "SELECT count(*) FROM orders WHERE status = 'PENDING_PAYMENT'" + investorAt, "/platform/orders", at),
+				when(held, PermissionCode.ORDER_VIEW, "Confirmed orders", "SELECT count(*) FROM orders WHERE status = 'CONFIRMED'" + investorAt, "/platform/orders", at)));
 		add(sections, "finance", "Finance", java.util.Arrays.asList(
 				when(held, PermissionCode.FINANCE_VIEW, "Pending payments", "SELECT count(*) FROM payments WHERE status = 'PENDING'", "/platform/payments"),
 				when(held, PermissionCode.FINANCE_VIEW, "Confirmed payments", "SELECT count(*) FROM payments WHERE status = 'SUCCEEDED'", "/platform/payments"),
-				when(held, PermissionCode.WITHDRAWAL_VIEW, "Withdrawals to decide", "SELECT count(*) FROM withdrawals WHERE status IN ('SUBMITTED', 'UNDER_REVIEW', 'ON_HOLD', 'PENDING_APPROVAL')", "/platform/withdrawals")));
+				when(held, PermissionCode.WITHDRAWAL_VIEW, "Withdrawals to decide", "SELECT count(*) FROM withdrawals WHERE status IN ('SUBMITTED', 'UNDER_REVIEW', 'ON_HOLD', 'PENDING_APPROVAL')" + investorAt, "/platform/withdrawals", at)));
 		add(sections, "compliance", "Compliance", java.util.Arrays.asList(
 				when(held, PermissionCode.KYC_REVIEW, "Pending KYC", "SELECT count(*) FROM kyc_submissions WHERE status = 'PENDING'", "/platform/verification"),
 				when(held, PermissionCode.KYC_REVIEW, "Rejected KYC", "SELECT count(*) FROM kyc_submissions WHERE status = 'REJECTED'", "/platform/verification"),
@@ -172,8 +180,8 @@ public class DashboardController {
 				all.toArray());
 	}
 
-	private Metric when(Set<String> held, PermissionCode needed, String label, String sql, String href) {
-		return held.contains(needed.name()) ? metric(label, href, sql) : null;
+	private Metric when(Set<String> held, PermissionCode needed, String label, String sql, String href, Object... args) {
+		return held.contains(needed.name()) ? metric(label, href, sql, args) : null;
 	}
 
 	private Metric metric(String label, String href, String sql, Object... args) {

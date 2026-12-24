@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Clock, KeyRound, MailCheck, Network, Send } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { InviteInvestorForm } from "@/features/admin/invite-investor-form";
+import { authFetch } from "@/lib/server/auth/session";
+import type { Branch } from "@/types/branch";
 
 export const metadata: Metadata = { title: "Invite investor" };
 
@@ -14,7 +16,8 @@ const STEPS = [
 ];
 
 /** Open to every employee: the admin layout already admits only staff, and the API checks again. */
-export default function InviteInvestorPage() {
+export default async function InviteInvestorPage() {
+  const branches = await authFetch<Branch[]>("/api/v1/admin/branches");
   return (
     <div className="space-y-6">
       <PageHeader title="Invite investor"
@@ -30,7 +33,7 @@ export default function InviteInvestorPage() {
               <p className="text-sm text-muted">Who the invitation goes to</p>
             </div>
           </header>
-          <div className="p-5 sm:p-6"><InviteInvestorForm /></div>
+          <div className="p-5 sm:p-6"><InviteInvestorForm branches={branches} /></div>
         </section>
 
         <aside aria-labelledby="invite-how" className="relative isolate overflow-hidden rounded-2xl bg-ink p-6 text-on-ink shadow-xl shadow-ink/20 sm:p-7">

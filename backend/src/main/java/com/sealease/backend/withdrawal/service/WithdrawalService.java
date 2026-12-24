@@ -1,5 +1,6 @@
 package com.sealease.backend.withdrawal.service;
 
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.audit.AuditService;
 import com.sealease.backend.bankaccount.service.BankAccountService;
 import com.sealease.backend.common.exception.BusinessException;
@@ -214,6 +215,9 @@ public class WithdrawalService {
 	private static Specification<Withdrawal> matching(WithdrawalSearchCriteria c) {
 		return (root, query, cb) -> {
 			List<Predicate> predicates = new ArrayList<>();
+			if (c.branches() != null) {
+				predicates.add(BranchAccess.investorAt(root.get("userId"), c.branches(), query, cb));
+			}
 			if (!c.statuses().isEmpty()) {
 				predicates.add(root.get("status").in(c.statuses()));
 			}

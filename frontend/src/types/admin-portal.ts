@@ -25,6 +25,10 @@ export interface StaffMember {
   status: string;
   roles: string[];
   departments: { id: string; code: string; name: string; primary: boolean }[];
+  /** The branches a branch employee works at; none at Head Office. */
+  branches: { id: string; name: string; active: boolean }[];
+  /** Who they report to. */
+  manager: { id: string; name: string } | null;
 }
 
 export interface PermissionEntry {
