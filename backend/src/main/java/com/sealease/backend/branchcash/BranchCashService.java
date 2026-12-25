@@ -124,9 +124,9 @@ public class BranchCashService {
 		}
 	}
 
-	/** Whether they keep this branch's cash. */
-	boolean handles(AuthenticatedUser user, UUID branchId) {
-		return viewer(user).handles(branchId);
+	/** Whether they count this branch's cash and close its day. */
+	boolean closes(AuthenticatedUser user, UUID branchId) {
+		return viewer(user).works(PermissionCode.BRANCH_DAY_CLOSE, branchId);
 	}
 
 	/** Whether they take and pay investors' cash at this branch. */
@@ -669,7 +669,8 @@ public class BranchCashService {
 					MoneyResponse.from(arriving), limit == null ? null : MoneyResponse.from(money(limit)),
 					limit != null && onHand.isGreaterThan(money(limit)), rs.getBoolean("cash_collections"),
 					rs.getBoolean("cash_payouts"), response(rs, "investor_daily_cash_limit"), rs.getLong("open_movements"),
-					closing, overdue, MoneyResponse.from(unsettled), viewer.handles(branchId), viewer.works(PermissionCode.BRANCH_CASH_DESK, branchId));
+					closing, overdue, MoneyResponse.from(unsettled), viewer.handles(branchId), viewer.works(PermissionCode.BRANCH_CASH_DESK, branchId),
+					viewer.works(PermissionCode.BRANCH_DAY_CLOSE, branchId));
 		}, branchId);
 	}
 

@@ -43,7 +43,7 @@ import java.util.UUID;
 
 /**
  * Closes a branch's day: the notes counted against the cash book. A closed day takes no more cash, and no cash moves on a
- * later day while a day with movements is still open. A difference never changes the book by itself: it stays open, and is
+ * later day while an earlier one is still open. A difference never changes the book by itself: it stays open, and is
  * carried into later closings, until Head Office settles it with a correction in the book.
  */
 @Service
@@ -108,7 +108,7 @@ public class DayClosingService {
 		if ((limit != null && !limit.contains(branchId)) || jdbc.queryForList("SELECT id FROM branches WHERE id = ?", branchId).isEmpty()) {
 			throw new ResourceNotFoundException("Branch", branchId);
 		}
-		if (!branches.handles(actor, branchId)) {
+		if (!branches.closes(actor, branchId)) {
 			throw new BusinessException(ErrorCode.FORBIDDEN, "Only the branch's own employees close its day");
 		}
 		book.lock(branchId);

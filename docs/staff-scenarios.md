@@ -504,6 +504,9 @@ Office, and serving another branch's investor are all refused.
    the branch's page until the Finance Manager chooses **Settle difference**, which records a correction.
 5. The Finance Manager can reopen the latest closing while no cash has moved since. The branch then counts again.
 
+6. A day without cash is closed too, holidays included: the next morning the branch counts and closes each missed day in turn.
+7. When the Branch Manager is away, the Branch Finance Executive closes the day. The closing shows who counted.
+
 **Negative checks:** recording cash after closing, recording cash while an earlier day is open, accepting a closing that
 has a difference, deciding on one's own closing, and closing another branch's day are all refused.
 

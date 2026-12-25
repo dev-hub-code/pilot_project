@@ -68,7 +68,8 @@ export default async function CashDeskPage({ searchParams }: PageProps<"/platfor
           <a href={`/platform/branch-cash/desk/${done.id}/receipt`} className="font-medium underline">Print receipt {done.reference}</a>
         </Notice>
       )}
-      {branch.closingOverdue && <Notice tone="warning">{formatDate(branch.closingDay!)} is not closed. The Branch Manager must close it before any cash is recorded.</Notice>}
+      {branch.closingOverdue && <Notice tone="warning">{formatDate(branch.closingDay!)} is not closed. It must be closed before any cash is recorded.{" "}
+        {branch.closes && <Link href={`/platform/branch-cash/${branch.branchId}/close`} className="font-medium underline">Count and close it</Link>}</Notice>}
       {!branch.closingDay && <Notice tone="warning">Today is closed. No more cash can be recorded today.</Notice>}
       {off && <Notice>Head Office has not switched on investors&apos; cash for this branch.</Notice>}
       {(!off || items.length > 0) && <>

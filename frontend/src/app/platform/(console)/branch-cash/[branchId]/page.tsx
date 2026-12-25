@@ -65,7 +65,7 @@ export default async function CashBookPage({ params, searchParams }: PageProps<"
         { label: "Arriving", value: formatMoney(p.arriving), note: "Approved or on its way" },
       ]} />
       <p className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        {p.operates && p.closingDay && <Link href={`${path}/close`} className="font-medium text-gold-text hover:underline">Close {p.closingOverdue ? formatDate(p.closingDay) : "the day"} →</Link>}
+        {p.closes && p.closingDay && <Link href={`${path}/close`} className="font-medium text-gold-text hover:underline">Close {p.closingOverdue ? formatDate(p.closingDay) : "the day"} →</Link>}
         <Link href={`/platform/branch-cash/closings?view=all&branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">Daily closings →</Link>
         {(p.collections || p.payouts || Number(p.owed.amount) > 0) && <Link href={`/platform/branch-cash/desk?branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">Cash desk →</Link>}
         <Link href={`/platform/branch-cash/movements?branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">

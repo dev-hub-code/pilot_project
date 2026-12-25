@@ -44,7 +44,7 @@ export const CLOSING_STATUS: Record<ClosingStatus, { label: string; tone: Status
 };
 
 export const DAY_STATUS: Record<BranchDayStatus, { label: string; tone: StatusTone }> = {
-  NO_CASH: { label: "No cash moved", tone: "neutral" },
+  NO_CASH: { label: "Nothing to close", tone: "neutral" },
   OPEN: { label: "Not closed", tone: "warning" },
   MISMATCH: { label: "Mismatch", tone: "danger" },
   CLOSED: { label: "Closed", tone: "success" },

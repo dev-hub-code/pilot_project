@@ -68,7 +68,7 @@ class DayClosingIntegrationTest {
 	@Test
 	void aDayThatAgreesIsClosedLockedAndAccepted() throws Exception {
 		opening("1250.50");
-		close(branchStaff("BRANCH_FINANCE_EXECUTIVE", satara), today(), "1250.50", 2, "50.50", null).andExpect(status().isForbidden());
+		close(branchStaff("BRANCH_RELATIONSHIP_MANAGER", satara), today(), "1250.50", 2, "50.50", null).andExpect(status().isForbidden());
 		close(admin, today(), "1250.50", 2, "50.50", null).andExpect(status().isForbidden());
 		// Four at once: one closing.
 		assertThat(together(4, i -> close(manager, today(), "1250.50", 2, "250.50", null))).containsOnly(200);
@@ -138,6 +138,39 @@ class DayClosingIntegrationTest {
 				String.class, satara);
 		decide(approver, first, "settle", "Confirmed").andExpect(status().isOk());
 		onHand("600.00", "0.00");
+	}
+
+	@Test
+	void everyDayIsClosedAlsoWithoutCashAndTheFinanceExecutiveMayDoIt() throws Exception {
+		Account clerk = branchStaff("BRANCH_FINANCE_EXECUTIVE", satara);
+		// Nothing to close before the first cash.
+		as(clerk, get("/api/v1/admin/dashboard/tasks")).andExpect(jsonPath("$[?(@.key=='branch-day-overdue')]", hasSize(0)));
+		opening("1000");
+		dayBack();
+		dayBack();
+		String first = java.time.LocalDate.parse(yesterday()).minusDays(1).toString();
+		as(clerk, get("/api/v1/admin/dashboard/tasks")).andExpect(jsonPath("$[*].key", hasItem("branch-day-overdue")));
+		as(clerk, get(CASH + "/{id}/book", satara)).andExpect(jsonPath("$.position.closes").value(true))
+			.andExpect(jsonPath("$.position.operates").value(false)).andExpect(jsonPath("$.position.closingDay").value(first));
+		close(clerk, yesterday(), "1000", 2, "0", null).andExpect(status().isConflict());
+		close(clerk, first, "1000", 1, "0", "A bundle is missing").andExpect(status().isOk());
+
+		// Yesterday had no cash, and is closed all the same before anything else happens.
+		String waiting = id(ask(manager, "ADJUSTMENT", satara, "100", ",\"cashIn\":true"));
+		as(approver, post(MOVEMENTS + "/{id}/approve", waiting), "{}").andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message").value(containsString("first close")));
+		as(approver, get(CASH + "/days").param("day", yesterday())).andExpect(jsonPath("$.branches[?(@.branchId=='" + satara + "')].status", contains("OPEN")));
+		// Head Office need not wait for the branch: the correction goes on the first open day.
+		decide(approver, closing(), "settle", "Confirmed missing").andExpect(status().isOk());
+		as(clerk, get(CASH + "/{id}/book", satara).param("day", yesterday())).andExpect(jsonPath("$.closing.amount").value("500.00"));
+		close(clerk, yesterday(), "500", 1, "0", null).andExpect(status().isOk()).andExpect(jsonPath("$.cashOut.amount").value("500.00"));
+		as(approver, post(MOVEMENTS + "/{id}/approve", waiting), "{}").andExpect(status().isOk());
+		reconciles();
+
+		// A branch that is switched off has no more days to close.
+		close(manager, today(), "600", 1, "100", null).andExpect(status().isOk());
+		jdbc.update("UPDATE branches SET active = FALSE WHERE id = ?::uuid", satara);
+		as(manager, get(CASH + "/{id}/book", satara)).andExpect(jsonPath("$.position.closingOverdue").value(false));
 	}
 
 	@Test

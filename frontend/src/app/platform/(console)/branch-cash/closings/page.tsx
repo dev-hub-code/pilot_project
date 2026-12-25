@@ -32,8 +32,8 @@ export default async function DayClosingsPage({ searchParams }: PageProps<"/plat
     authFetch<PageResponse<DayClosing>>(`/api/v1/admin/branch-cash/closings?waiting=${waiting}&page=${page}${branch ? `&branchId=${branch}` : ""}`),
     authFetch<CashPosition[]>("/api/v1/admin/branch-cash"),
   ]);
-  const own = positions.filter((p) => p.operates && p.closingDay);
-  const late = positions.filter((p) => !p.operates && p.closingOverdue);
+  const own = positions.filter((p) => p.closes && p.closingDay);
+  const late = positions.filter((p) => !p.closes && p.closingOverdue);
   const link = (view: string) => `/platform/branch-cash/closings?view=${view}${branch ? `&branch=${branch}` : ""}`;
   const tab = (on: boolean) => `inline-flex min-h-9 items-center rounded-lg px-3 font-medium transition-colors ${on
     ? "bg-ink text-on-ink shadow-sm dark:bg-gold dark:text-on-gold" : "text-muted hover:bg-background hover:text-foreground"}`;

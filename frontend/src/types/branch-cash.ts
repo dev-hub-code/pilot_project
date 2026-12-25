@@ -34,6 +34,8 @@ export interface CashPosition {
   unsettled: Money;
   /** The viewer handles this branch's cash. */
   operates: boolean;
+  /** The viewer counts the cash and closes the day here. */
+  closes: boolean;
   /** The viewer takes and pays investors' cash here. */
   serves: boolean;
 }

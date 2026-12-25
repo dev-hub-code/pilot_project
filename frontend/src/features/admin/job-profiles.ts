@@ -45,6 +45,7 @@ const ABILITIES: readonly (readonly [permission: string, ability: string])[] = [
   ["BRANCH_CASH_MANAGE", "Handle their own office's cash"],
   ["BRANCH_CASH_DESK", "Take and pay investors' cash at their own office"],
   ["BRANCH_CASH_APPROVE", "Approve branch cash and set limits"],
+  ["BRANCH_DAY_CLOSE", "Count the cash and close the day at their own office"],
   ["BRANCH_DAY_REVIEW", "Accept branches' daily closings"],
   ["BRANCH_REPORT_VIEW", "See the reports of their own branches"],
   ["BRANCH_DEPOSIT_CONFIRM", "Confirm branches' bank deposits"],

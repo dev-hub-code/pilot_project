@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Close the day" };
 
 /** Counts a branch's cash against its book and closes the day. */
 export default async function CloseDayPage({ params }: PageProps<"/platform/branch-cash/[branchId]/close">) {
-  const denied = await deniedUnless(Permission.BRANCH_CASH_MANAGE);
+  const denied = await deniedUnless(Permission.BRANCH_DAY_CLOSE);
   if (denied) return denied;
   const { branchId } = await params;
   const load = (day?: string) => authFetch<CashBook>(`/api/v1/admin/branch-cash/${encodeURIComponent(branchId)}/book${day ? `?day=${day}` : ""}`);
@@ -30,14 +30,14 @@ export default async function CloseDayPage({ params }: PageProps<"/platform/bran
     if (error instanceof BackendError && (error.status === 404 || error.status === 400)) notFound();
     throw error;
   }
-  const { closingDay, closingOverdue, operates, unsettled, branch } = book.position;
+  const { closingDay, closingOverdue, closes, unsettled, branch } = book.position;
   const back = <Link href={`/platform/branch-cash/${branchId}`} className="text-sm font-medium text-gold-text hover:underline">← Cash book</Link>;
-  if (!closingDay || !operates) {
+  if (!closingDay || !closes) {
     return (
       <div className="space-y-6">
         <PageHeader title="Close the day" description={branch} />
-        <EmptyState title={operates ? "Today is closed" : "Not your branch"}
-          description={operates ? "Cash can be recorded again tomorrow. Head Office can reopen today." : "A branch's own employees close its day."} />
+        <EmptyState title={closes ? "Today is closed" : "Not your branch"}
+          description={closes ? "Cash can be recorded again tomorrow. Head Office can reopen today." : "A branch's own employees close its day."} />
         {back}
       </div>
     );
@@ -47,6 +47,7 @@ export default async function CloseDayPage({ params }: PageProps<"/platform/bran
     <div className="space-y-6">
       <PageHeader title={`Close ${formatDate(closingDay)}`} description={branch} />
       {closingOverdue && <Notice tone="warning">This day was not closed. No cash can be recorded until it is.</Notice>}
+      {!book.position.operates && <Notice>The Branch Manager closes the day. Do it only when they are away; Head Office sees who counted.</Notice>}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card title="The cash book says">
           <dl className="space-y-2 text-sm">

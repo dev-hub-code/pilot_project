@@ -85,12 +85,13 @@ public final class BranchCash {
 	 * @param closingOverdue that day is before today, and no cash moves until it is closed
 	 * @param unsettled      counted differences nobody settled yet, below zero when cash is missing
 	 * @param serves   the viewer takes and pays investors' cash here
+	 * @param closes   the viewer counts the cash and closes the day here
 	 */
 	public record Position(UUID branchId, String branch, boolean headOffice, boolean active, MoneyResponse onHand,
 			MoneyResponse reserved, MoneyResponse owed, MoneyResponse free, MoneyResponse arriving, MoneyResponse limit,
 			boolean overLimit, boolean collections, boolean payouts, MoneyResponse investorDailyLimit, long openMovements,
 			LocalDate closingDay, boolean closingOverdue, MoneyResponse unsettled,
-			boolean operates, boolean serves) {
+			boolean operates, boolean serves, boolean closes) {
 	}
 
 	/** One day of a branch's cash book. */

@@ -759,11 +759,11 @@ at the office address).
   and the branch's cash are checked again at that moment, and nobody else can mark it paid. Records (`investor_cash`)
   cannot be changed. In the ledger, unconfirmed cash is owed in `CASH_TO_CONFIRM`, which reconciliation compares with the
   payments.
-- **Daily closing** (`DayClosingService`, table `branch_day_closings`): whoever keeps a branch's cash (`BRANCH_CASH_MANAGE`)
-  counts the notes and closes the day. The database then refuses any more cash on that day, and no cash moves on a later
-  day while an earlier day with movements is open. Days without movements need no closing. When the cash agrees, someone
+- **Daily closing** (`DayClosingService`, table `branch_day_closings`): the Branch Manager, or the Branch Finance Executive
+  when they are away (`BRANCH_DAY_CLOSE`), counts the notes and closes the day. The database then refuses any more cash on that day, and no cash moves on a later
+  day while an earlier one is open. From its first cash on, an active branch closes every day in turn, also those without cash. When the cash agrees, someone
   with `BRANCH_DAY_REVIEW` accepts it. A difference must be explained, never changes the book by itself, and is carried
-  into later closings until someone with `BRANCH_CASH_APPROVE` settles it, which books a correction (`CM-`) on the next
+  into later closings until someone with `BRANCH_CASH_APPROVE` settles it, which books a correction (`CM-`) on the first
   open day. The same permission reopens the latest closing, only while no cash has moved since. Nobody decides on their
   own closing.
 - **Branches by day** (`BranchDayService`, `GET /api/v1/admin/branch-cash/days?day=`): every branch the viewer sees, side by

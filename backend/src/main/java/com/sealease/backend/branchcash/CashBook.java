@@ -27,6 +27,18 @@ public class CashBook {
 
 	static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
+	/** Of a branch b, the day after its last closing, or its first day with cash; null while it never had any. */
+	private static final String NEXT = """
+			coalesce((SELECT max(c.day) + 1 FROM branch_day_closings c WHERE c.branch_id = b.id AND c.status <> 'REOPENED'),
+			         (SELECT min(e.day) FROM branch_cash_entries e WHERE e.branch_id = b.id))""";
+
+	/**
+	 * Of a branch b, with today as its parameter: an earlier day is not closed. From its first cash on, an active branch
+	 * closes every day, also those without cash; an inactive one only while cash moved since its last closing.
+	 */
+	public static final String OVERDUE = NEXT + " < ? AND (b.active OR EXISTS (SELECT 1 FROM branch_cash_entries e "
+			+ "WHERE e.branch_id = b.id AND e.day >= " + NEXT + "))";
+
 	private final JdbcTemplate jdbc;
 	private final MoneyProperties money;
 	private final DisplayTimeZone display;
@@ -92,13 +104,11 @@ public class CashBook {
 				LocalDate.class, branchId);
 	}
 
-	/** An earlier day on which cash moved and that is not closed; null when there is none. */
+	/** The first day before today that is not closed; null when there is none. See {@link #OVERDUE}. */
 	@Transactional(readOnly = true)
 	public LocalDate overdue(UUID branchId) {
-		return jdbc.queryForObject("""
-				SELECT max(day) FROM branch_cash_entries WHERE branch_id = ? AND day < ? AND day > coalesce(
-				  (SELECT max(day) FROM branch_day_closings WHERE branch_id = ? AND status <> 'REOPENED'), '-infinity')""",
-				LocalDate.class, branchId, today(), branchId);
+		return jdbc.queryForList("SELECT " + NEXT + " FROM branches b WHERE b.id = ? AND " + OVERDUE, LocalDate.class, branchId, today())
+			.stream().findFirst().orElse(null);
 	}
 
 	/** The day to close next: one that is overdue, else today; null once today is closed. */
@@ -125,25 +135,23 @@ public class CashBook {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
 					"The branch has closed its cash book for today. Head Office can reopen it");
 		}
-		insert(branchId, today(), kind, cashIn, amount, reference, particulars, sourceId, actorId);
-	}
-
-	/** Books the correction for a counted difference: today, or on the next day when today is closed already. */
-	@Transactional(propagation = Propagation.MANDATORY)
-	public void settle(UUID branchId, boolean cashIn, Money amount, String reference, String particulars, UUID movementId,
-			UUID actorId) {
-		LocalDate last = lastClosed(branchId);
-		insert(branchId, last.isBefore(today()) ? today() : last.plusDays(1), Kind.ADJUSTMENT, cashIn, amount, reference, particulars,
-				movementId, actorId);
-	}
-
-	private void insert(UUID branchId, LocalDate day, Kind kind, boolean cashIn, Money amount, String reference, String particulars,
-			UUID sourceId, UUID actorId) {
 		LocalDate overdue = overdue(branchId);
 		if (overdue != null) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
 					"The branch must first close its cash book for " + DAY.format(overdue));
 		}
+		insert(branchId, today(), kind, cashIn, amount, reference, particulars, sourceId, actorId);
+	}
+
+	/** Books the correction for a counted difference on the first day still open, which may be tomorrow or an earlier day. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void settle(UUID branchId, boolean cashIn, Money amount, String reference, String particulars, UUID movementId,
+			UUID actorId) {
+		insert(branchId, lastClosed(branchId).plusDays(1), Kind.ADJUSTMENT, cashIn, amount, reference, particulars, movementId, actorId);
+	}
+
+	private void insert(UUID branchId, LocalDate day, Kind kind, boolean cashIn, Money amount, String reference, String particulars,
+			UUID sourceId, UUID actorId) {
 		Money before = onHand(branchId);
 		if (!cashIn && amount.isGreaterThan(before)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,

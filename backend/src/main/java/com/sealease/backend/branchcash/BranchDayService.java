@@ -21,9 +21,9 @@ import java.util.UUID;
 public class BranchDayService {
 
 	public enum DayStatus {
-		/** No cash moved, and nothing was counted. */
+		/** Nothing to close: the branch never had cash by then, or is inactive and none moved. */
 		NO_CASH,
-		/** Cash moved, and the day is not closed. */
+		/** Still to be counted and closed. */
 		OPEN,
 		/** Counted, with a difference nobody has settled. */
 		MISMATCH,
@@ -68,7 +68,7 @@ public class BranchDayService {
 		LocalDate day = chosen == null || chosen.isAfter(today) ? today : chosen;
 		Set<UUID> limit = access.limitOf(viewer);
 		// The correction of a difference counted today is booked on tomorrow, and is in today's cash already.
-		List<Object> args = new ArrayList<>(List.of(day.equals(today) ? day.plusDays(1) : day, day, day));
+		List<Object> args = new ArrayList<>(List.of(day.equals(today) ? day.plusDays(1) : day, day, day, day));
 		String where = "";
 		if (limit != null) {
 			where = " WHERE b.id = ANY (?)";
@@ -77,7 +77,7 @@ public class BranchDayService {
 		Money[] sums = new Money[AMOUNTS.length];
 		java.util.Arrays.fill(sums, Money.of(BigDecimal.ZERO, money.defaultCurrency()));
 		List<Day> branches = jdbc.query("""
-				SELECT b.id, b.name, b.state, e.received, e.paid, e.expenses, e.moved, c.id AS closing_id,
+				SELECT b.id, b.name, b.state, e.received, e.paid, e.expenses, e.to_close, c.id AS closing_id,
 				       c.status = 'SUBMITTED' AND c.difference <> 0 AS mismatch,
 				       coalesce((SELECT balance_after FROM branch_cash_entries l WHERE l.branch_id = b.id AND l.day <= ?
 				                 ORDER BY seq DESC LIMIT 1), 0) AS balance,
@@ -90,7 +90,8 @@ public class BranchDayService {
 				FROM branches b
 				LEFT JOIN branch_day_closings c ON c.branch_id = b.id AND c.day = ? AND c.status <> 'REOPENED'
 				CROSS JOIN LATERAL (
-				    SELECT count(*) > 0 AS moved, coalesce(sum(amount) FILTER (WHERE kind = 'INVESTOR_IN'), 0) AS received,
+				    SELECT count(*) > 0 OR (b.active AND EXISTS (SELECT 1 FROM branch_cash_entries f WHERE f.branch_id = b.id
+				                                                 AND f.day <= ?)) AS to_close, coalesce(sum(amount) FILTER (WHERE kind = 'INVESTOR_IN'), 0) AS received,
 				           coalesce(sum(amount) FILTER (WHERE kind IN ('INVESTOR_OUT', 'INVESTOR_REFUND')), 0) AS paid,
 				           coalesce(sum(amount) FILTER (WHERE kind = 'EXPENSE'), 0) AS expenses
 				    FROM branch_cash_entries WHERE branch_id = b.id AND day = ?) e""" + where
@@ -102,7 +103,7 @@ public class BranchDayService {
 				shown[n] = MoneyResponse.from(amount);
 			}
 			DayStatus status = rs.getObject("closing_id") != null ? rs.getBoolean("mismatch") ? DayStatus.MISMATCH : DayStatus.CLOSED
-					: rs.getBoolean("moved") ? DayStatus.OPEN : DayStatus.NO_CASH;
+					: rs.getBoolean("to_close") ? DayStatus.OPEN : DayStatus.NO_CASH;
 			return row(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("state"), status, shown);
 		}, args.toArray());
 		return new Days(day, today, branches,

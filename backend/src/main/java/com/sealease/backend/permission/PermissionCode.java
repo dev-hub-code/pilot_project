@@ -88,6 +88,8 @@ public enum PermissionCode {
 	BRANCH_CASH_DESK,
 	/** Accept a branch's daily closing when the cash agrees; differences need BRANCH_CASH_APPROVE. */
 	BRANCH_DAY_REVIEW,
+	/** Count the cash and close the day at one's own branch. */
+	BRANCH_DAY_CLOSE,
 	/** The reports limited to one's own branches. */
 	BRANCH_REPORT_VIEW,
 
@@ -110,7 +112,7 @@ public enum PermissionCode {
 	 */
 	private static final java.util.Set<PermissionCode> ALLOWED_AT_BRANCH = java.util.EnumSet.of(USER_VIEW, PHONE_NUMBER_VIEW, ORDER_VIEW,
 			INVESTMENT_VIEW, WITHDRAWAL_VIEW, STAFF_ACCOUNT_VIEW, INVESTOR_CARE, LEAD_VIEW, LEAD_CREATE, LEAD_UPDATE,
-			BRANCH_CASH_VIEW, BRANCH_CASH_MANAGE, BRANCH_CASH_DESK, BRANCH_REPORT_VIEW);
+			BRANCH_CASH_VIEW, BRANCH_CASH_MANAGE, BRANCH_CASH_DESK, BRANCH_REPORT_VIEW, BRANCH_DAY_CLOSE);
 
 	public static boolean isAllowedAtBranch(String code) {
 		return ALLOWED_AT_BRANCH.stream().anyMatch(p -> p.name().equals(code));

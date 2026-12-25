@@ -2,6 +2,7 @@ package com.sealease.backend.dashboard;
 
 import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.branchcash.BranchDayService;
+import com.sealease.backend.branchcash.CashBook;
 import com.sealease.backend.common.money.Money;
 import com.sealease.backend.common.money.MoneyProperties;
 import com.sealease.backend.common.money.MoneyResponse;
@@ -44,11 +45,6 @@ public class DashboardController {
 	/** As TicketStatus.isActive: waiting for, or being worked on by, staff. */
 	private static final String ACTIVE_TICKETS =
 			"status IN ('NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_ON_INTERNAL', 'ESCALATED', 'REOPENED')";
-
-	/** Of a branch b: cash moved on a day before the given one, and that day is not closed. */
-	private static final String DAY_OVERDUE = """
-			EXISTS (SELECT 1 FROM branch_cash_entries e WHERE e.branch_id = b.id AND e.day < ?
-			  AND NOT EXISTS (SELECT 1 FROM branch_day_closings c WHERE c.branch_id = b.id AND c.status <> 'REOPENED' AND c.day >= e.day))""";
 
 	/** Whoever approved a withdrawal does not pay it. */
 	private static final String NOT_APPROVED_BY =
@@ -253,7 +249,8 @@ public class DashboardController {
 		boolean confirms = may(viewer, PermissionCode.BRANCH_DEPOSIT_CONFIRM);
 		boolean serves = may(viewer, PermissionCode.BRANCH_CASH_DESK);
 		boolean reviews = may(viewer, PermissionCode.BRANCH_DAY_REVIEW);
-		if (!handles && !approves && !confirms && !serves && !reviews) {
+		boolean closes = may(viewer, PermissionCode.BRANCH_DAY_CLOSE);
+		if (!handles && !approves && !confirms && !serves && !reviews && !closes) {
 			return;
 		}
 		String page = "/platform/branch-cash/movements";
@@ -276,7 +273,7 @@ public class DashboardController {
 		if (reviews) {
 			// Their own office's day is a task of who keeps its cash.
 			tasks.add(task("branch-days-late", "Branches with an earlier day not closed", true, "/platform/branch-cash", null, me,
-					"branches b WHERE NOT b.head_office AND " + DAY_OVERDUE, today));
+					"branches b WHERE NOT b.head_office AND " + CashBook.OVERDUE, today));
 		}
 		if (confirms) {
 			tasks.add(task("branch-cash-deposits", "Branch bank deposits to confirm", false, page, null, me,
@@ -302,9 +299,11 @@ public class DashboardController {
 			tasks.add(task("cash-desk-refund", "Cash to hand back to investors", false, desk, null, me,
 					"payments WHERE status = 'REFUND_REQUIRED' AND refund_authorized_by <> ? AND cash_branch_id = ANY (?)", me, own));
 		}
+		if (closes) {
+			tasks.add(task("branch-day-overdue", "Branches with a day to close", true, closings, null, me,
+					"branches b WHERE b.id = ANY (?) AND " + CashBook.OVERDUE, own, today));
+		}
 		if (handles) {
-			tasks.add(task("branch-day-overdue", "Days to close", true, closings, null, me,
-					"branches b WHERE b.id = ANY (?) AND " + DAY_OVERDUE, own, today));
 			tasks.add(task("branch-cash-send", "Approved cash to send or pay", false, page, null, me,
 					"cash_movements WHERE status = 'APPROVED' AND decided_by <> ? AND (from_branch_id = ANY (?)"
 							+ (limit == null ? " OR kind = 'FUNDING')" : ")"), me, own));

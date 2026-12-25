@@ -5,7 +5,7 @@ const SHORTCUTS: readonly { label: string; href: string; needs: string }[] = [
   { label: "Cash desk", href: "/platform/branch-cash/desk", needs: P.BRANCH_CASH_DESK },
   { label: "Cash book", href: "/platform/branch-cash", needs: P.BRANCH_CASH_MANAGE },
   { label: "Record an expense or transfer", href: "/platform/branch-cash/movements", needs: P.BRANCH_CASH_MANAGE },
-  { label: "Daily closing", href: "/platform/branch-cash/closings", needs: P.BRANCH_CASH_MANAGE },
+  { label: "Daily closing", href: "/platform/branch-cash/closings", needs: P.BRANCH_DAY_CLOSE },
   { label: "Branches by day", href: "/platform/branch-cash/days", needs: P.BRANCH_DAY_REVIEW },
   { label: "Payments", href: "/platform/payments", needs: P.PAYMENT_CONFIRM },
   { label: "Withdrawals", href: "/platform/withdrawals", needs: P.WITHDRAWAL_REVIEW },

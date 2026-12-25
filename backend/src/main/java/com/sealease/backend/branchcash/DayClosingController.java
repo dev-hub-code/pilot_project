@@ -40,7 +40,7 @@ public class DayClosingController {
 
 	/** Closes the branch's day. Asking again returns the same closing. */
 	@PostMapping("/{branchId}/closings")
-	@PreAuthorize("hasAuthority('BRANCH_CASH_MANAGE')")
+	@PreAuthorize("hasAuthority('BRANCH_DAY_CLOSE')")
 	public Closing close(AuthenticatedUser actor, @PathVariable UUID branchId, @Valid @RequestBody ClosingRequest request) {
 		return closings.close(actor, branchId, request);
 	}
