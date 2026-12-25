@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sealease.app.data.CashPoint
 import com.sealease.app.data.EarlyExit
 import com.sealease.app.data.Holding
 import com.sealease.app.data.LeaseAgreement
@@ -295,14 +296,16 @@ private fun PayoutModeCard(
         }
         Button(onClick = { choose(chosen) }, enabled = chosen != mode.mode && !busy, modifier = Modifier.fillMaxWidth()) { Text("Save my choice") }
         policy?.takeIf { it.officeAddress.isNotBlank() }?.let {
-            Hint("Cash is collected at ${it.officeAddress} (${it.officeHours}). Bring photo ID; you sign a receipt for the cash.")
+            Hint("Cash is collected at ${it.officeAddress} (${it.officeHours}). Bring photo ID; you sign a receipt for the cash. " +
+                "Each withdrawal shows its own place: open it before you visit.")
         }
     }
 }
 
 @Composable
 private fun WithdrawalRow(w: Withdrawal, onClick: () -> Unit) =
-    ListRow(Icons.Filled.AccountBalance, w.reference, formatDate(w.createdAt), onClick) {
+    ListRow(Icons.Filled.AccountBalance, w.reference,
+        listOfNotNull(formatDate(w.createdAt), if (w.payoutMethod == "OFFICE_CASH") cashPlace(w) else null).joinToString(" · "), onClick) {
         RowAmount(formatMoney(w.amount))
         StatusChip(withdrawalStatusLabel(w.status, w.infoRequested), toneFor(w.status))
     }
@@ -323,6 +326,20 @@ private fun InvestmentEligibility(i: com.sealease.app.data.WithdrawalInvestment)
     }
     val note = listOfNotNull(i.lockReason?.let { it.trimEnd('.') + "." }, i.nextUnlock?.let { "Next on ${formatDate(it)}." }, i.leaseEndsOn?.let { "Term ends ${formatDate(it)}." })
     if (note.isNotEmpty()) Hint(note.joinToString(" "))
+}
+
+/** The name the server gives Head Office's own cash procedure. */
+private const val OFFICE = "Our office"
+
+/** Where a cash withdrawal is paid, in a few words. */
+internal fun cashPlace(w: Withdrawal): String =
+    "Cash at " + (w.cashPoint?.name?.takeIf { it != OFFICE } ?: "our office")
+
+/** Whether to go and collect the cash yet. The website's withdrawal page says the same. */
+internal fun collectionNote(point: CashPoint): String = when {
+    point.ready -> "Approved for collection. Bring photo ID; you sign a receipt for the cash."
+    point.awaitingCash -> "Approved, but the branch is still arranging the cash. Please do not visit until this page says it is approved for collection."
+    else -> "Not ready to collect yet. Please wait until this page says it is approved for collection."
 }
 
 private data class WithdrawalView(val withdrawal: Withdrawal, val timeline: List<com.sealease.app.data.WithdrawalEvent>)
@@ -351,10 +368,22 @@ fun WithdrawalDetailScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostS
                 Field("Tax", w.tax?.let(::formatMoney))
                 Field("You receive", w.net?.let(::formatMoney))
                 Field("Paid to", listOfNotNull(w.bankName, w.bankAccountMasked).joinToString(" ").ifBlank {
-                    if (w.payoutMethod == "OFFICE_CASH") "Cash at the office" else null
+                    if (w.payoutMethod == "OFFICE_CASH") cashPlace(w) else null
                 })
                 Field("Payment reference", w.payoutReference)
                 Field("Requested", formatDateTime(w.createdAt))
+            }
+        }
+        w.cashPoint?.let { point ->
+            point.address?.let { address ->
+                item {
+                    SectionCard("Where to collect it") {
+                        Text(if (point.name == OFFICE) "Our office" else point.name, fontWeight = FontWeight.SemiBold)
+                        Text(address, style = MaterialTheme.typography.bodyMedium)
+                        Field("Hours", point.hours.ifBlank { null })
+                        Notice(if (point.ready) Tone.SUCCESS else Tone.WARNING, collectionNote(point))
+                    }
+                }
             }
         }
         listOfNotNull(w.holdReason, w.rejectionReason, w.failureReason).firstOrNull()?.let { reason ->

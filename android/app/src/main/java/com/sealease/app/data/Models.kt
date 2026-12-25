@@ -463,6 +463,8 @@ data class Withdrawal(
     val statusChangedAt: String? = null,
     /** Set when it pays an early exit's settlement: the investment has ended, so it cannot be cancelled. */
     val earlyExitId: String? = null,
+    /** Where its cash is collected; null for a bank payment. */
+    val cashPoint: CashPoint? = null,
 ) {
     /**
      * The investor may still cancel it, until it is approved, unless it is an early exit's settlement. Mirrors
@@ -470,6 +472,19 @@ data class Withdrawal(
      */
     val cancellable: Boolean get() = earlyExitId == null && status in setOf("SUBMITTED", "UNDER_REVIEW", "ON_HOLD", "PENDING_APPROVAL")
 }
+
+/**
+ * [address]: null once the withdrawal is finished. [ready]: approved, and handed over there now. [awaitingCash]: approved,
+ * but the branch does not have enough cash for it yet.
+ */
+@Serializable
+data class CashPoint(
+    val name: String,
+    val address: String? = null,
+    val hours: String = "",
+    val ready: Boolean = false,
+    val awaitingCash: Boolean = false,
+)
 
 @Serializable
 data class WithdrawalEvent(
