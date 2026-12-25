@@ -1,5 +1,5 @@
 import type { StatusTone } from "@/components/ui/status-badge";
-import type { CashIdentity, CashKind, CashStatus } from "@/types/branch-cash";
+import type { CashIdentity, CashKind, CashStatus, ClosingStatus } from "@/types/branch-cash";
 
 export const CASH_KIND: Record<CashKind, string> = {
   FUNDING: "Cash from Head Office",
@@ -31,4 +31,14 @@ export const IDENTITY_LABEL: Record<CashIdentity, string> = {
   PASSPORT: "Passport",
   DRIVING_LICENCE: "Driving licence",
   VOTER_ID: "Voter ID",
+};
+
+/** The notes counted at closing, in the order the backend keeps them. */
+export const NOTES = [500, 200, 100, 50, 20, 10] as const;
+
+export const CLOSING_STATUS: Record<ClosingStatus, { label: string; tone: StatusTone }> = {
+  SUBMITTED: { label: "Waiting for Head Office", tone: "warning" },
+  ACCEPTED: { label: "Accepted", tone: "success" },
+  SETTLED: { label: "Difference settled", tone: "success" },
+  REOPENED: { label: "Reopened", tone: "neutral" },
 };

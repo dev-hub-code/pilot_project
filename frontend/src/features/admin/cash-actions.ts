@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { failureState } from "@/lib/server/action-errors";
 import { authFetch } from "@/lib/server/auth/session";
-import type { CashAction, DeskKind, DeskRecord } from "@/types/branch-cash";
+import type { CashAction, ClosingAction, DeskKind, DeskRecord } from "@/types/branch-cash";
 import type { FormState } from "@/validators/form-state";
 import { idempotencyKeySchema } from "@/validators/order";
+import { NOTES } from "./cash-labels";
 
 const API = "/api/v1/admin/branch-cash";
 
@@ -133,4 +134,37 @@ export async function cashDeskAction(branchId: string, kind: DeskKind, itemId: s
   }
   refresh();
   redirect(`/platform/branch-cash/desk?branch=${encodeURIComponent(branchId)}&done=${encodeURIComponent(record.reference)}`);
+}
+
+/** Closes the branch's day with the notes counted; the backend refuses it if the book moved on since `expected` was shown. */
+export async function closeDayAction(branchId: string, day: string, expected: string, _p: FormState, formData: FormData): Promise<FormState> {
+  const v = values(formData);
+  const fieldErrors: Record<string, string> = {};
+  for (const note of NOTES) if (!/^\d{0,7}$/.test(v[`n${note}`] ?? "")) fieldErrors[`n${note}`] = "Enter how many";
+  if (v.coins && !/^\d{1,9}(\.\d{1,2})?$/.test(v.coins)) fieldErrors.coins = "Enter an amount";
+  if (NOTES.every((note) => !v[`n${note}`]) && !v.coins) fieldErrors.coins = "Count the cash first; enter 0 if there is none";
+  if (Object.keys(fieldErrors).length > 0) return { fieldErrors, values: v };
+  try {
+    await authFetch(`${API}/${encodeURIComponent(branchId)}/closings`, {
+      method: "POST",
+      json: { day, expected, notes: NOTES.map((note) => Number(v[`n${note}`] || 0)), coins: v.coins || "0", explanation: v.explanation || null },
+    });
+  } catch (error) {
+    return failureState(error, v);
+  }
+  refresh();
+  redirect(`/platform/branch-cash/closings?view=all&branch=${encodeURIComponent(branchId)}`);
+}
+
+/** Head Office's decision on a closing. */
+export async function decideClosingAction(closingId: string, step: ClosingAction, _p: FormState, formData: FormData): Promise<FormState> {
+  const v = values(formData);
+  if (step !== "ACCEPT" && !v.note) return { fieldErrors: { note: step === "SETTLE" ? "Say what was found" : "Give a reason" }, values: v };
+  try {
+    await authFetch(`${API}/closings/${encodeURIComponent(closingId)}/${step.toLowerCase()}`, { method: "POST", json: { note: v.note || null } });
+  } catch (error) {
+    return failureState(error, v);
+  }
+  refresh();
+  return { success: "Done." };
 }

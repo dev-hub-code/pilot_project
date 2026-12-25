@@ -27,6 +27,11 @@ export interface CashPosition {
   payouts: boolean;
   investorDailyLimit: Money | null;
   openMovements: number;
+  /** The day to close next, null once today is closed; no cash moves while it is overdue. */
+  closingDay: string | null;
+  closingOverdue: boolean;
+  /** Counted differences nobody settled yet, below zero when cash is missing. */
+  unsettled: Money;
   /** The viewer handles this branch's cash. */
   operates: boolean;
   /** The viewer takes and pays investors' cash here. */
@@ -112,4 +117,33 @@ export interface DeskRecord {
   note: string | null;
   by: string;
   at: string;
+}
+
+export type ClosingStatus = "SUBMITTED" | "ACCEPTED" | "SETTLED" | "REOPENED";
+export type ClosingAction = "ACCEPT" | "SETTLE" | "REOPEN";
+
+/** One counted day of a branch; `difference` is below zero when cash is missing. */
+export interface DayClosing {
+  id: string;
+  branchId: string;
+  branch: string;
+  day: string;
+  status: ClosingStatus;
+  opening: Money;
+  cashIn: Money;
+  cashOut: Money;
+  expected: Money;
+  /** Earlier differences not settled at the time. */
+  carried: Money;
+  /** How many notes of each of NOTES. */
+  notes: number[];
+  coins: Money;
+  counted: Money;
+  difference: Money;
+  submitted: CashStep;
+  decided: CashStep | null;
+  /** The correction in the book that settled the difference. */
+  settledBy: string | null;
+  reopened: CashStep | null;
+  can: ClosingAction[];
 }

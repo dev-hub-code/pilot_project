@@ -738,6 +738,7 @@ at the office address).
   Both are deleted with the investor's profile.
 - **Leads** belong to a branch (`leads.branch_id`, null is Head Office). Branch employees see only their branch's own and
   unassigned leads; giving a lead to someone at a branch moves it there.
+  A branch's lead who registers joins that branch, unless an investor of another branch brought them in.
 - **Branch cash** (package `branchcash`, `/api/v1/admin/branch-cash`): every branch, Head Office included, has a cash book
   (`branch_cash_entries`) that is only added to; the database refuses changes, gaps and a negative balance. Cash moves
   through `cash_movements`: funding, transfer, bank deposit, expense and correction. Head Office approves each one
@@ -758,6 +759,13 @@ at the office address).
   and the branch's cash are checked again at that moment, and nobody else can mark it paid. Records (`investor_cash`)
   cannot be changed. In the ledger, unconfirmed cash is owed in `CASH_TO_CONFIRM`, which reconciliation compares with the
   payments.
+- **Daily closing** (`DayClosingService`, table `branch_day_closings`): whoever keeps a branch's cash (`BRANCH_CASH_MANAGE`)
+  counts the notes and closes the day. The database then refuses any more cash on that day, and no cash moves on a later
+  day while an earlier day with movements is open. Days without movements need no closing. When the cash agrees, someone
+  with `BRANCH_DAY_REVIEW` accepts it. A difference must be explained, never changes the book by itself, and is carried
+  into later closings until someone with `BRANCH_CASH_APPROVE` settles it, which books a correction (`CM-`) on the next
+  open day. The same permission reopens the latest closing, only while no cash has moved since. Nobody decides on their
+  own closing.
 - **Retired roles** (`roles.retired`) keep working for those who hold them and cannot be given to anyone new. The user
   page shows what someone gains and loses before their job is changed.
 - **API.** `/api/v1/admin/branches` (`BRANCH_MANAGE` to change), `/…/branches/mine`, `/…/staff/{id}/branches`,

@@ -15,13 +15,17 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
 /** The only place that writes branch cash books. Lines are added one after another, never changed. */
 @Component
 public class CashBook {
+
+	static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
 	private final JdbcTemplate jdbc;
 	private final MoneyProperties money;
@@ -81,10 +85,65 @@ public class CashBook {
 				WHERE to_branch_id = ? AND status IN ('APPROVED', 'IN_TRANSIT', 'MISMATCH')""", branchId);
 	}
 
+	/** The last day the branch closed; null when it never has. */
+	@Transactional(readOnly = true)
+	public LocalDate lastClosed(UUID branchId) {
+		return jdbc.queryForObject("SELECT max(day) FROM branch_day_closings WHERE branch_id = ? AND status <> 'REOPENED'",
+				LocalDate.class, branchId);
+	}
+
+	/** An earlier day on which cash moved and that is not closed; null when there is none. */
+	@Transactional(readOnly = true)
+	public LocalDate overdue(UUID branchId) {
+		return jdbc.queryForObject("""
+				SELECT max(day) FROM branch_cash_entries WHERE branch_id = ? AND day < ? AND day > coalesce(
+				  (SELECT max(day) FROM branch_day_closings WHERE branch_id = ? AND status <> 'REOPENED'), '-infinity')""",
+				LocalDate.class, branchId, today(), branchId);
+	}
+
+	/** The day to close next: one that is overdue, else today; null once today is closed. */
+	@Transactional(readOnly = true)
+	public LocalDate closable(UUID branchId) {
+		LocalDate overdue = overdue(branchId);
+		LocalDate last = lastClosed(branchId);
+		return overdue != null ? overdue : last == null || last.isBefore(today()) ? today() : null;
+	}
+
+	/** Counted differences nobody has settled yet, below zero when cash is missing. */
+	@Transactional(readOnly = true)
+	public Money unsettled(UUID branchId) {
+		return amount("SELECT coalesce(sum(difference), 0) FROM branch_day_closings WHERE branch_id = ? AND status = 'SUBMITTED'",
+				branchId);
+	}
+
 	/** Adds a line to today's book, for a movement or for cash of an investor. The caller holds the {@link #lock}. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void add(UUID branchId, Kind kind, boolean cashIn, Money amount, String reference, String particulars,
 			UUID sourceId, UUID actorId) {
+		LocalDate last = lastClosed(branchId);
+		if (last != null && !last.isBefore(today())) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+					"The branch has closed its cash book for today. Head Office can reopen it");
+		}
+		insert(branchId, today(), kind, cashIn, amount, reference, particulars, sourceId, actorId);
+	}
+
+	/** Books the correction for a counted difference: today, or on the next day when today is closed already. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void settle(UUID branchId, boolean cashIn, Money amount, String reference, String particulars, UUID movementId,
+			UUID actorId) {
+		LocalDate last = lastClosed(branchId);
+		insert(branchId, last.isBefore(today()) ? today() : last.plusDays(1), Kind.ADJUSTMENT, cashIn, amount, reference, particulars,
+				movementId, actorId);
+	}
+
+	private void insert(UUID branchId, LocalDate day, Kind kind, boolean cashIn, Money amount, String reference, String particulars,
+			UUID sourceId, UUID actorId) {
+		LocalDate overdue = overdue(branchId);
+		if (overdue != null) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+					"The branch must first close its cash book for " + DAY.format(overdue));
+		}
 		Money before = onHand(branchId);
 		if (!cashIn && amount.isGreaterThan(before)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
@@ -95,8 +154,8 @@ public class CashBook {
 				INSERT INTO branch_cash_entries (branch_id, seq, day, kind, cash_in, amount, balance_after, currency, reference,
 				                                 particulars, %s, created_by, created_at)
 				VALUES (?, coalesce((SELECT max(seq) FROM branch_cash_entries WHERE branch_id = ?), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?,
-				        ?, ?, ?)""".formatted(kind.isInvestorCash() ? "investor_cash_id" : "movement_id"), branchId, branchId, today(), kind.name(), cashIn, amount.amount(), after.amount(),
-				amount.currency().getCurrencyCode(), reference, particulars, sourceId, actorId,
+				        ?, ?, ?)""".formatted(kind.isInvestorCash() ? "investor_cash_id" : "movement_id"), branchId, branchId,
+				day, kind.name(), cashIn, amount.amount(), after.amount(), amount.currency().getCurrencyCode(), reference, particulars, sourceId, actorId,
 				Timestamp.from(clock.instant()));
 	}
 

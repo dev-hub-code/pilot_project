@@ -55,6 +55,9 @@ export default async function CashBookPage({ params, searchParams }: PageProps<"
       <PageHeader title={`${p.branch} cash`} description={p.limit ? `May hold up to ${formatMoney(p.limit)}.` : "No cash limit is set, so no cash can be sent here yet."} />
       {p.overLimit && <Notice tone="warning">This branch holds more than its limit. Deposit the extra cash in the bank.</Notice>}
       {Number(p.free.amount) < 0 && <Notice tone="warning">This branch has less cash than it must pay out. Ask Head Office for cash.</Notice>}
+      {p.closingOverdue && <Notice tone="warning">{formatDate(p.closingDay!)} is not closed. No cash can be recorded until it is.</Notice>}
+      {!p.closingDay && <Notice>Today is closed. Cash can be recorded again tomorrow, or when Head Office reopens it.</Notice>}
+      {Number(p.unsettled.amount) !== 0 && <Notice tone="warning">Counted differences not settled yet: {formatMoney(p.unsettled)}.</Notice>}
       <StatGrid label="Cash now" stats={[
         { label: "Free to use", value: formatMoney(p.free) },
         { label: "Holds", value: formatMoney(p.onHand), note: Number(p.reserved.amount) > 0 ? `${formatMoney(p.reserved)} approved to leave` : undefined },
@@ -62,6 +65,8 @@ export default async function CashBookPage({ params, searchParams }: PageProps<"
         { label: "Arriving", value: formatMoney(p.arriving), note: "Approved or on its way" },
       ]} />
       <p className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        {p.operates && p.closingDay && <Link href={`${path}/close`} className="font-medium text-gold-text hover:underline">Close {p.closingOverdue ? formatDate(p.closingDay) : "the day"} →</Link>}
+        <Link href={`/platform/branch-cash/closings?view=all&branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">Daily closings →</Link>
         {(p.collections || p.payouts || Number(p.owed.amount) > 0) && <Link href={`/platform/branch-cash/desk?branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">Cash desk →</Link>}
         <Link href={`/platform/branch-cash/movements?branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">
           {p.openMovements === 0 ? "Cash movements" : `${p.openMovements} open cash ${p.openMovements === 1 ? "movement" : "movements"}`} →

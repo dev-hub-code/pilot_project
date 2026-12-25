@@ -494,6 +494,19 @@ cash one sent, and opening another branch's book are all refused.
 confirming cash one took, handing back cash before the refund is approved, marking a branch's payout paid from Head
 Office, and serving another branch's investor are all refused.
 
+### S6.5 Daily closing (a Branch Manager, Head Office accounts and finance)
+
+1. The Branch Manager opens **Daily Closing** and presses **Close the day**. They enter how many of each note they have.
+   The page shows the total and any difference while they type.
+2. When it agrees they close the day. From then on nobody can record cash at the branch that day.
+3. An Accounts Executive opens **Daily Closing** and accepts it.
+4. On another day the count is ₹500 short. The branch must say why. The book does not change, and the difference shows on
+   the branch's page until the Finance Manager chooses **Settle difference**, which records a correction.
+5. The Finance Manager can reopen the latest closing while no cash has moved since. The branch then counts again.
+
+**Negative checks:** recording cash after closing, recording cash while an earlier day is open, accepting a closing that
+has a difference, deciding on one's own closing, and closing another branch's day are all refused.
+
 ---
 
 ## 9. Support (any day)

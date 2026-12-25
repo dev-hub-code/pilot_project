@@ -21,7 +21,7 @@ import java.util.UUID;
 
 /**
  * The branch each investor belongs to, now and before. Network investors always have one; online investors only once
- * Head Office gives them one.
+ * Head Office gives them one, or when they were a branch's lead.
  */
 @Service
 public class InvestorBranchService {
@@ -76,7 +76,7 @@ public class InvestorBranchService {
 	 * Puts an investor at a branch, ending their time at the one before. The caller has checked the branch, and holds the
 	 * account's lock if the account is not new.
 	 *
-	 * @param actorId  null when nobody chose it: they joined through an investor of that branch
+	 * @param actorId  null when nobody chose it: they joined through an investor of that branch, or were its lead
 	 * @param branchId null for Head Office
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)

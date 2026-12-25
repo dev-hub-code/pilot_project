@@ -69,6 +69,15 @@ class InvestorCareIntegrationTest {
 	}
 
 	@Test
+	void theySeeTheirOwnInvestorsWholePhoneNumber() throws Exception {
+		UUID investor = investorAt(satara).id();
+		String phone = jdbc.queryForObject("SELECT phone FROM user_profiles WHERE user_id = ?", String.class, investor);
+		assertThat(phone).isNotBlank();
+		as(rm, get(USERS + investor)).andExpect(jsonPath("$.profile.phone").value(phone));
+		as(otherRm, get(USERS + investor)).andExpect(status().isNotFound());
+	}
+
+	@Test
 	void notesAreInternalAndStayWithinTheBranch() throws Exception {
 		UUID investor = investorAt(satara).id();
 		as(rm, post(USERS + investor + "/notes"), "{\"body\":\" Prefers calls after six \"}").andExpect(status().isCreated());

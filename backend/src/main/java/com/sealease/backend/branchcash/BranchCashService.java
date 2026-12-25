@@ -124,6 +124,11 @@ public class BranchCashService {
 		}
 	}
 
+	/** Whether they keep this branch's cash. */
+	boolean handles(AuthenticatedUser user, UUID branchId) {
+		return viewer(user).handles(branchId);
+	}
+
 	/** Whether they take and pay investors' cash at this branch. */
 	boolean serves(AuthenticatedUser user, UUID branchId) {
 		return viewer(user).works(PermissionCode.BRANCH_CASH_DESK, branchId);
@@ -650,6 +655,9 @@ public class BranchCashService {
 		Money reserved = book.reserved(branchId);
 		Money owed = book.owed(branchId);
 		Money arriving = book.arriving(branchId);
+		Money unsettled = book.unsettled(branchId);
+		LocalDate closing = book.closable(branchId);
+		boolean overdue = closing != null && closing.isBefore(book.today());
 		return jdbc.queryForObject("""
 				SELECT b.*, (SELECT count(*) FROM cash_movements m WHERE m.closed_at IS NULL
 				             AND b.id IN (m.from_branch_id, m.to_branch_id)) AS open_movements
@@ -661,7 +669,7 @@ public class BranchCashService {
 					MoneyResponse.from(arriving), limit == null ? null : MoneyResponse.from(money(limit)),
 					limit != null && onHand.isGreaterThan(money(limit)), rs.getBoolean("cash_collections"),
 					rs.getBoolean("cash_payouts"), response(rs, "investor_daily_cash_limit"), rs.getLong("open_movements"),
-					viewer.handles(branchId), viewer.works(PermissionCode.BRANCH_CASH_DESK, branchId));
+					closing, overdue, MoneyResponse.from(unsettled), viewer.handles(branchId), viewer.works(PermissionCode.BRANCH_CASH_DESK, branchId));
 		}, branchId);
 	}
 

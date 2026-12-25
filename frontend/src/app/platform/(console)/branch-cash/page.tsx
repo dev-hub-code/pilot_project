@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { authFetch } from "@/lib/server/auth/session";
 import type { CashPosition } from "@/types/branch-cash";
+import { formatDate } from "@/utils/format";
 import { formatMoney } from "@/utils/money";
 
 export const metadata: Metadata = { title: "Branch cash" };
@@ -23,7 +24,7 @@ export default async function BranchCashPage() {
     <div className="space-y-6">
       <PageHeader title="Branch cash" description="Free cash is what a branch holds, less what is approved to leave and what it owes investors." />
       {positions.length === 0 ? <EmptyState title="No branch yet" description="You are not at a branch. Ask Head Office to add you to one." /> : (
-        <DataTable columns={["Branch", "Holds", "Reserved", "Owed", "Free", "Arriving", "Limit", "Open"]}>
+        <DataTable columns={["Branch", "Holds", "Reserved", "Owed", "Free", "Arriving", "Limit", "Movements", "Day"]}>
           {positions.map((p) => (
             <tr key={p.branchId}>
               <Cell><Link href={`/platform/branch-cash/${p.branchId}`} className="font-medium text-gold-text hover:underline">{p.branch}</Link>{!p.active && <span className="text-muted"> (inactive)</span>}</Cell>
@@ -37,6 +38,7 @@ export default async function BranchCashPage() {
                 {p.overLimit && <span className="ml-2"><StatusBadge tone="danger">Over</StatusBadge></span>}
               </Cell>
               <Cell>{p.openMovements > 0 ? <Link href={`/platform/branch-cash/movements?branch=${p.branchId}`} className="text-gold-text hover:underline">{p.openMovements}</Link> : "0"}</Cell>
+              <Cell>{p.closingOverdue ? <StatusBadge tone="danger">{`${formatDate(p.closingDay!)} not closed`}</StatusBadge> : p.closingDay ? "Open" : <StatusBadge tone="success">Closed</StatusBadge>}</Cell>
             </tr>
           ))}
         </DataTable>

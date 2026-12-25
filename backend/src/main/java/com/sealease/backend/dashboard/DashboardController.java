@@ -200,7 +200,8 @@ public class DashboardController {
 		boolean approves = may(viewer, PermissionCode.BRANCH_CASH_APPROVE);
 		boolean confirms = may(viewer, PermissionCode.BRANCH_DEPOSIT_CONFIRM);
 		boolean serves = may(viewer, PermissionCode.BRANCH_CASH_DESK);
-		if (!handles && !approves && !confirms && !serves) {
+		boolean reviews = may(viewer, PermissionCode.BRANCH_DAY_REVIEW);
+		if (!handles && !approves && !confirms && !serves && !reviews) {
 			return;
 		}
 		String page = "/platform/branch-cash/movements";
@@ -209,6 +210,15 @@ public class DashboardController {
 					"cash_movements WHERE status = 'MISMATCH' AND sent_by <> ? AND counted_by <> ?", me, me));
 			tasks.add(task("branch-cash-approve", "Branch cash requests to approve", false, page, null, me,
 					"cash_movements WHERE status = 'REQUESTED' AND requested_by <> ?", me));
+		}
+		String closings = "/platform/branch-cash/closings";
+		if (approves) {
+			tasks.add(task("branch-day-difference", "Daily closings with a difference", true, closings, null, me,
+					"branch_day_closings WHERE status = 'SUBMITTED' AND difference <> 0 AND submitted_by <> ?", me));
+		}
+		if (reviews || approves) {
+			tasks.add(task("branch-day-review", "Daily closings to accept", false, closings, null, me,
+					"branch_day_closings WHERE status = 'SUBMITTED' AND difference = 0 AND submitted_by <> ?", me));
 		}
 		if (confirms) {
 			tasks.add(task("branch-cash-deposits", "Branch bank deposits to confirm", false, page, null, me,
@@ -229,6 +239,11 @@ public class DashboardController {
 					"payments WHERE status = 'REFUND_REQUIRED' AND refund_authorized_by <> ? AND cash_branch_id = ANY (?)", me, own));
 		}
 		if (handles) {
+			tasks.add(task("branch-day-overdue", "Days to close", true, closings, null, me, """
+					branches b WHERE b.id = ANY (?) AND EXISTS (SELECT 1 FROM branch_cash_entries e
+					  WHERE e.branch_id = b.id AND e.day < ? AND NOT EXISTS (SELECT 1 FROM branch_day_closings c
+					    WHERE c.branch_id = b.id AND c.status <> 'REOPENED' AND c.day >= e.day))""", own,
+					LocalDate.now(clock.withZone(display.zone()))));
 			tasks.add(task("branch-cash-send", "Approved cash to send or pay", false, page, null, me,
 					"cash_movements WHERE status = 'APPROVED' AND decided_by <> ? AND (from_branch_id = ANY (?)"
 							+ (limit == null ? " OR kind = 'FUNDING')" : ")"), me, own));

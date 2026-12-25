@@ -12,7 +12,7 @@ import { Permission } from "@/lib/permissions";
 import { authFetch } from "@/lib/server/auth/session";
 import type { PageResponse } from "@/types/api";
 import type { CashPosition, DeskItem, DeskKind, DeskRecord } from "@/types/branch-cash";
-import { formatDateTime } from "@/utils/format";
+import { formatDate, formatDateTime } from "@/utils/format";
 import { formatMoney } from "@/utils/money";
 
 export const metadata: Metadata = { title: "Cash desk" };
@@ -68,6 +68,8 @@ export default async function CashDeskPage({ searchParams }: PageProps<"/platfor
           <a href={`/platform/branch-cash/desk/${done.id}/receipt`} className="font-medium underline">Print receipt {done.reference}</a>
         </Notice>
       )}
+      {branch.closingOverdue && <Notice tone="warning">{formatDate(branch.closingDay!)} is not closed. The Branch Manager must close it before any cash is recorded.</Notice>}
+      {!branch.closingDay && <Notice tone="warning">Today is closed. No more cash can be recorded today.</Notice>}
       {off && <Notice>Head Office has not switched on investors&apos; cash for this branch.</Notice>}
       {(!off || items.length > 0) && <>
         <form action="/platform/branch-cash/desk" role="search" className="flex w-full items-center gap-2 rounded-xl border border-border bg-surface p-1 shadow-sm focus-within:border-gold sm:max-w-md">

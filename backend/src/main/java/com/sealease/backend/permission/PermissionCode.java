@@ -86,6 +86,8 @@ public enum PermissionCode {
 	BRANCH_CASH_VIEW, BRANCH_CASH_MANAGE, BRANCH_CASH_APPROVE, BRANCH_DEPOSIT_CONFIRM,
 	/** Take investors' cash and pay out approved cash, at one's own branch. */
 	BRANCH_CASH_DESK,
+	/** Accept a branch's daily closing when the cash agrees; differences need BRANCH_CASH_APPROVE. */
+	BRANCH_DAY_REVIEW,
 
 	// Access
 	DEPARTMENT_VIEW, DEPARTMENT_MANAGE, APPROVAL_VIEW, APPROVAL_DECIDE;
@@ -104,7 +106,7 @@ public enum PermissionCode {
 	 * and handling its cash. Every endpoint one of these opens is limited to the viewer's branches by {@code BranchAccess}; add a permission only together with that check. Approving money and
 	 * changing balances never belong here.
 	 */
-	private static final java.util.Set<PermissionCode> ALLOWED_AT_BRANCH = java.util.EnumSet.of(USER_VIEW, ORDER_VIEW,
+	private static final java.util.Set<PermissionCode> ALLOWED_AT_BRANCH = java.util.EnumSet.of(USER_VIEW, PHONE_NUMBER_VIEW, ORDER_VIEW,
 			INVESTMENT_VIEW, WITHDRAWAL_VIEW, STAFF_ACCOUNT_VIEW, INVESTOR_CARE, LEAD_VIEW, LEAD_CREATE, LEAD_UPDATE,
 			BRANCH_CASH_VIEW, BRANCH_CASH_MANAGE, BRANCH_CASH_DESK);
 

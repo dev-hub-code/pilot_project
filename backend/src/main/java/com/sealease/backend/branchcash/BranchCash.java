@@ -2,6 +2,8 @@ package com.sealease.backend.branchcash;
 
 import com.sealease.backend.common.money.MoneyResponse;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -79,11 +81,15 @@ public final class BranchCash {
 	 * @param reserved approved to leave the branch, and still there
 	 * @param owed     approved payouts its investors have not collected, and cash to hand back to them
 	 * @param free     {@code onHand} less both; negative when the branch is short
+	 * @param closingDay     the day to close next; null once today is closed
+	 * @param closingOverdue that day is before today, and no cash moves until it is closed
+	 * @param unsettled      counted differences nobody settled yet, below zero when cash is missing
 	 * @param serves   the viewer takes and pays investors' cash here
 	 */
 	public record Position(UUID branchId, String branch, boolean headOffice, boolean active, MoneyResponse onHand,
 			MoneyResponse reserved, MoneyResponse owed, MoneyResponse free, MoneyResponse arriving, MoneyResponse limit,
 			boolean overLimit, boolean collections, boolean payouts, MoneyResponse investorDailyLimit, long openMovements,
+			LocalDate closingDay, boolean closingOverdue, MoneyResponse unsettled,
 			boolean operates, boolean serves) {
 	}
 
@@ -185,6 +191,49 @@ public final class BranchCash {
 	/** Cash that changed hands with an investor. */
 	public record DeskRecord(UUID id, String reference, Kind kind, String branch, UUID investorId, String investorCode,
 			String investor, String document, MoneyResponse amount, Identity identity, String note, String by, Instant at) {
+	}
+
+	/** Stored by name: never rename. */
+	public enum ClosingStatus {
+		/** Waits for Head Office. */
+		SUBMITTED,
+		/** The cash agreed. */
+		ACCEPTED,
+		/** The difference was corrected in the book. */
+		SETTLED,
+		/** Head Office opened the day again; a new closing replaces it. */
+		REOPENED
+	}
+
+	/** What someone may do next with a closing. */
+	public enum ClosingAction {
+		ACCEPT, SETTLE, REOPEN
+	}
+
+	/** The notes a branch counts, in the order they are stored. */
+	static final int[] NOTES = { 500, 200, 100, 50, 20, 10 };
+
+	/**
+	 * @param expected    the balance the branch saw while counting; refused when the book has moved on since
+	 * @param notes       how many notes of 500, 200, 100, 50, 20 and 10
+	 * @param coins       coins, as an amount
+	 * @param explanation needed when the cash does not agree
+	 */
+	public record ClosingRequest(@NotNull LocalDate day, @NotNull @Digits(integer = 13, fraction = 2) BigDecimal expected,
+			@NotNull @Size(min = 6, max = 6) List<@NotNull @Min(0) @Max(1_000_000) Integer> notes,
+			@NotNull @DecimalMin("0") @Digits(integer = 9, fraction = 2) BigDecimal coins, @Size(max = 500) String explanation) {
+	}
+
+	/**
+	 * @param carried    earlier differences not settled at the time
+	 * @param difference {@code counted} less {@code expected} and {@code carried}: below zero when cash is missing
+	 * @param settledBy  the correction in the book
+	 * @param can        what the viewer may do with it now
+	 */
+	public record Closing(UUID id, UUID branchId, String branch, LocalDate day, ClosingStatus status, MoneyResponse opening,
+			MoneyResponse cashIn, MoneyResponse cashOut, MoneyResponse expected, MoneyResponse carried, List<Integer> notes,
+			MoneyResponse coins, MoneyResponse counted, MoneyResponse difference, Step submitted, Step decided, String settledBy,
+			Step reopened, Set<ClosingAction> can) {
 	}
 
 	/** @param amount what was counted: exactly the amount due */
