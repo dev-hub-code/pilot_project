@@ -560,11 +560,13 @@ fun VerificationScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openPerson
                     Field(if (reviewed.status == "APPROVED") "Verified on" else "Reviewed on", reviewed.reviewedAt?.let(::formatDateTime))
                 }
             }
-            if (reviewed.status == "PENDING" || submittedForReview) {
-                item { OnboardingButton("Continue to bank account", onClick = next) }
-            }
         }
-        if (!canUpload) return@LoadedList
+        // The next step is always the last thing on the page.
+        val sent = reviewed != null && (reviewed.status == "PENDING" || submittedForReview)
+        if (!canUpload) {
+            if (sent) item { OnboardingButton("Continue to bank account", onClick = next) }
+            return@LoadedList
+        }
         if (missing.isNotEmpty() && correctable == null) {
             item {
                 FormSection(Icons.Filled.Person, "Personal details first", "Your documents are checked against them") {
@@ -617,7 +619,9 @@ fun VerificationScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openPerson
                 uploaded = "Signature image".takeIf { hasSignature }, version = documentIds(held, "KYC_SIGNATURE"), busy = loader.busy, upload = upload)
         }
         // The next step shows from the start; it opens once all three are in and sent for review.
-        if (onboarding && !submittedForReview) {
+        if (sent) {
+            item { OnboardingButton("Continue to bank account", onClick = next) }
+        } else if (onboarding && !submittedForReview) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OnboardingButton("Continue to bank account", enabled = false, onClick = next)
