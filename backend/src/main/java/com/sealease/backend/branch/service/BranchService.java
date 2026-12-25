@@ -97,6 +97,11 @@ public class BranchService {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
 					"This branch still has cash, or cash movements that are not finished");
 		}
+		if (!active && Boolean.TRUE.equals(jdbc.queryForObject("SELECT " + InvestorCashBranches.WAITING + " > 0 FROM branches b WHERE b.id = ?",
+				Boolean.class, branchId))) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+					"Investors' cash still waits at this branch: move it to another branch on the cash desk first");
+		}
 		if (branch.isActive() != active) {
 			branch.setActive(active);
 			branches.flush();

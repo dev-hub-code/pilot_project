@@ -22,12 +22,12 @@ export default async function BranchCashPage() {
   if (only && !another) redirect(`/platform/branch-cash/${only.branchId}`);
   return (
     <div className="space-y-6">
-      <PageHeader title="Branch cash" description="Free cash is what a branch holds, less what is approved to leave and what it owes investors." />
+      <PageHeader title="Branch cash" description="Free cash is what a branch holds, less what is approved to leave, what it owes investors and what was counted as missing." />
       {positions.length === 0 ? <EmptyState title="No branch yet" description="You are not at a branch. Ask Head Office to add you to one." /> : (
         <DataTable columns={["Branch", "Holds", "Reserved", "Owed", "Free", "Arriving", "Limit", "Movements", "Day"]}>
           {positions.map((p) => (
             <tr key={p.branchId}>
-              <Cell><Link href={`/platform/branch-cash/${p.branchId}`} className="font-medium text-gold-text hover:underline">{p.branch}</Link>{!p.active && <span className="text-muted"> (inactive)</span>}</Cell>
+              <Cell><Link href={`/platform/branch-cash/${p.branchId}`} className="font-medium text-gold-text hover:underline">{p.branch}</Link>{!p.active && <span className="text-muted"> (inactive)</span>}{p.stranded > 0 && <Link href={`/platform/branch-cash/desk?branch=${p.branchId}`} className="ml-2"><StatusBadge tone="danger">{`${p.stranded} to move`}</StatusBadge></Link>}</Cell>
               <Cell className="tabular-nums">{formatMoney(p.onHand)}</Cell>
               <Cell className="tabular-nums">{formatMoney(p.reserved)}</Cell>
               <Cell className="tabular-nums">{formatMoney(p.owed)}</Cell>

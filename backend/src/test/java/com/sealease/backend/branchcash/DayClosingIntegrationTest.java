@@ -118,6 +118,30 @@ class DayClosingIntegrationTest {
 	}
 
 	@Test
+	void missingCashCannotBeSpentWhileNobodySettledIt() throws Exception {
+		opening("1000");
+		// Approved while all of it was there.
+		String early = id(ask(manager, "EXPENSE", satara, "600", ",\"category\":\"OFFICE\"").andExpect(status().isCreated()));
+		as(approver, post(MOVEMENTS + "/{id}/approve", early), "{}").andExpect(status().isOk());
+		dayBack();
+		close(manager, yesterday(), "1000", 1, "0", "A bundle is missing").andExpect(status().isOk());
+
+		as(admin, get(CASH + "/{id}/book", satara)).andExpect(jsonPath("$.position.onHand.amount").value("1000.00"))
+			.andExpect(jsonPath("$.position.free.amount").value("-100.00"));
+		as(manager, post(MOVEMENTS + "/{id}/send", early), "{\"reference\":\"B-1\"}").andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message").value(containsString("counted as missing")));
+		as(approver, post(MOVEMENTS + "/{id}/reject", early), "{\"note\":\"Not enough\"}").andExpect(status().isOk());
+		ask(manager, "EXPENSE", satara, "501", ",\"category\":\"OFFICE\"").andExpect(status().isUnprocessableContent());
+		ask(manager, "EXPENSE", satara, "500", ",\"category\":\"OFFICE\"").andExpect(status().isCreated());
+
+		// Settled, it is out of the book, and not taken off twice.
+		decide(approver, closing(), "settle", "Confirmed missing").andExpect(status().isOk());
+		as(admin, get(CASH + "/{id}/book", satara)).andExpect(jsonPath("$.position.onHand.amount").value("500.00"))
+			.andExpect(jsonPath("$.position.free.amount").value("500.00"));
+		reconciles();
+	}
+
+	@Test
 	void anOpenDayBeforeTodayStopsCashUntilItIsClosed() throws Exception {
 		opening("1000");
 		dayBack();

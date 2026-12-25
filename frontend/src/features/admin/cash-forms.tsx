@@ -9,7 +9,7 @@ import type { CashAction, CashBankAccount, CashKind, CashMovement, CashPosition,
 import { humanize } from "@/utils/format";
 import { currencyLabel, formatMoney } from "@/utils/money";
 import type { FormState } from "@/validators/form-state";
-import { cashDeskAction, cashMovementAction, requestCashAction, saveCashSettingsAction } from "./cash-actions";
+import { cashDeskAction, cashMovementAction, moveCashAction, requestCashAction, saveCashSettingsAction } from "./cash-actions";
 import { EXPENSE_CATEGORIES, IDENTITY_LABEL } from "./cash-labels";
 
 interface RequestFormProps {
@@ -89,6 +89,7 @@ export function CashSettingsForm({ position: p }: { position: CashPosition }) {
             <input key={String(checked(name))} type="checkbox" name={name} defaultChecked={checked(name)} className="size-4 accent-gold" /> {label}
           </label>
         ))}
+        <p className="text-xs text-muted">Switching one off stops it at once. Cash already waiting here stays here until you move it on the cash desk.</p>
       </fieldset>
       <SubmitButton variant="secondary">Save settings</SubmitButton>
     </form>
@@ -122,6 +123,25 @@ export function CashDeskForm({ branchId, item }: { branchId: string; item: DeskI
           : `Have you handed ${amount} to ${item.investor}? It leaves the cash book now and cannot be changed.`}>
           {DESK_LABEL[item.kind]}
         </SubmitButton>
+      </form>
+    </details>
+  );
+}
+
+/** Head Office sends one investor's waiting cash to another branch, closed until chosen. */
+export function MoveCashForm({ branchId, item, targets }: { branchId: string; item: DeskItem; targets: { value: string; label: string }[] }) {
+  const [state, action] = useActionState<FormState, FormData>(moveCashAction.bind(null, branchId, item.kind, item.id), {});
+  const v = state.values ?? {};
+  const e = state.fieldErrors ?? {};
+  return (
+    <details open={Boolean(state.error || state.fieldErrors) || undefined} className="w-full">
+      <summary className="inline-flex min-h-9 cursor-pointer items-center text-sm font-medium text-gold-text">Move to another branch…</summary>
+      <form action={action} className="mt-2 max-w-md space-y-3" noValidate>
+        <FormFeedback state={state} />
+        <SelectField id={`${item.id}-branch`} label="Branch" name="branchId" placeholder="Choose where the investor goes"
+          defaultValue={v.branchId ?? ""} error={e.branchId} options={targets} />
+        <TextField id={`${item.id}-reason`} label="Reason" name="reason" maxLength={500} defaultValue={v.reason} error={e.reason} />
+        <SubmitButton variant="secondary" confirm={`Move ${formatMoney(item.amount)} for ${item.investor}? Tell the investor where to go now.`}>Move</SubmitButton>
       </form>
     </details>
   );

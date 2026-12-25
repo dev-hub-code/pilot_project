@@ -749,13 +749,17 @@ at the office address).
   (`BRANCH_CASH_APPROVE`) except deposits, which accounts confirm once they reach the bank (`BRANCH_DEPOSIT_CONFIRM`).
   Employees handle only their own office's cash (`BRANCH_CASH_MANAGE`). Whoever asks does not approve, whoever approves
   does not send, and whoever sends does not count. *Free* cash is what a branch holds less what is approved to leave and
-  what it owes its investors. Sent cash is in transit until it is counted; a different count waits for Head Office to settle it. No cash is sent to a
+  what it owes its investors, and less cash a closing counted as missing until Head Office settles it. Sent cash is in transit until it is counted; a different count waits for Head Office to settle it. No cash is sent to a
   branch without a cash limit (`branches.cash_limit`). In the ledger: `BRANCH_CASH`, `CASH_IN_TRANSIT`,
   `BRANCH_EXPENSES`, `CASH_DIFFERENCES`; reconciliation compares the first two with the books. Its limits and switches
   are set by Head Office (`PUT /{branchId}/settings`).
 - **Investors' cash at a branch** (`CashDeskService`, permission `BRANCH_CASH_DESK`): off for every branch until Head Office
   switches on `cash_collections` or `cash_payouts`, which needs both a cash limit and a daily limit per investor. Until
-  then cash is handled at the office as before. A branch serves only its own investors. *Receiving*: the exact amount of a
+  then cash is handled at the office as before. Each cash payment and withdrawal keeps the branch it was made for
+  (`payments.collect_branch_id`, `withdrawals.payout_branch_id`; null: the office's own procedure), also when the investor
+  moves or the branch's cash is switched off. Then it waits, blocked, until Head Office moves it with a reason
+  (`POST …/{branchId}/desk/{payments|withdrawals}/{id}/move`, `BRANCH_CASH_APPROVE`, audited as `INVESTOR_CASH_MOVED`). A
+  branch where investors' cash waits cannot be deactivated. *Receiving*: the exact amount of a
   pending cash payment enters the book at once with a `CR-` receipt, and the payment joins Head Office's queue; the
   investment starts only when someone else confirms it. A refused payment, or one whose order was cancelled, stays in the
   book as `REFUND_REQUIRED` until a second person approves the refund and the branch hands the cash back (`RF-`).
@@ -778,7 +782,8 @@ at the office address).
   only these reports and cannot download them; a report without a branch is refused to them whatever they hold.
 - **Home page** (`DashboardController`): shortcuts, tasks and figures follow permissions, so each job gets its own page.
   Urgent tasks include days not closed, differences to settle and branches over their cash limit.
-- **Retired roles** (`roles.retired`) keep working for those who hold them and cannot be given to anyone new. The user
+- **Retired roles** (`roles.retired`) keep working for those who hold them and cannot be given to anyone new.
+  `/platform/staff/old-roles` lists who still has one, with the closest new role, and branch employees without a branch. The user
   page shows what someone gains and loses before their job is changed.
 - **API.** `/api/v1/admin/branches` (`BRANCH_MANAGE` to change), `/…/branches/mine`, `/…/staff/{id}/branches`,
   `/…/staff/{id}/manager`, `/…/users/{id}/branch` and its history `/…/users/{id}/branches`.

@@ -3,6 +3,8 @@ package com.sealease.backend.branchcash;
 import com.sealease.backend.branchcash.BranchCash.DeskItem;
 import com.sealease.backend.branchcash.BranchCash.DeskRecord;
 import com.sealease.backend.branchcash.BranchCash.HandOverRequest;
+import com.sealease.backend.branchcash.BranchCash.Kind;
+import com.sealease.backend.branchcash.BranchCash.MoveRequest;
 import com.sealease.backend.branchcash.BranchCash.TakeCashRequest;
 import com.sealease.backend.common.api.PageResponse;
 import com.sealease.backend.security.AuthenticatedUser;
@@ -11,6 +13,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -81,6 +85,24 @@ public class CashDeskController {
 	public DeskRecord pay(AuthenticatedUser actor, @PathVariable UUID branchId, @PathVariable UUID withdrawalId,
 			@Valid @RequestBody HandOverRequest request) {
 		return desk.pay(actor, branchId, withdrawalId, request);
+	}
+
+	/** Head Office has another branch take the cash of a payment. */
+	@PostMapping("/{branchId}/desk/payments/{paymentId}/move")
+	@PreAuthorize("hasAuthority('BRANCH_CASH_APPROVE')")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void movePayment(AuthenticatedUser actor, @PathVariable UUID branchId, @PathVariable UUID paymentId,
+			@Valid @RequestBody MoveRequest request) {
+		desk.move(actor, branchId, Kind.INVESTOR_IN, paymentId, request);
+	}
+
+	/** Head Office has another branch pay a cash withdrawal. */
+	@PostMapping("/{branchId}/desk/withdrawals/{withdrawalId}/move")
+	@PreAuthorize("hasAuthority('BRANCH_CASH_APPROVE')")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void moveWithdrawal(AuthenticatedUser actor, @PathVariable UUID branchId, @PathVariable UUID withdrawalId,
+			@Valid @RequestBody MoveRequest request) {
+		desk.move(actor, branchId, Kind.INVESTOR_OUT, withdrawalId, request);
 	}
 
 }

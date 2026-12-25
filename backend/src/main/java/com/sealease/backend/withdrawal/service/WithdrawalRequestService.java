@@ -1,5 +1,6 @@
 package com.sealease.backend.withdrawal.service;
 
+import com.sealease.backend.branch.service.InvestorCashBranches;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
@@ -66,13 +67,15 @@ public class WithdrawalRequestService {
 	private final AuditService audit;
 	private final MoneyProperties money;
 	private final TransactionTemplate transactions;
+	private final InvestorCashBranches cashBranches;
 	private final Clock clock;
 
 	public WithdrawalRequestService(WithdrawalRepository withdrawals, WithdrawalService withdrawalService,
 			WithdrawalRunService runs, WithdrawalSettingsService settings, WithdrawalHistory history,
 			ReferralPayoutModeService payoutModes, ReferralSchemeService schemes, BankAccountService bankAccounts,
 			UserAccountService accounts, LedgerService ledger, AuditService audit, MoneyProperties money,
-			TransactionTemplate transactions, Clock clock) {
+			TransactionTemplate transactions, InvestorCashBranches cashBranches, Clock clock) {
+		this.cashBranches = cashBranches;
 		this.withdrawals = withdrawals;
 		this.withdrawalService = withdrawalService;
 		this.runs = runs;
@@ -162,7 +165,7 @@ public class WithdrawalRequestService {
 						account.orElseThrow().id(), account.get().holderName(), account.get().bankName(),
 						account.get().last4(), requiredApprovals, now)
 				: Withdrawal.requestedCash(reference, userId, amount, quote.fee(), quote.tax(), idempotencyKey, balance,
-						requiredApprovals, now));
+						requiredApprovals, now).paidAt(cashBranch(userId)));
 		ledger.post(TransactionType.WITHDRAWAL_RESERVE, withdrawal.getId().toString(),
 				(balance == EarningsBalance.REFERRAL ? "Referral" : "Returns") + " withdrawal " + reference
 						+ " requested by the investor",
@@ -258,7 +261,7 @@ public class WithdrawalRequestService {
 		Withdrawal withdrawal = withdrawals.saveAndFlush(Withdrawal.earlyExitSettlement(reference, userId, amount,
 				"early-exit:" + earlyExitId, balance, account.map(PayoutAccount::id).orElse(null),
 				account.map(PayoutAccount::holderName).orElse(null), account.map(PayoutAccount::bankName).orElse(null),
-				account.map(PayoutAccount::last4).orElse(null), requiredApprovals, earlyExitId, now));
+				account.map(PayoutAccount::last4).orElse(null), requiredApprovals, earlyExitId, now).paidAt(cashBranch(userId)));
 		ledger.post(TransactionType.WITHDRAWAL_RESERVE, withdrawal.getId().toString(),
 				"Early exit settlement " + reference, userId, List.of(Posting.debit(balance.account(), userId, amount),
 						Posting.credit(AccountType.WITHDRAWALS_IN_TRANSIT, null, amount)));
@@ -281,6 +284,11 @@ public class WithdrawalRequestService {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "This bank account is not verified yet");
 		}
 		return Optional.of(account);
+	}
+
+	/** Who hands over a new cash withdrawal; null when Head Office does, at the office. */
+	private UUID cashBranch(UUID userId) {
+		return cashBranches.paying(userId).map(InvestorCashBranches.CashBranch::id).orElse(null);
 	}
 
 }

@@ -4,6 +4,7 @@ import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
 import com.sealease.backend.branch.service.BranchAccess;
+import com.sealease.backend.branch.service.InvestorCashBranches;
 import com.sealease.backend.branchcash.BranchCash.Action;
 import com.sealease.backend.branchcash.BranchCash.BankAccount;
 import com.sealease.backend.branchcash.BranchCash.Book;
@@ -379,7 +380,10 @@ public class BranchCashService {
 		return load(m.id(), viewer);
 	}
 
-	/** Its limits and whether it serves investors. Changes nothing about cash already there or promised. */
+	/**
+	 * Its limits and whether it serves investors. Changes nothing about cash already there or promised: what waits for a
+	 * branch that no longer does it stays there, blocked, until Head Office moves it.
+	 */
 	@Transactional
 	public void saveSettings(AuthenticatedUser actor, UUID branchId, SettingsRequest r) {
 		access.requireHeadOffice(actor);
@@ -628,7 +632,7 @@ public class BranchCashService {
 	}
 
 	private void requireFree(UUID branchId, Money amount) {
-		Money free = book.onHand(branchId).minus(book.reserved(branchId)).minus(book.owed(branchId));
+		Money free = book.usable(branchId).minus(book.reserved(branchId)).minus(book.owed(branchId));
 		if (amount.isGreaterThan(free)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Only " + (free.isNegative() ? zero() : free).display()
 					+ " of the branch's cash is free");
@@ -660,17 +664,19 @@ public class BranchCashService {
 		boolean overdue = closing != null && closing.isBefore(book.today());
 		return jdbc.queryForObject("""
 				SELECT b.*, (SELECT count(*) FROM cash_movements m WHERE m.closed_at IS NULL
-				             AND b.id IN (m.from_branch_id, m.to_branch_id)) AS open_movements
+				             AND b.id IN (m.from_branch_id, m.to_branch_id)) AS open_movements,
+				       """ + InvestorCashBranches.STRANDED + """
+				        AS stranded
 				FROM branches b WHERE b.id = ?""", (rs, i) -> {
 			BigDecimal limit = rs.getBigDecimal("cash_limit");
 			return new Position(branchId, rs.getString("name"), rs.getBoolean("head_office"), rs.getBoolean("active"),
 					MoneyResponse.from(onHand), MoneyResponse.from(reserved), MoneyResponse.from(owed),
-					MoneyResponse.from(onHand.minus(reserved).minus(owed)),
+					MoneyResponse.from(book.usable(branchId).minus(reserved).minus(owed)),
 					MoneyResponse.from(arriving), limit == null ? null : MoneyResponse.from(money(limit)),
 					limit != null && onHand.isGreaterThan(money(limit)), rs.getBoolean("cash_collections"),
 					rs.getBoolean("cash_payouts"), response(rs, "investor_daily_cash_limit"), rs.getLong("open_movements"),
 					closing, overdue, MoneyResponse.from(unsettled), viewer.handles(branchId), viewer.works(PermissionCode.BRANCH_CASH_DESK, branchId),
-					viewer.works(PermissionCode.BRANCH_DAY_CLOSE, branchId));
+					viewer.works(PermissionCode.BRANCH_DAY_CLOSE, branchId), rs.getLong("stranded"));
 		}, branchId);
 	}
 

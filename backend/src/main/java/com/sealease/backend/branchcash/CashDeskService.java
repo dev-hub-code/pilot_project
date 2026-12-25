@@ -9,6 +9,7 @@ import com.sealease.backend.branchcash.BranchCash.DeskRecord;
 import com.sealease.backend.branchcash.BranchCash.HandOverRequest;
 import com.sealease.backend.branchcash.BranchCash.Identity;
 import com.sealease.backend.branchcash.BranchCash.Kind;
+import com.sealease.backend.branchcash.BranchCash.MoveRequest;
 import com.sealease.backend.branchcash.BranchCash.TakeCashRequest;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
@@ -48,10 +49,11 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Investors' cash at a branch. The branch serves its own investors: it takes the cash of a pending cash payment, which
- * Head Office then confirms or refuses; pays withdrawals Head Office approved; and hands back cash Head Office allowed
- * to be refunded. The payment and the withdrawal keep their own rules and statuses; this adds the branch's side: whose
- * cash it is, the book, the limits and the receipt, all in one transaction.
+ * Investors' cash at a branch. Each cash payment and withdrawal has the branch that handles it, set when it was made and
+ * changed only by Head Office ({@link #move}), wherever the investor belongs since. The branch takes the cash of a pending
+ * cash payment, which Head Office then confirms or refuses; pays withdrawals Head Office approved; and hands back cash Head
+ * Office allowed to be refunded. The payment and the withdrawal keep their own rules and statuses; this adds the branch's
+ * side: whose cash it is, the book, the limits and the receipt, all in one transaction.
  *
  * <p>Lock order: the branch's cash first, then the payment or withdrawal. The branch lock also makes a repeated request
  * find the record of the first.
@@ -66,15 +68,18 @@ public class CashDeskService {
 	private static final String WAITING = """
 			SELECT * FROM (
 			  SELECT 'INVESTOR_IN' AS kind, p.id, p.provider_reference AS reference, o.order_number AS document, p.user_id,
-			         p.amount, p.created_at AS since, ib.branch_id, NULL AS blocked
+			         p.amount, p.created_at AS since, b.id AS branch_id,
+			         CASE WHEN p.collect_branch_id IS NULL THEN 'Taken at the office; finance confirms it under Payments'
+			              WHEN NOT (b.active AND b.cash_collections) THEN 'This branch no longer takes cash: Head Office must move this to another branch'
+			         END AS blocked
 			  FROM payments p JOIN orders o ON o.id = p.order_id AND o.status = 'PENDING_PAYMENT' AND o.expires_at > ?
-			  JOIN investor_branches ib ON ib.user_id = p.user_id AND ib.to_at IS NULL
-			  JOIN branches b ON b.id = ib.branch_id AND b.cash_collections
+			  JOIN branches b ON b.id = coalesce(p.collect_branch_id, (SELECT id FROM branches WHERE head_office))
 			  WHERE p.method = 'OFFICE_CASH' AND p.status = 'PENDING' AND p.receipt_number IS NULL
 			  UNION ALL
-			  SELECT 'INVESTOR_OUT', w.id, w.reference, NULL, w.user_id, w.net_amount, w.status_changed_at, ib.branch_id, NULL
-			  FROM withdrawals w JOIN investor_branches ib ON ib.user_id = w.user_id AND ib.to_at IS NULL
-			  JOIN branches b ON b.id = ib.branch_id AND b.cash_payouts
+			  SELECT 'INVESTOR_OUT', w.id, w.reference, NULL, w.user_id, w.net_amount, w.status_changed_at, b.id,
+			         CASE WHEN w.payout_branch_id IS NULL THEN 'Paid at the office; finance records it under Withdrawals'
+			              WHEN NOT (b.active AND b.cash_payouts) THEN 'This branch no longer pays cash: Head Office must move this to another branch' END
+			  FROM withdrawals w JOIN branches b ON b.id = coalesce(w.payout_branch_id, (SELECT id FROM branches WHERE head_office))
 			  WHERE w.payout_method = 'OFFICE_CASH'
 			    AND (w.status = 'PROCESSING' OR (w.status = 'APPROVED' AND w.origin = 'REQUESTED'))
 			  UNION ALL
@@ -200,7 +205,7 @@ public class CashDeskService {
 			return earlier;
 		}
 		UUID investor = investorOf("payments", paymentId, "Payment");
-		requireOwnInvestor(actor, branchId, investor, "cash_collections", "Payment", paymentId);
+		requireHere(actor, branchId, investor, Kind.INVESTOR_IN, paymentId);
 		Money amount = money(r.amount());
 		requireWithinDay(branchId, investor, Kind.INVESTOR_IN, amount);
 		String reference = reference("CR");
@@ -222,7 +227,7 @@ public class CashDeskService {
 			return earlier;
 		}
 		UUID investor = investorOf("withdrawals", withdrawalId, "Withdrawal");
-		requireOwnInvestor(actor, branchId, investor, "cash_payouts", "Withdrawal", withdrawalId);
+		requireHere(actor, branchId, investor, Kind.INVESTOR_OUT, withdrawalId);
 		if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT status = 'ACTIVE' FROM users WHERE id = ?", Boolean.class, investor))) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
 					"This investor's account is not active: ask Head Office before paying");
@@ -267,6 +272,52 @@ public class CashDeskService {
 				AuditAction.INVESTOR_CASH_REFUNDED);
 	}
 
+	/**
+	 * Head Office has another branch take or pay this cash, before it changes hands. Moved to Head Office while its own desk
+	 * does not do this, it follows the office's procedure: finance records it.
+	 */
+	@Transactional
+	public void move(AuthenticatedUser actor, UUID branchId, Kind kind, UUID id, MoveRequest r) {
+		access.requireHeadOffice(actor);
+		requireSeen(actor, branchId);
+		requireSeen(actor, r.branchId());
+		boolean in = kind == Kind.INVESTOR_IN;
+		book.lock(branchId, r.branchId());
+		UUID headOffice = jdbc.queryForObject("SELECT id FROM branches WHERE head_office", UUID.class);
+		boolean does = does(r.branchId(), in);
+		if (!does && !r.branchId().equals(headOffice)) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "That branch does not " + (in ? "take" : "pay")
+					+ " investors' cash: switch it on in its settings first");
+		}
+		List<Map<String, Object>> found = jdbc.queryForList("SELECT user_id, " + (in ? "provider_reference" : "reference")
+				+ " AS reference, " + branchColumn(in) + " AS stored, " + (in ? "status = 'PENDING' AND receipt_number IS NULL"
+						: "status NOT IN ('PAID', 'FAILED', 'RETURNED', 'REJECTED', 'CANCELLED')") + " AS waiting FROM " + table(in)
+				+ " WHERE id = ? AND " + (in ? "method" : "payout_method") + " = 'OFFICE_CASH' AND coalesce(" + branchColumn(in)
+				+ ", ?) = ? FOR UPDATE", id, headOffice, branchId);
+		if (found.isEmpty()) {
+			throw new ResourceNotFoundException(in ? "Payment" : "Withdrawal", id);
+		}
+		if (!Boolean.TRUE.equals(found.getFirst().get("waiting"))) {
+			throw new BusinessException(ErrorCode.CONFLICT, "This is no longer waiting for cash; reload the page");
+		}
+		requireNotSelf(actor, (UUID) found.getFirst().get("user_id"));
+		// Not simply the same branch: cash left at Head Office's desk when it was switched off can go to the office procedure.
+		UUID target = does ? r.branchId() : null;
+		if (Objects.equals(target, found.getFirst().get("stored"))) {
+			throw new BusinessException(ErrorCode.VALIDATION_FAILED, "It is already at this branch: choose another");
+		}
+		jdbc.update("UPDATE " + table(in) + " SET " + branchColumn(in) + " = ?, version = version + 1 WHERE id = ?",
+				target, id);
+		audit.record(AuditRecord.of(actor.userId(), AuditAction.INVESTOR_CASH_MOVED, in ? "PAYMENT" : "WITHDRAWAL", id)
+			.withOldValue(Map.of("branch", branchName(branchId)))
+			.withNewValue(Map.of("branch", branchName(r.branchId()), "reference", found.getFirst().get("reference"), "reason",
+					r.reason().strip())));
+	}
+
+	private String branchName(UUID branchId) {
+		return jdbc.queryForObject("SELECT name FROM branches WHERE id = ?", String.class, branchId);
+	}
+
 	// ------------------------------------------------------------------------------------------ rules
 
 	private void requireSeen(AuthenticatedUser viewer, UUID branchId) {
@@ -284,18 +335,30 @@ public class CashDeskService {
 		}
 	}
 
-	/** The investor belongs to this branch now, and the branch does this for its investors. */
-	private void requireOwnInvestor(AuthenticatedUser actor, UUID branchId, UUID investor, String enabled, String what, UUID id) {
-		if (!Boolean.TRUE.equals(jdbc.queryForObject("""
-				SELECT EXISTS (SELECT 1 FROM investor_branches WHERE user_id = ? AND to_at IS NULL AND branch_id = ?)""",
-				Boolean.class, investor, branchId))) {
-			throw new ResourceNotFoundException(what, id);
+	/** This branch is the one that handles it, and it does this now. The caller holds the branch's lock, so it stays so. */
+	private void requireHere(AuthenticatedUser actor, UUID branchId, UUID investor, Kind kind, UUID id) {
+		boolean in = kind == Kind.INVESTOR_IN;
+		if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT coalesce(" + branchColumn(in) + " = ?, false) FROM " + table(in)
+				+ " WHERE id = ?", Boolean.class, branchId, id))) {
+			throw new ResourceNotFoundException(in ? "Payment" : "Withdrawal", id);
 		}
-		if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT active AND " + enabled + " FROM branches WHERE id = ?", Boolean.class,
-				branchId))) {
+		if (!does(branchId, in)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Head Office has not switched this on for the branch");
 		}
 		requireNotSelf(actor, investor);
+	}
+
+	private boolean does(UUID branchId, boolean in) {
+		return Boolean.TRUE.equals(jdbc.queryForObject("SELECT active AND " + (in ? "cash_collections" : "cash_payouts")
+				+ " FROM branches WHERE id = ?", Boolean.class, branchId));
+	}
+
+	private static String table(boolean in) {
+		return in ? "payments" : "withdrawals";
+	}
+
+	private static String branchColumn(boolean in) {
+		return in ? "collect_branch_id" : "payout_branch_id";
 	}
 
 	private static void requireNotSelf(AuthenticatedUser actor, UUID investor) {
@@ -309,9 +372,9 @@ public class CashDeskService {
 			.orElseThrow(() -> new ResourceNotFoundException(what, id));
 	}
 
-	/** Cash that is there and not promised to an approved transfer, deposit or expense. */
+	/** Cash that is really there ({@link CashBook#usable}) and not promised to an approved transfer, deposit or expense. */
 	private Money available(UUID branchId) {
-		return book.onHand(branchId).minus(book.reserved(branchId));
+		return book.usable(branchId).minus(book.reserved(branchId));
 	}
 
 	private void requireAvailable(UUID branchId, Money amount) {

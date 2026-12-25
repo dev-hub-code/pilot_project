@@ -324,9 +324,21 @@ Do this on the same day as Parts 5 to 12.
 - [ ] **13.3** Press **Close the day** with no reason. **Expect:** refused. Add `One 500 note not found` → close → confirm. **Expect:** closed.
 - [ ] **13.4** As Sachin, record a bank deposit of `100`. **Expect:** refused, the day is closed.
 - [ ] **13.5** As **Rajesh**, open **Daily Closing**. **Expect:** he cannot accept a closing that has a difference.
+  Open Satara's cash page. **Expect:** it holds ₹8,000.00, and **Free to use** is ₹500.00 less than holds, minus what is reserved or owed.
 - [ ] **13.6** As **Amit**: **Settle difference…** with a note. **Expect:** settled.
 - [ ] **13.7** As **Vijay**, close Pune with `4` × ₹500. **Expect:** no difference. As Rajesh, **Accept** it.
 - [ ] **13.8** As Amit: **Branches by Day**. **Expect:** both branches show the day as closed.
+
+### Move waiting cash (do this before closing a day, or on the next day)
+
+- [ ] **13.9** As **Suresh**, order `2` units → **Pay in cash**. As an administrator, move Suresh to **Pune**. **Expect:** the order is still on **Satara's** Cash Desk, not on Pune's.
+- [ ] **13.10** As **Amit**, open Satara's cash page and untick **Takes its investors' cash** → **Save settings**. **Expect:** a warning that 1 waits here. As Kiran, **Cash Desk** says Head Office must move it.
+- [ ] **13.11** As Amit: Satara's **Cash Desk** → **Move to another branch…** → Pune, with no reason. **Expect:** refused. Add a reason. **Expect:** moved, and Pune's desk lists it.
+- [ ] **13.12** As Amit, tick **Takes its investors' cash** for Satara again.
+
+### Old roles
+
+- [ ] **13.13** As the Super Admin: **Staff Management**. If anyone still has an old role, a notice links to **Old roles**. **Expect:** each person, their old role and a suggested new one.
 
 ---
 

@@ -174,7 +174,24 @@ public class Withdrawal extends BaseEntity {
 	@Column(name = "run_id", updatable = false)
 	private UUID runId;
 
+	/**
+	 * The branch that hands over its cash, fixed when it is made; null when Head Office pays it at the office. Changed only
+	 * by {@code CashDeskService.move}.
+	 */
+	@Column(name = "payout_branch_id", updatable = false)
+	private UUID payoutBranchId;
+
 	protected Withdrawal() {
+	}
+
+	/** Sets who hands over the cash, before it is first saved. */
+	public Withdrawal paidAt(UUID branchId) {
+		this.payoutBranchId = isOfficeCash() ? branchId : null;
+		return this;
+	}
+
+	public UUID getPayoutBranchId() {
+		return payoutBranchId;
 	}
 
 	public Withdrawal(String reference, UUID userId, Money amount, String idempotencyKey, EarningsBalance balance,

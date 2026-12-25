@@ -166,8 +166,9 @@ final class BranchReports {
 
 	private static ReportDefinitionBuilder toPay() {
 		return report("branch-cash-to-pay", "Approved cash not delivered yet", CASH)
-			.describe("Cash withdrawals approved for a branch's investors that they have not collected.")
-			.from("withdrawals w JOIN users u ON u.id = w.user_id" + AT_BRANCH)
+			.describe("Approved cash withdrawals investors have not collected, at the branch that pays them.")
+			.from("withdrawals w JOIN users u ON u.id = w.user_id JOIN branches b ON b.id = coalesce(w.payout_branch_id, "
+					+ "(SELECT id FROM branches WHERE head_office))")
 			.where("w.payout_method = 'OFFICE_CASH' AND w.status IN ('APPROVED', 'BATCHED', 'PROCESSING')")
 			.columns(investor(dateTime("approved", "Approved", "coalesce(w.second_approved_at, w.first_approved_at, w.created_at)"),
 					text("reference", "Withdrawal", "w.reference"),

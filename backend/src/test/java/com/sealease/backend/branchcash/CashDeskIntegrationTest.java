@@ -27,6 +27,7 @@ import java.util.concurrent.Future;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -282,6 +283,106 @@ class CashDeskIntegrationTest {
 		as(other, get("/api/v1/admin/dashboard/tasks")).andExpect(jsonPath("$[?(@.key=='branch-over-limit')]", hasSize(0)));
 	}
 
+	@Test
+	void movingTheInvestorLeavesTheirWaitingCashWhereItWas() throws Exception {
+		String pune = openBranch("Pune");
+		Account other = branchStaff("BRANCH_FINANCE_EXECUTIVE", pune);
+		opening("1000");
+		String payment = cashPayment(investor);
+		String withdrawal = cashWithdrawal(investor, "700");
+		as(admin, put("/api/v1/admin/users/{id}/branch", investor.id()), "{\"branchId\":\"" + pune + "\",\"reason\":\"Moved house\"}")
+			.andExpect(status().isOk());
+
+		position("1000.00", "700.00", "300.00");
+		as(other, get(CASH + "/{id}/desk", pune)).andExpect(jsonPath("$", hasSize(0)));
+		as(other, post(CASH + "/{b}/desk/payments/{id}/take", pune, payment), "{\"amount\":\"50000\"}").andExpect(status().isNotFound());
+		as(other, post(CASH + "/{b}/desk/withdrawals/{id}/pay", pune, withdrawal), SHOWN).andExpect(status().isNotFound());
+		as(investor, get("/api/v1/withdrawals/policy")).andExpect(jsonPath("$.officeAddress").value(containsString("Satara")));
+		take(clerk, payment, "50000").andExpect(status().isOk());
+		pay(clerk, withdrawal).andExpect(status().isOk());
+		as(investor, get("/api/v1/withdrawals/policy")).andExpect(jsonPath("$.officeAddress").value(containsString("Pune")));
+		reconciles();
+	}
+
+	@Test
+	void onlyHeadOfficeMovesWaitingCashToABranchThatDoesIt() throws Exception {
+		String pune = openBranch("Pune");
+		Account other = branchStaff("BRANCH_FINANCE_EXECUTIVE", pune);
+		opening("1000");
+		String payment = cashPayment(investor);
+		String withdrawal = cashWithdrawal(investor, "700");
+		for (Account who : List.of(clerk, manager, payer)) {
+			move(who, "withdrawals", withdrawal, satara, pune, "Closer").andExpect(status().isForbidden());
+		}
+		move(approver, "withdrawals", withdrawal, satara, pune, " ").andExpect(status().isBadRequest());
+		move(approver, "withdrawals", withdrawal, satara, satara, "Closer").andExpect(status().isBadRequest());
+		move(approver, "withdrawals", withdrawal, pune, satara, "Closer").andExpect(status().isNotFound());
+		String closed = BranchIntegrationTest.createBranch(mvc, admin, "Karad");
+		move(approver, "withdrawals", withdrawal, satara, closed, "Closer").andExpect(status().isUnprocessableContent());
+
+		move(approver, "withdrawals", withdrawal, satara, pune, "Closer").andExpect(status().isNoContent());
+		move(approver, "payments", payment, satara, pune, "Closer").andExpect(status().isNoContent());
+		assertThat(api.auditCount("INVESTOR_CASH_MOVED", withdrawal)).isEqualTo(1);
+		position("1000.00", "0.00", "1000.00");
+		pay(clerk, withdrawal).andExpect(status().isNotFound());
+		as(other, get(CASH + "/{id}/desk", pune)).andExpect(jsonPath("$", hasSize(2)));
+		as(other, post(CASH + "/{b}/desk/payments/{id}/take", pune, payment), "{\"amount\":\"50000\"}").andExpect(status().isOk());
+		as(other, post(CASH + "/{b}/desk/withdrawals/{id}/pay", pune, withdrawal), SHOWN).andExpect(status().isOk());
+		move(approver, "withdrawals", withdrawal, pune, satara, "Late").andExpect(status().isConflict());
+		move(approver, "payments", payment, pune, satara, "Late").andExpect(status().isConflict());
+		reconciles();
+	}
+
+	@Test
+	void switchingABranchOffKeepsItsWaitingCashUntilHeadOfficeMovesIt() throws Exception {
+		opening("1000");
+		String payment = cashPayment(investor);
+		String withdrawal = cashWithdrawal(investor, "700");
+		settings("200000", "200000", false, false).andExpect(status().isNoContent());
+
+		// Nobody can take or pay it, at the branch or at Head Office, and it is still owed.
+		take(clerk, payment, "50000").andExpect(status().isUnprocessableContent());
+		pay(clerk, withdrawal).andExpect(status().isUnprocessableContent());
+		api.takePayment(payment, checker);
+		confirm(checker, payment, "OFFICE-1").andExpect(status().isUnprocessableContent());
+		api.takeFinanceTask(withdrawal, payer);
+		String paid = "{\"outcome\":\"PAID\",\"reference\":\"C-%s\"}".formatted(withdrawal);
+		as(payer, post("/api/v1/admin/finance-tasks/{id}", withdrawal), paid).andExpect(status().isUnprocessableContent());
+		position("1000.00", "700.00", "300.00");
+		as(approver, get(CASH + "/{id}/book", satara)).andExpect(jsonPath("$.position.stranded").value(2));
+		as(approver, get(CASH + "/{id}/desk", satara)).andExpect(jsonPath("$[*].blocked", everyItem(containsString("Head Office must move"))));
+		as(approver, get("/api/v1/admin/dashboard/tasks")).andExpect(jsonPath("$[*].key", hasItem("branch-cash-stranded")));
+		as(investor, get("/api/v1/withdrawals/policy")).andExpect(jsonPath("$.officeAddress").value(containsString("does not handle cash")));
+
+		String office = jdbc.queryForObject("SELECT id::text FROM branches WHERE head_office", String.class);
+		move(approver, "withdrawals", withdrawal, satara, office, "Branch stopped cash").andExpect(status().isNoContent());
+		move(approver, "payments", payment, satara, office, "Branch stopped cash").andExpect(status().isNoContent());
+		as(approver, get(CASH + "/{id}/book", satara)).andExpect(jsonPath("$.position.stranded").value(0));
+		position("1000.00", "0.00", "1000.00");
+		as(payer, post("/api/v1/admin/finance-tasks/{id}", withdrawal), paid).andExpect(status().isOk());
+		confirm(checker, payment, "OFFICE-" + payment).andExpect(status().isOk());
+		reconciles();
+	}
+
+	@Test
+	void aBranchWithWaitingCashIsNotDeactivated() throws Exception {
+		cashPayment(investor);
+		as(admin, post("/api/v1/admin/branches/{id}/deactivate", satara), "").andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message").value(containsString("waits at this branch")));
+	}
+
+	private String openBranch(String name) throws Exception {
+		String id = BranchIntegrationTest.createBranch(mvc, admin, name);
+		as(approver, put(CASH + "/{id}/settings", id),
+				"{\"limit\":200000,\"investorDailyLimit\":200000,\"collections\":true,\"payouts\":true}").andExpect(status().isNoContent());
+		return id;
+	}
+
+	private ResultActions move(Account actor, String what, String id, String from, String to, String reason) throws Exception {
+		return as(actor, post(CASH + "/{b}/desk/" + what + "/{id}/move", from, id),
+				"{\"branchId\":\"%s\",\"reason\":\"%s\"}".formatted(to, reason));
+	}
+
 	private ResultActions report(Account viewer, String key, String branch) throws Exception {
 		return as(viewer, get("/api/v1/admin/analytics/reports/" + key).param("branch", branch));
 	}
@@ -293,12 +394,12 @@ class CashDeskIntegrationTest {
 		settings("200000", "200000", false, false).andExpect(status().isNoContent());
 		String payment = cashPayment(investor);
 		as(clerk, get(CASH + "/{id}/desk", satara)).andExpect(jsonPath("$", hasSize(0)));
-		take(clerk, payment, "50000").andExpect(status().isUnprocessableContent());
+		take(clerk, payment, "50000").andExpect(status().isNotFound());
 		api.takePayment(payment, checker);
 		confirm(checker, payment, "RC-" + payment).andExpect(status().isOk());
 		assertThat(posted("DEPOSIT_RECEIVED", payment)).contains("DEPOSITS_RECEIVED D 50000");
 		String withdrawal = cashWithdrawal(investor, "600");
-		pay(clerk, withdrawal).andExpect(status().isUnprocessableContent());
+		pay(clerk, withdrawal).andExpect(status().isNotFound());
 		api.takeFinanceTask(withdrawal, payer);
 		as(payer, post("/api/v1/admin/finance-tasks/{id}", withdrawal), "{\"outcome\":\"PAID\",\"reference\":\"C-%s\"}".formatted(withdrawal))
 			.andExpect(status().isOk());

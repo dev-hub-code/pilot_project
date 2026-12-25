@@ -75,15 +75,12 @@ public class CashBook {
 				branchId);
 	}
 
-	/** What the branch still has to hand to investors: approved cash payouts, when it pays them, and cash to give back. */
+	/** What the branch still has to hand to investors: approved cash payouts, and cash to give back. */
 	@Transactional(readOnly = true)
 	public Money owed(UUID branchId) {
 		return amount("""
 				SELECT coalesce((SELECT sum(w.net_amount) FROM withdrawals w
-				                 JOIN investor_branches ib ON ib.user_id = w.user_id AND ib.to_at IS NULL
-				                 JOIN branches b ON b.id = ib.branch_id AND b.cash_payouts
-				                 WHERE b.id = branch.id AND w.payout_method = 'OFFICE_CASH'
-				                   AND w.status IN ('APPROVED', 'BATCHED', 'PROCESSING')), 0)
+				                 WHERE w.payout_branch_id = branch.id AND w.status IN ('APPROVED', 'BATCHED', 'PROCESSING')), 0)
 				     + coalesce((SELECT sum(p.amount) FROM payments p
 				                 WHERE p.cash_branch_id = branch.id AND p.status = 'REFUND_REQUIRED'), 0)
 				FROM branches branch WHERE branch.id = ?""", branchId);
@@ -126,6 +123,17 @@ public class CashBook {
 				branchId);
 	}
 
+	/**
+	 * What the branch can really hand over: the book, less cash counted as missing that nobody has settled yet. Extra cash
+	 * found counts only once Head Office has settled it. Call {@link #lock} first when deciding anything on it.
+	 */
+	@Transactional(readOnly = true)
+	public Money usable(UUID branchId) {
+		Money unsettled = unsettled(branchId);
+		Money onHand = onHand(branchId);
+		return unsettled.isNegative() ? onHand.plus(unsettled) : onHand;
+	}
+
 	/** Adds a line to today's book, for a movement or for cash of an investor. The caller holds the {@link #lock}. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void add(UUID branchId, Kind kind, boolean cashIn, Money amount, String reference, String particulars,
@@ -139,6 +147,13 @@ public class CashBook {
 		if (overdue != null) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
 					"The branch must first close its cash book for " + DAY.format(overdue));
+		}
+		if (!cashIn) {
+			Money usable = usable(branchId);
+			if (amount.isGreaterThan(usable)) {
+				throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "The branch has only " + usable.display()
+						+ " in cash" + (usable.equals(onHand(branchId)) ? "" : ", less what was counted as missing"));
+			}
 		}
 		insert(branchId, today(), kind, cashIn, amount, reference, particulars, sourceId, actorId);
 	}

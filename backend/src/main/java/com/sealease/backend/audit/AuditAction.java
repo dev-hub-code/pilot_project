@@ -174,6 +174,8 @@ public enum AuditAction {
 	INVESTOR_CASH_RECEIVED,
 	INVESTOR_CASH_PAID,
 	INVESTOR_CASH_REFUNDED,
+	/** Head Office sent a waiting cash order or payout to another branch. */
+	INVESTOR_CASH_MOVED,
 	PAYMENT_REFUND_AUTHORIZED,
 	WITHDRAWAL_REQUESTED,
 	WITHDRAWAL_CANCELLED,

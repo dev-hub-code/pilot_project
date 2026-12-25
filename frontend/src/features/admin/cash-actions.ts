@@ -136,6 +136,25 @@ export async function cashDeskAction(branchId: string, kind: DeskKind, itemId: s
   redirect(`/platform/branch-cash/desk?branch=${encodeURIComponent(branchId)}&done=${encodeURIComponent(record.reference)}`);
 }
 
+/** Head Office has another branch take or pay an investor's waiting cash. */
+export async function moveCashAction(branchId: string, kind: DeskKind, itemId: string, _p: FormState, formData: FormData): Promise<FormState> {
+  const v = values(formData);
+  const fieldErrors: Record<string, string> = {};
+  if (!v.branchId) fieldErrors.branchId = "Choose the branch";
+  if (!v.reason) fieldErrors.reason = "Give a reason";
+  if (Object.keys(fieldErrors).length > 0) return { fieldErrors, values: v };
+  const what = kind === "INVESTOR_IN" ? "payments" : "withdrawals";
+  try {
+    await authFetch(`${API}/${encodeURIComponent(branchId)}/desk/${what}/${encodeURIComponent(itemId)}/move`, {
+      method: "POST", json: { branchId: v.branchId, reason: v.reason },
+    });
+  } catch (error) {
+    return failureState(error, v);
+  }
+  refresh();
+  redirect(`/platform/branch-cash/desk?branch=${encodeURIComponent(branchId)}&moved=1`);
+}
+
 /** Closes the branch's day with the notes counted; the backend refuses it if the book moved on since `expected` was shown. */
 export async function closeDayAction(branchId: string, day: string, expected: string, _p: FormState, formData: FormData): Promise<FormState> {
   const v = values(formData);

@@ -296,13 +296,11 @@ public class PayoutBatchService {
 		closeIfDone(batch);
 	}
 
-	/** Cash is paid where it is: when the investor's branch pays it, nobody else can mark it paid. */
+	/** Cash is paid where it is: when a branch pays it, nobody else can mark it paid. */
 	private void requireNotPaidByBranch(Withdrawal withdrawal) {
-		if (withdrawal.isOfficeCash()) {
-			cashBranches.paying(withdrawal.getUserId()).ifPresent(branch -> {
-				throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, branch.name()
-						+ " pays this in cash and records it there");
-			});
+		if (withdrawal.getPayoutBranchId() != null) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, cashBranches.name(withdrawal.getPayoutBranchId())
+					+ " pays this in cash and records it there");
 		}
 	}
 
@@ -461,7 +459,7 @@ public class PayoutBatchService {
 		if (withdrawal.getStatus() != WithdrawalStatus.PROCESSING || batch.getStatus() != BatchStatus.SENT) {
 			return false;
 		}
-		if (paid && withdrawal.isOfficeCash() && cashBranches.paying(withdrawal.getUserId()).isPresent()) {
+		if (paid && withdrawal.getPayoutBranchId() != null) {
 			return false; // Only the branch that hands the cash over knows it was paid.
 		}
 		if (paid && paidWithReference(withdrawal, providerReference) != null) {

@@ -1,5 +1,6 @@
 package com.sealease.backend.withdrawal.service;
 
+import com.sealease.backend.branch.service.InvestorCashBranches;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
@@ -96,13 +97,15 @@ public class WithdrawalRunService {
 	private final DemoAccountService demos;
 	private final ReferralSchemeService schemes;
 	private final WithdrawalHistory history;
+	private final InvestorCashBranches cashBranches;
 	private final Clock clock;
 
 	public WithdrawalRunService(JdbcTemplate jdbc, WithdrawalRepository withdrawals, WithdrawalService withdrawalService,
 			PayoutBatchService batches, BankAccountService bankAccounts, UserAccountService accounts,
 			UserProfileService profiles, LedgerService ledger, AuditService audit, ReferralPayoutModeService referralModes,
 			WithdrawalSettingsService settings, MoneyProperties money, JsonMapper json, DemoAccountService demos,
-			ReferralSchemeService schemes, WithdrawalHistory history, Clock clock) {
+			ReferralSchemeService schemes, WithdrawalHistory history, InvestorCashBranches cashBranches, Clock clock) {
+		this.cashBranches = cashBranches;
 		this.history = history;
 		this.jdbc = jdbc;
 		this.withdrawals = withdrawals;
@@ -374,7 +377,7 @@ public class WithdrawalRunService {
 		Withdrawal withdrawal = withdrawals.saveAndFlush(method == WithdrawalPayoutMethod.BANK_TRANSFER
 				? Withdrawal.scheduled(runId, reference, userId, amount, key, balance, account.orElseThrow().id(),
 						account.get().holderName(), account.get().bankName(), account.get().last4())
-				: Withdrawal.scheduledCash(runId, reference, userId, amount, key, balance));
+				: Withdrawal.scheduledCash(runId, reference, userId, amount, key, balance).paidAt(cashBranch(userId)));
 		ledger.post(TransactionType.WITHDRAWAL_RESERVE, withdrawal.getId().toString(),
 				balanceLabel(balance) + " withdrawal " + withdrawal.getReference() + " in run " + run, null,
 				List.of(Posting.debit(balance.account(), userId, amount),
@@ -456,6 +459,11 @@ public class WithdrawalRunService {
 					rs.getTimestamp("decided_at") == null ? null : rs.getTimestamp("decided_at").toInstant(),
 					rs.getString("decision_reason"));
 		};
+	}
+
+	/** Who hands over a new cash withdrawal; null when Head Office does, at the office. */
+	private UUID cashBranch(UUID userId) {
+		return cashBranches.paying(userId).map(InvestorCashBranches.CashBranch::id).orElse(null);
 	}
 
 }

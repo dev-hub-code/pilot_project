@@ -1,6 +1,7 @@
 package com.sealease.backend.dashboard;
 
 import com.sealease.backend.branch.service.BranchAccess;
+import com.sealease.backend.branch.service.InvestorCashBranches;
 import com.sealease.backend.branchcash.BranchDayService;
 import com.sealease.backend.branchcash.CashBook;
 import com.sealease.backend.common.money.Money;
@@ -291,12 +292,15 @@ public class DashboardController {
 					: task("branch-over-limit", "Branches over their cash limit", true, "/platform/branch-cash", null, me,
 							over + " AND b.id = ANY (?)", (Object) own));
 		}
+		if (approves) {
+			tasks.add(task("branch-cash-stranded", "Branches with cash waiting that they no longer handle", true, "/platform/branch-cash",
+					null, me, "branches b WHERE " + InvestorCashBranches.STRANDED + " > 0"));
+		}
 		if (serves) {
 			String desk = "/platform/branch-cash/desk";
 			tasks.add(task("cash-desk-pay", "Approved cash to pay investors", false, desk, null, me, """
-					withdrawals w JOIN investor_branches ib ON ib.user_id = w.user_id AND ib.to_at IS NULL
-					JOIN branches b ON b.id = ib.branch_id AND b.cash_payouts
-					WHERE w.payout_method = 'OFFICE_CASH' AND b.id = ANY (?)
+					withdrawals w JOIN branches b ON b.id = w.payout_branch_id AND b.active AND b.cash_payouts
+					WHERE b.id = ANY (?)
 					  AND (w.status = 'PROCESSING' OR (w.status = 'APPROVED' AND w.origin = 'REQUESTED'))""", (Object) own));
 			tasks.add(task("cash-desk-refund", "Cash to hand back to investors", false, desk, null, me,
 					"payments WHERE status = 'REFUND_REQUIRED' AND refund_authorized_by <> ? AND cash_branch_id = ANY (?)", me, own));

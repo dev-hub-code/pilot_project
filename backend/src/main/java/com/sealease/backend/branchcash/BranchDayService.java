@@ -83,9 +83,7 @@ public class BranchDayService {
 				                 ORDER BY seq DESC LIMIT 1), 0) AS balance,
 				       coalesce((SELECT sum(p.amount) FROM payments p WHERE p.cash_branch_id = b.id AND p.status = 'PENDING'), 0) AS to_approve,
 				       coalesce((SELECT sum(w.net_amount) FROM withdrawals w
-				                 JOIN investor_branches ib ON ib.user_id = w.user_id AND ib.to_at IS NULL
-				                 WHERE ib.branch_id = b.id AND w.payout_method = 'OFFICE_CASH'
-				                   AND w.status IN ('APPROVED', 'BATCHED', 'PROCESSING')), 0) AS to_deliver,
+				                 WHERE w.payout_branch_id = b.id AND w.status IN ('APPROVED', 'BATCHED', 'PROCESSING')), 0) AS to_deliver,
 				       coalesce((SELECT sum(difference) FROM branch_day_closings u WHERE u.branch_id = b.id AND u.status = 'SUBMITTED'), 0) AS unsettled
 				FROM branches b
 				LEFT JOIN branch_day_closings c ON c.branch_id = b.id AND c.day = ? AND c.status <> 'REOPENED'

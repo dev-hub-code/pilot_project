@@ -57,7 +57,9 @@ export default async function CashBookPage({ params, searchParams }: PageProps<"
       {Number(p.free.amount) < 0 && <Notice tone="warning">This branch has less cash than it must pay out. Ask Head Office for cash.</Notice>}
       {p.closingOverdue && <Notice tone="warning">{formatDate(p.closingDay!)} is not closed. No cash can be recorded until it is.</Notice>}
       {!p.closingDay && <Notice>Today is closed. Cash can be recorded again tomorrow, or when Head Office reopens it.</Notice>}
-      {Number(p.unsettled.amount) !== 0 && <Notice tone="warning">Counted differences not settled yet: {formatMoney(p.unsettled)}.</Notice>}
+      {Number(p.unsettled.amount) !== 0 && <Notice tone="warning">Counted differences not settled yet: {formatMoney(p.unsettled)}.{Number(p.unsettled.amount) < 0 && " The missing cash cannot be used until Head Office settles it."}</Notice>}
+      {p.stranded > 0 && <Notice tone="warning">{p.stranded === 1 ? "1 payment or withdrawal is" : `${p.stranded} payments or withdrawals are`} stuck here: the branch no longer handles that cash.{" "}
+        <Link href={`/platform/branch-cash/desk?branch=${p.branchId}`} className="font-medium underline">{mayChangeSettings ? "Move them to another branch" : "See them"}</Link></Notice>}
       <StatGrid label="Cash now" stats={[
         { label: "Free to use", value: formatMoney(p.free) },
         { label: "Holds", value: formatMoney(p.onHand), note: Number(p.reserved.amount) > 0 ? `${formatMoney(p.reserved)} approved to leave` : undefined },
@@ -67,7 +69,7 @@ export default async function CashBookPage({ params, searchParams }: PageProps<"
       <p className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
         {p.closes && p.closingDay && <Link href={`${path}/close`} className="font-medium text-gold-text hover:underline">Close {p.closingOverdue ? formatDate(p.closingDay) : "the day"} →</Link>}
         <Link href={`/platform/branch-cash/closings?view=all&branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">Daily closings →</Link>
-        {(p.collections || p.payouts || Number(p.owed.amount) > 0) && <Link href={`/platform/branch-cash/desk?branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">Cash desk →</Link>}
+        {(p.collections || p.payouts || p.stranded > 0 || p.headOffice || Number(p.owed.amount) > 0) && <Link href={`/platform/branch-cash/desk?branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">Cash desk →</Link>}
         <Link href={`/platform/branch-cash/movements?branch=${p.branchId}`} className="font-medium text-gold-text hover:underline">
           {p.openMovements === 0 ? "Cash movements" : `${p.openMovements} open cash ${p.openMovements === 1 ? "movement" : "movements"}`} →
         </Link>

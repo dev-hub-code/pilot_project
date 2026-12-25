@@ -490,9 +490,15 @@ cash one sent, and opening another branch's book are all refused.
    for the refund on the order, a second person approves it, and only then can the desk hand the cash back.
 6. An approved cash withdrawal appears under **To pay**. The Branch Finance Executive checks identity, pays it and prints
    the `CP-` receipt.
-7. **Reconciliation → Branch cash** agrees.
+7. While another cash order and an approved cash withdrawal wait, move the investor to a second branch. Both stay on the
+   first branch's desk and still count under **Owed to investors**; only what the investor starts after that goes to the second.
+8. The Finance Manager switches off **Pays its investors in cash**. The withdrawal stays on the desk, blocked, and the Finance
+   Manager's **Today** and the branch's page warn about it. On **Cash Desk** they choose **Move to another branch…** with a
+   reason, and the second branch can pay it. The audit log shows who moved it, from where to where, and why.
+9. **Reconciliation → Branch cash** agrees.
 
-**Negative checks:** taking a different amount, going over the investor's daily limit, paying more than the branch has,
+**Negative checks:** moving cash without a reason, moving it to a branch that does not handle it, moving it as a branch
+employee, moving it after it was paid, deactivating a branch where investors' cash waits, taking a different amount, going over the investor's daily limit, paying more than the branch has,
 confirming cash one took, handing back cash before the refund is approved, marking a branch's payout paid from Head
 Office, and serving another branch's investor are all refused.
 
@@ -503,7 +509,8 @@ Office, and serving another branch's investor are all refused.
 2. When it agrees they close the day. From then on nobody can record cash at the branch that day.
 3. An Accounts Executive opens **Daily Closing** and accepts it.
 4. On another day the count is ₹500 short. The branch must say why. The book does not change, and the difference shows on
-   the branch's page until the Finance Manager chooses **Settle difference**, which records a correction.
+   the branch's page until the Finance Manager chooses **Settle difference**, which records a correction. Until then the
+   missing ₹500 is taken off **Free to use**, and nobody can spend, send or pay it out.
 5. The Finance Manager can reopen the latest closing while no cash has moved since. The branch then counts again.
 
 6. A day without cash is closed too, holidays included: the next morning the branch counts and closes each missed day in turn.

@@ -268,6 +268,9 @@ public class PaymentService {
 		if (opened.virtualAccount() != null) {
 			created.recordVirtualAccount(opened.virtualAccount());
 		}
+		if (method == PaymentMethod.OFFICE_CASH) {
+			created.collectAt(cashBranches.collecting(userId).map(InvestorCashBranches.CashBranch::id).orElse(null));
+		}
 		Payment payment = payments.saveAndFlush(created);
 		if (holdUntil != null) {
 			order = orders.holdForVerification(orderId, holdUntil);
@@ -491,7 +494,7 @@ public class PaymentService {
 		if (locked.getStatus() != PaymentStatus.PENDING) {
 			throw new BusinessException(ErrorCode.CONFLICT, "This payment is already " + humanize(locked.getStatus()));
 		}
-		if (locked.isCashAtBranch() || (locked.getReceiptNumber() == null && cashBranches.collecting(userId).isPresent())) {
+		if (locked.isCashAtBranch() || (locked.getReceiptNumber() == null && locked.getCollectBranchId() != null)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
 					"Your branch records your cash and its receipt itself; there is nothing to enter");
 		}
@@ -664,9 +667,9 @@ public class PaymentService {
 		}
 		requireNotTheCashTaker(actorId, locked);
 		if (locked.getMethod() == PaymentMethod.OFFICE_CASH && locked.getReceiptNumber() == null
-				&& cashBranches.collecting(locked.getUserId()).isPresent()) {
+				&& locked.getCollectBranchId() != null) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
-					"The investor's branch has not recorded this cash yet");
+					cashBranches.name(locked.getCollectBranchId()) + " has not recorded this cash yet");
 		}
 		// A cancelled payment is confirmed only for money that arrived late; not while the order's live payment (the one
 		// that replaced it) is still pending.
@@ -947,7 +950,8 @@ public class PaymentService {
 			List<CompanyBankAccountResponse> activeAccounts) {
 		OfficeCashInstructions officeCash = null;
 		if (payment.getMethod() == PaymentMethod.OFFICE_CASH && payment.getStatus() == PaymentStatus.PENDING) {
-			InvestorCashBranches.CashBranch branch = cashBranches.collecting(payment.getUserId()).orElse(null);
+			InvestorCashBranches.CashBranch branch = payment.getCollectBranchId() == null ? null
+					: cashBranches.taking(payment.getCollectBranchId());
 			officeCash = new OfficeCashInstructions(payment.getProviderReference(), MoneyResponse.from(payment.amount()),
 					branch == null ? office.address() : branch.address(), office.hours(),
 					payment.getCreatedAt().plus(office.holdWindow()), branch == null ? null : branch.name());

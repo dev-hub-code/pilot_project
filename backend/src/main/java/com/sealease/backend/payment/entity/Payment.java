@@ -91,6 +91,13 @@ public class Payment extends BaseEntity {
 	@Column(name = "receipt_submitted_at")
 	private Instant receiptSubmittedAt;
 
+	/**
+	 * The branch the investor brings the cash to, fixed when they choose cash; null for the office's own procedure. Changed
+	 * only by {@code CashDeskService.move}.
+	 */
+	@Column(name = "collect_branch_id", updatable = false)
+	private UUID collectBranchId;
+
 	/** The branch that took this payment's cash, and who took it; null for any other payment. */
 	@Column(name = "cash_branch_id")
 	private UUID cashBranchId;
@@ -210,6 +217,15 @@ public class Payment extends BaseEntity {
 		submitReceipt(receiptNumber, now);
 		this.cashBranchId = branchId;
 		this.cashReceivedBy = receivedBy;
+	}
+
+	/** Sets where the cash is brought, before it is first saved. */
+	public void collectAt(UUID branchId) {
+		this.collectBranchId = branchId;
+	}
+
+	public UUID getCollectBranchId() {
+		return collectBranchId;
 	}
 
 	/** Whether a branch holds this payment's cash. */

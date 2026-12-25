@@ -8,7 +8,7 @@ export type CashIdentity = "PAN" | "AADHAAR" | "PASSPORT" | "DRIVING_LICENCE" | 
 export type CashStatus = "REQUESTED" | "APPROVED" | "IN_TRANSIT" | "MISMATCH" | "COMPLETED" | "RETURNED" | "REJECTED" | "CANCELLED";
 export type CashAction = "APPROVE" | "REJECT" | "CANCEL" | "SEND" | "PAY" | "COUNT" | "CONFIRM" | "RESOLVE";
 
-/** A branch's cash now; `free` is what is not promised to anything yet, below zero when the branch is short. */
+/** A branch's cash now; `free` is what is not promised to anything yet nor counted as missing, below zero when the branch is short. */
 export interface CashPosition {
   branchId: string;
   branch: string;
@@ -38,6 +38,8 @@ export interface CashPosition {
   closes: boolean;
   /** The viewer takes and pays investors' cash here. */
   serves: boolean;
+  /** Investors' cash orders and payouts waiting here though the branch no longer does them; Head Office moves them. */
+  stranded: number;
 }
 
 export interface CashBook {

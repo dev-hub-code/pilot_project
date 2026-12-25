@@ -90,7 +90,7 @@ public class WithdrawalService {
 	}
 
 	public WithdrawalPolicy policy(UUID userId) {
-		String address = cashBranches.paying(userId).map(b -> b.name() + "\n" + b.address()).orElse(office.address());
+		String address = cashBranches.collectionPoint(userId).map(b -> b.name() + "\n" + b.address()).orElse(office.address());
 		return new WithdrawalPolicy(settings.minimumAmount(), address, office.hours());
 	}
 

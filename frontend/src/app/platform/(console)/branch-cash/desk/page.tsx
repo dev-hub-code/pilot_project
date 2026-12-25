@@ -6,10 +6,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
-import { CashDeskForm } from "@/features/admin/cash-forms";
+import { CashDeskForm, MoveCashForm } from "@/features/admin/cash-forms";
 import { CASH_KIND, IDENTITY_LABEL } from "@/features/admin/cash-labels";
 import { Permission } from "@/lib/permissions";
-import { authFetch } from "@/lib/server/auth/session";
+import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { PageResponse } from "@/types/api";
 import type { CashPosition, DeskItem, DeskKind, DeskRecord } from "@/types/branch-cash";
 import { formatDate, formatDateTime } from "@/utils/format";
@@ -27,6 +27,7 @@ const SECTIONS: { kind: DeskKind; title: string; from: string }[] = [
 export default async function CashDeskPage({ searchParams }: PageProps<"/platform/branch-cash/desk">) {
   const denied = await deniedUnless(Permission.BRANCH_CASH_VIEW);
   if (denied) return denied;
+  const mayMove = (await requireStaff()).permissions.includes(Permission.BRANCH_CASH_APPROVE);
   const params = await searchParams;
   const text = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, 100) : "");
   const q = text(params.q);
@@ -49,6 +50,13 @@ export default async function CashDeskPage({ searchParams }: PageProps<"/platfor
   ]);
   const done = records.content.find((r) => r.reference === params.done);
   const off = !branch.collections && !branch.payouts;
+  /** The branches that do this. Head Office can always: with its own desk off, finance records it at the office. */
+  const targets = (kind: DeskKind) => positions
+    .filter((p) => {
+      const does = p.active && (kind === "INVESTOR_IN" ? p.collections : p.payouts);
+      return p === branch ? p.headOffice && !does : p.headOffice || does;
+    })
+    .map((p) => ({ value: p.branchId, label: p === branch ? `${p.branch}, recorded by finance` : p.branch }));
   return (
     <div className="space-y-6">
       <PageHeader title="Cash desk" description={`${branch.branch}. ${formatMoney(branch.onHand)} in the cash book.`} />
@@ -68,10 +76,13 @@ export default async function CashDeskPage({ searchParams }: PageProps<"/platfor
           <a href={`/platform/branch-cash/desk/${done.id}/receipt`} className="font-medium underline">Print receipt {done.reference}</a>
         </Notice>
       )}
+      {params.moved === "1" && <Notice>Moved. Tell the investor which branch to go to.</Notice>}
+      {branch.stranded > 0 && <Notice tone="warning">{branch.stranded === 1 ? "1 payment or withdrawal is" : `${branch.stranded} payments or withdrawals are`} stuck here: this branch no longer handles that cash.{" "}
+        {mayMove ? "Move each to another branch below." : "Head Office must move them to another branch."}</Notice>}
       {branch.closingOverdue && <Notice tone="warning">{formatDate(branch.closingDay!)} is not closed. It must be closed before any cash is recorded.{" "}
         {branch.closes && <Link href={`/platform/branch-cash/${branch.branchId}/close`} className="font-medium underline">Count and close it</Link>}</Notice>}
       {!branch.closingDay && <Notice tone="warning">Today is closed. No more cash can be recorded today.</Notice>}
-      {off && <Notice>Head Office has not switched on investors&apos; cash for this branch.</Notice>}
+      {off && branch.stranded === 0 && <Notice>Head Office has not switched on investors&apos; cash for this branch.</Notice>}
       {(!off || items.length > 0) && <>
         <form action="/platform/branch-cash/desk" role="search" className="flex w-full items-center gap-2 rounded-xl border border-border bg-surface p-1 shadow-sm focus-within:border-gold sm:max-w-md">
           <input type="hidden" name="branch" value={branch.branchId} />
@@ -97,9 +108,10 @@ export default async function CashDeskPage({ searchParams }: PageProps<"/platfor
                       </div>
                       <p className="text-lg font-semibold tabular-nums">{formatMoney(i.amount)}</p>
                     </div>
-                    {(i.blocked || branch.serves) && (
+                    {(i.blocked || branch.serves || mayMove) && (
                       <div className="mt-3 border-t border-border pt-3">
-                        {i.blocked ? <p className="text-sm text-amber-800 dark:text-amber-200">{i.blocked}</p> : <CashDeskForm branchId={branch.branchId} item={i} />}
+                        {i.blocked ? <p className="text-sm text-amber-800 dark:text-amber-200">{i.blocked}</p> : branch.serves && <CashDeskForm branchId={branch.branchId} item={i} />}
+                        {mayMove && kind !== "INVESTOR_REFUND" && <MoveCashForm branchId={branch.branchId} item={i} targets={targets(kind)} />}
                       </div>
                     )}
                   </li>

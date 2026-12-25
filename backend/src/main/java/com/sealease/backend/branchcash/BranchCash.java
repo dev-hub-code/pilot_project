@@ -80,18 +80,19 @@ public final class BranchCash {
 	 *
 	 * @param reserved approved to leave the branch, and still there
 	 * @param owed     approved payouts its investors have not collected, and cash to hand back to them
-	 * @param free     {@code onHand} less both; negative when the branch is short
+	 * @param free     {@code onHand} less both and less unsettled missing cash; negative when the branch is short
 	 * @param closingDay     the day to close next; null once today is closed
 	 * @param closingOverdue that day is before today, and no cash moves until it is closed
 	 * @param unsettled      counted differences nobody settled yet, below zero when cash is missing
 	 * @param serves   the viewer takes and pays investors' cash here
 	 * @param closes   the viewer counts the cash and closes the day here
+	 * @param stranded investors' cash orders and payouts that wait here though the branch no longer does them
 	 */
 	public record Position(UUID branchId, String branch, boolean headOffice, boolean active, MoneyResponse onHand,
 			MoneyResponse reserved, MoneyResponse owed, MoneyResponse free, MoneyResponse arriving, MoneyResponse limit,
 			boolean overLimit, boolean collections, boolean payouts, MoneyResponse investorDailyLimit, long openMovements,
 			LocalDate closingDay, boolean closingOverdue, MoneyResponse unsettled,
-			boolean operates, boolean serves, boolean closes) {
+			boolean operates, boolean serves, boolean closes, long stranded) {
 	}
 
 	/** One day of a branch's cash book. */
@@ -187,6 +188,10 @@ public final class BranchCash {
 	 */
 	public record DeskItem(Kind kind, UUID id, String reference, String document, UUID investorId, String investorCode,
 			String investor, MoneyResponse amount, Instant since, String blocked) {
+	}
+
+	/** Head Office sends a waiting cash order or payout to another branch. */
+	public record MoveRequest(@NotNull UUID branchId, @NotBlank @Size(max = 500) String reason) {
 	}
 
 	/** Cash that changed hands with an investor. */
