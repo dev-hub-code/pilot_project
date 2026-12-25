@@ -1,5 +1,5 @@
 import type { StatusTone } from "@/components/ui/status-badge";
-import type { BatchStatus, WithdrawalKind, WithdrawalPayoutMethod, WithdrawalStatus } from "@/types/withdrawal";
+import type { BatchStatus, WithdrawalKind, WithdrawalPayoutMethod, WithdrawalRunStatus, WithdrawalStatus } from "@/types/withdrawal";
 
 export const WITHDRAWAL_KIND_LABEL: Record<WithdrawalKind, string> = { RENT: "Returns", REFERRAL: "Referral" };
 
@@ -53,6 +53,18 @@ export const WITHDRAWAL_TONE: Record<WithdrawalStatus, StatusTone> = {
   RETURNED: "neutral",
   REJECTED: "danger",
   CANCELLED: "neutral",
+};
+
+export const RUN_STATUS_LABEL: Record<WithdrawalRunStatus, string> = {
+  PENDING_APPROVAL: "Waiting for approval",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+};
+
+export const RUN_TONE: Record<WithdrawalRunStatus, StatusTone> = {
+  PENDING_APPROVAL: "warning",
+  APPROVED: "success",
+  REJECTED: "danger",
 };
 
 export const BATCH_TONE: Record<BatchStatus, StatusTone> = {

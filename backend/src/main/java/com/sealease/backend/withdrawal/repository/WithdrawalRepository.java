@@ -37,6 +37,13 @@ public interface WithdrawalRepository extends JpaRepository<Withdrawal, UUID>, J
 
 	List<Withdrawal> findByBatchIdOrderByCreatedAtAscIdAsc(UUID batchId);
 
+	/** A payout run's withdrawals, locked in id order. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select w from Withdrawal w where w.runId = :runId order by w.id")
+	List<Withdrawal> lockRunItems(@Param("runId") UUID runId);
+
+	List<Withdrawal> findByRunIdOrderByReference(UUID runId);
+
 	Optional<Withdrawal> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
 
 	/** One withdrawal may be in progress per investor, currency and earnings balance; an early exit's settlement aside. */

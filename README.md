@@ -561,6 +561,10 @@ cash at the office (from the withdrawal day) ──finance makes it in front of 
   network investor's choice on request. A change applies to withdrawals made from then on.
 - **Runs are for network investors.** Online investors are left out of every run, and not listed as skipped: they request
   their own withdrawals.
+- **Runs need a second person (V62).** A run holds the money but pays nothing until someone other than who made it, with
+  `WITHDRAWAL_APPROVE`, approves it (`POST /api/v1/admin/withdrawal-runs/{id}/approve`, or `/reject` with a reason, which
+  puts every amount back). One approval covers the whole run, whatever its size. Whoever approved it pays none of it.
+- **Cash is whole rupees.** A run pays cash rounded down to the rupee; the paise stay in the wallet.
 - **Monthly runs.** `app.withdrawals.schedule-interval` (hourly) makes each run once its file day has come; each month
   and kind runs once (`scheduled_withdrawal_runs`). The whole balance (at least `app.withdrawals.minimum-amount`) is
   withdrawn to the verified primary bank account. Skipped, with the reason kept: inactive or unverified accounts, no

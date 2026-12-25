@@ -66,13 +66,37 @@ export async function generateWithdrawalsAction(kind: WithdrawalKind): Promise<F
     return failureState(error);
   }
   refresh();
-  if (run.bankBatchId == null && run.cashBatchId == null) {
-    return { success: `No ${kind === "RENT" ? "rent" : "referral"} to withdraw this time${run.skipped.length > 0 ? `; ${run.skipped.length} investor(s) left out` : ""}.` };
+  if (run.id == null) {
+    return { success: `No ${kind === "RENT" ? "returns" : "referral commission"} to withdraw this time${run.skipped.length > 0 ? `; ${run.skipped.length} investor(s) left out` : ""}.` };
   }
   return {
-    success: `${run.reference}: ${run.bankInvestors} investor(s) on the bank sheet, ${run.cashInvestors} to collect cash at the office`
-      + `${run.skipped.length > 0 ? `; ${run.skipped.length} left out` : ""}.`,
+    success: `${run.reference}: ${run.bankInvestors} investor(s) by bank, ${run.cashInvestors} in cash`
+      + `${run.skipped.length > 0 ? `; ${run.skipped.length} left out` : ""}. It is paid once someone else approves it.`,
   };
+}
+
+/** Approves a payout run someone else made: finance can then pay it. */
+export async function approveRunAction(runId: string): Promise<FormState> {
+  try {
+    await authFetch(`/api/v1/admin/withdrawal-runs/${id(runId)}/approve`, { method: "POST" });
+  } catch (error) {
+    return failureState(error);
+  }
+  refresh();
+  return { success: "Approved. Finance can pay it now." };
+}
+
+/** Rejects a payout run someone else made: every amount goes back to its wallet. */
+export async function rejectRunAction(runId: string, _p: FormState, formData: FormData): Promise<FormState> {
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!reason) return { fieldErrors: { reason: "Say why this is rejected" } };
+  try {
+    await authFetch(`/api/v1/admin/withdrawal-runs/${id(runId)}/reject`, { method: "POST", json: { reason } });
+  } catch (error) {
+    return failureState(error);
+  }
+  refresh();
+  return { success: "Rejected. The money is back in the investors' wallets." };
 }
 
 /** A failed bank payment, settled: paid by hand (with the bank reference), or returned to the investor's balance. */

@@ -61,6 +61,10 @@ export interface Approval {
   decisionReason: string | null;
   transactionReference: string | null;
   createdAt: string;
+  /** Whose money it is. */
+  investor: { id: string; code: string; name: string };
+  createdByName: string;
+  decidedByName: string | null;
 }
 
 /** Work waiting that the viewer may do; {@code mine} of the count are already theirs. */

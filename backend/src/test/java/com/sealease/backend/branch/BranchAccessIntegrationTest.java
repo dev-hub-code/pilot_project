@@ -250,7 +250,7 @@ class BranchAccessIntegrationTest {
 				"[GET] /users/{userId}/overview", "[GET] /users/{userId}/notes", "[POST] /users/{userId}/notes",
 				"[GET] /users/{userId}/follow-ups", "[POST] /users/{userId}/follow-ups",
 				"[GET] /withdrawal-batches", "[GET] /withdrawal-batches/{batchId}", "[GET] /withdrawal-batches/{batchId}/files",
-				"[GET] /withdrawal-runs",
+				"[GET] /withdrawal-runs", "[GET] /withdrawal-runs/{runId}",
 				"[GET] /withdrawals", "[GET] /withdrawals/dashboard", "[GET] /withdrawals/{withdrawalId}",
 				"[GET] /withdrawals/{withdrawalId}/receipt", "[POST] /withdrawals/{withdrawalId}/notes");
 	}

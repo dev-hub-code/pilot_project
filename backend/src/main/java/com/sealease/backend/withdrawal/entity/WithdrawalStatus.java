@@ -15,8 +15,8 @@ import java.util.Set;
  *
  * <p>Payment: APPROVED → BATCHED (payment initiated: handed to the payout provider) → PROCESSING (with the bank,
  * awaiting confirmation) → PAID, or FAILED. A failed payment is held until finance resolves it: PAID (paid by hand,
- * with the bank reference) or RETURNED (back to the investor's wallet). Withdrawal runs and office withdrawals start
- * at APPROVED.
+ * with the bank reference) or RETURNED (back to the investor's wallet). Office withdrawals start at
+ * APPROVED. A withdrawal run's start at PENDING_APPROVAL and are approved or rejected together, with their run.
  *
  * <p>While open, the amount is held in "withdrawals in transit"; RETURNED, REJECTED and CANCELLED give it back.
  */

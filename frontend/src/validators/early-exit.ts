@@ -15,7 +15,7 @@ export const declineSchema = z.object({
 
 export const settlementOfferSchema = z.object({
   amount: z.string().trim()
-    .regex(/^\d+(\.\d{1,2})?$/, "Enter an amount in rupees, e.g. 45000 or 45000.50")
+    .regex(/^\d+(\.0{1,2})?$/, "Enter whole rupees, e.g. 45000: it may be paid in cash")
     .refine((v) => Number(v) >= 1, "The settlement amount must be at least ₹1"),
   note: z.string().trim().max(1000),
 });

@@ -153,8 +153,10 @@ class FinanceScopeIntegrationTest {
 			.andExpect(status().isCreated());
 		mvc.perform(post("/api/v1/admin/withdrawal-runs").param("kind", "RENT").header(HttpHeaders.AUTHORIZATION, finance.bearer()))
 			.andExpect(status().isForbidden());
-		mvc.perform(post("/api/v1/admin/withdrawal-runs").param("kind", "RENT").header(HttpHeaders.AUTHORIZATION, api.admin().bearer()))
-			.andExpect(status().isCreated());
+		String run = mvc.perform(post("/api/v1/admin/withdrawal-runs").param("kind", "RENT")
+				.header(HttpHeaders.AUTHORIZATION, api.admin().bearer()))
+			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		api.approveRun(run);
 		String task = jdbc.queryForObject("SELECT id::text FROM withdrawals WHERE user_id = ?::uuid", String.class, investor.id());
 
 		mvc.perform(get("/api/v1/admin/finance-tasks").param("size", "200")

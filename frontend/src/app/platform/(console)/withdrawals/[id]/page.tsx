@@ -37,9 +37,11 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
   const { withdrawal: w, investor, timeline, notes } = detail;
   const own = w.userId === session.userId;
   const cash = w.payoutMethod === "OFFICE_CASH";
-  const review = can(Permission.WITHDRAWAL_REVIEW) && !own;
-  const approve = can(Permission.WITHDRAWAL_APPROVE) && !own;
-  const reject = can(Permission.WITHDRAWAL_REJECT) && !own;
+  // Decided with its whole payout run, never on its own.
+  const inRun = w.origin === "SCHEDULED" && w.status === "PENDING_APPROVAL";
+  const review = can(Permission.WITHDRAWAL_REVIEW) && !own && !inRun;
+  const approve = can(Permission.WITHDRAWAL_APPROVE) && !own && !inRun;
+  const reject = can(Permission.WITHDRAWAL_REJECT) && !own && !inRun;
   const process = can(Permission.WITHDRAWAL_PROCESS) && !own;
   const mineToReview = w.reviewerId === session.userId;
   const approvedByMe = [w.firstApprovedBy, w.secondApprovedBy].includes(session.userId);
@@ -120,7 +122,12 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
         </div>
         <div className="space-y-3 lg:border-l lg:border-border lg:pl-6">
           <h2 className="font-semibold tracking-tight">Next step</h2>
-          {canTake ? (
+          {inRun ? (
+            <>
+              <p className="text-sm text-muted">Part of a payout run, which is approved or rejected as a whole.</p>
+              {(can(Permission.WITHDRAWAL_APPROVE) || can(Permission.WITHDRAWAL_PROCESS)) && <LinkButton href="/platform/withdrawals/runs">Open payout runs</LinkButton>}
+            </>
+          ) : canTake ? (
             <>
               <p className="text-sm text-muted">Take it to check the investor, the amounts and where it is paid. Nobody else can review it while you hold it.</p>
               <ActionButton action={withdrawalReviewAction.bind(null, w.id, "review")} label="Review" />

@@ -186,6 +186,7 @@ public class WithdrawalRequestService {
 			throw new BusinessException(ErrorCode.CONFLICT,
 					"This withdrawal pays your early exit settlement and cannot be cancelled");
 		}
+		withdrawal.requireNotAwaitingRun();
 		if (!WithdrawalStatus.IN_REVIEW.contains(withdrawal.getStatus())) {
 			throw new BusinessException(ErrorCode.CONFLICT,
 					"Only a withdrawal still being reviewed can be cancelled; this one is " + withdrawal.getStatus());

@@ -197,12 +197,14 @@ app:
       max-failed-attempts: ${AUTH_LOCKOUT_MAX_ATTEMPTS:5}
       lock-duration: ${AUTH_LOCKOUT_DURATION:15m}
     rate-limit:
+      # Per address: only failed sign-ins count, as an office or branch signs in from one address.
       login-per-ip: { requests: 20, window: 1m }
       login-per-email: { requests: 10, window: 15m }
-      register-per-ip: { requests: 5, window: 1h }
+      # A branch may register a day's investors from its own connection.
+      register-per-ip: { requests: 30, window: 1h }
       refresh-per-ip: { requests: 60, window: 1m }
       password-change-per-user: { requests: 10, window: 15m }
-      verification-email-per-ip: { requests: 10, window: 1h }
+      verification-email-per-ip: { requests: 30, window: 1h }
       verification-email-per-address: { requests: 3, window: 1h }
       verification-code-per-ip: { requests: 30, window: 15m }
       password-reset-per-ip: { requests: 10, window: 1h }

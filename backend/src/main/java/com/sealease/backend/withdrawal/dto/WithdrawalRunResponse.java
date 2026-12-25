@@ -17,11 +17,21 @@ import java.util.UUID;
  * @param cashBatchId    the batch paid in cash at the office; null when nobody is paid in cash
  * @param bankInvestors  investors on the bank sheet
  * @param cashInvestors  investors on the cash sheet
+ * @param status         PENDING_APPROVAL (no batches yet), APPROVED or REJECTED; null for a run that withdrew nothing
+ * @param triggeredByName who made it
  * @param skipped        investors with money to withdraw who were left out, how they would have been paid, and why
  */
 public record WithdrawalRunResponse(UUID id, String reference, WithdrawalKind kind, String currency, Instant runAt, UUID triggeredBy,
 		UUID bankBatchId, String bankBatchReference, int bankInvestors, MoneyResponse bankTotal,
-		UUID cashBatchId, String cashBatchReference, int cashInvestors, MoneyResponse cashTotal, List<Skipped> skipped) {
+		UUID cashBatchId, String cashBatchReference, int cashInvestors, MoneyResponse cashTotal, List<Skipped> skipped,
+		Status status, String triggeredByName, UUID decidedBy, String decidedByName, Instant decidedAt, String decisionReason) {
+
+	/** A run is paid only once someone other than who made it approves it. Stored by name. */
+	public enum Status {
+		PENDING_APPROVAL,
+		APPROVED,
+		REJECTED
+	}
 
 	/** @param userCode the investor's readable ID ("SL03500"), filled in when the run is read */
 	public record Skipped(UUID userId, String userCode, WithdrawalPayoutMethod payoutMethod, String reason) {

@@ -34,12 +34,17 @@ public final class ApprovalDtos {
 
 	public record ApprovalResponse(UUID id, ApprovalType type, ApprovalStatus status, String summary, String reason,
 			UUID createdBy, UUID assignedTo, UUID decidedBy, Instant decidedAt, String decisionReason,
-			String transactionReference, Instant createdAt) {
+			String transactionReference, Instant createdAt, Person investor, String createdByName, String decidedByName) {
 
-		public static ApprovalResponse from(ApprovalRequest a) {
+		/** @param code the readable ID, e.g. "SL03500" */
+		public record Person(UUID id, String code, String name) {
+		}
+
+		/** @param investor whose money it is */
+		public static ApprovalResponse from(ApprovalRequest a, Person investor, String createdByName, String decidedByName) {
 			return new ApprovalResponse(a.getId(), a.getType(), a.getStatus(), a.getSummary(), a.getReason(),
 					a.getCreatedBy(), a.getAssignedTo(), a.getDecidedBy(), a.getDecidedAt(), a.getDecisionReason(),
-					a.getTransactionReference(), a.getCreatedAt());
+					a.getTransactionReference(), a.getCreatedAt(), investor, createdByName, decidedByName);
 		}
 
 	}

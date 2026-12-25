@@ -1002,6 +1002,16 @@ public class PaymentService {
 		return payments.findKeysById(paymentId).orElseThrow(() -> new ResourceNotFoundException("Payment", paymentId));
 	}
 
+	/** Whose payment it is and what it was, for whoever decides on its refund. */
+	@Transactional(readOnly = true)
+	public RefundSubject refundSubject(UUID paymentId) {
+		Payment payment = load(paymentId);
+		return new RefundSubject(payment.getUserId(), payment.amount(), payment.getProviderReference());
+	}
+
+	public record RefundSubject(UUID userId, Money amount, String reference) {
+	}
+
 	private Payment load(UUID paymentId) {
 		return payments.findById(paymentId).orElseThrow(() -> new ResourceNotFoundException("Payment", paymentId));
 	}

@@ -12,11 +12,16 @@ import com.sealease.backend.audit.AuditService;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
+import com.sealease.backend.common.money.Money;
 import com.sealease.backend.ledger.dto.AdjustmentRequest;
+import com.sealease.backend.ledger.service.Direction;
+import com.sealease.backend.ledger.service.EarningsBalance;
 import com.sealease.backend.ledger.service.LedgerService;
 import com.sealease.backend.payment.dto.RefundRequest;
 import com.sealease.backend.payment.service.PaymentService;
 import com.sealease.backend.security.AuthenticatedUser;
+import com.sealease.backend.user.dto.UserAccount;
+import com.sealease.backend.user.service.UserAccountService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -24,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
+import java.util.Currency;
 import java.util.Map;
 import java.util.UUID;
 
@@ -41,16 +47,18 @@ public class ApprovalService {
 	private final ApprovalProperties properties;
 	private final LedgerService ledger;
 	private final PaymentService payments;
+	private final UserAccountService accounts;
 	private final JsonMapper json;
 	private final AuditService audit;
 	private final Clock clock;
 
 	public ApprovalService(ApprovalRequestRepository requests, ApprovalProperties properties, LedgerService ledger,
-			PaymentService payments, JsonMapper json, AuditService audit, Clock clock) {
+			PaymentService payments, UserAccountService accounts, JsonMapper json, AuditService audit, Clock clock) {
 		this.requests = requests;
 		this.properties = properties;
 		this.ledger = ledger;
 		this.payments = payments;
+		this.accounts = accounts;
 		this.json = json;
 		this.audit = audit;
 		this.clock = clock;
@@ -67,12 +75,12 @@ public class ApprovalService {
 	@Transactional(readOnly = true)
 	public Page<ApprovalResponse> list(ApprovalStatus status, Pageable pageable) {
 		return (status == null ? requests.findAll(pageable) : requests.findByStatus(status, pageable))
-			.map(ApprovalResponse::from);
+			.map(this::view);
 	}
 
 	@Transactional(readOnly = true)
 	public ApprovalResponse get(UUID id) {
-		return ApprovalResponse.from(load(id));
+		return view(load(id));
 	}
 
 	@Transactional
@@ -86,7 +94,7 @@ public class ApprovalService {
 				request.reason().strip(), payload, maker.userId(), request.assignedTo()));
 		audit.record(AuditRecord.of(maker.userId(), AuditAction.APPROVAL_REQUESTED, ENTITY, saved.getId())
 			.withNewValue(Map.of("type", saved.getType(), "summary", saved.getSummary())));
-		return ApprovalResponse.from(saved);
+		return view(saved);
 	}
 
 	@Transactional
@@ -97,7 +105,7 @@ public class ApprovalService {
 		requests.flush();
 		audit.record(AuditRecord.of(checker.userId(), AuditAction.APPROVAL_APPROVED, ENTITY, id)
 			.withNewValue(Map.of("type", request.getType(), "reference", reference, "maker", request.getCreatedBy())));
-		return ApprovalResponse.from(request);
+		return view(request);
 	}
 
 	@Transactional
@@ -107,7 +115,7 @@ public class ApprovalService {
 		requests.flush();
 		audit.record(AuditRecord.of(checker.userId(), AuditAction.APPROVAL_REJECTED, ENTITY, id)
 			.withNewValue(Map.of("type", request.getType(), "reason", reason.strip(), "maker", request.getCreatedBy())));
-		return ApprovalResponse.from(request);
+		return view(request);
 	}
 
 	private ApprovalRequest lockForDecision(AuthenticatedUser checker, UUID id) {
@@ -163,17 +171,45 @@ public class ApprovalService {
 	}
 
 	/** Follows the type alone, so a checker reads exactly what approval will run, whatever else a request carries. */
-	private static String summaryOf(AuthenticatedUser maker, CreateApprovalRequest request) {
+	private String summaryOf(AuthenticatedUser maker, CreateApprovalRequest request) {
 		return switch (request.type()) {
 			case LEDGER_ADJUSTMENT -> {
 				AdjustmentRequest a = request.adjustment();
 				if (a.userId().equals(maker.userId())) {
 					throw new BusinessException(ErrorCode.FORBIDDEN, "You cannot adjust your own balance");
 				}
-				yield a.direction() + " " + a.currency() + " " + a.amount().toPlainString() + " for user " + a.userId();
+				UserAccount investor = accounts.getAccount(a.userId());
+				Money amount = Money.of(a.amount(), Currency.getInstance(a.currency()));
+				boolean credit = a.direction() == Direction.CREDIT;
+				yield (credit ? "Add " : "Take ") + amount.display() + (credit ? " to " : " from ") + name(investor) + "'s ("
+						+ investor.userCode() + ") " + (a.balance() == EarningsBalance.REFERRAL ? "referral" : "returns") + " wallet";
 			}
-			case PAYMENT_REFUND -> "Refund of payment " + request.paymentId() + ", reference " + request.refund().reference();
+			case PAYMENT_REFUND -> {
+				PaymentService.RefundSubject payment = payments.refundSubject(request.paymentId());
+				UserAccount investor = accounts.getAccount(payment.userId());
+				yield "Refund " + payment.amount().display() + " to " + name(investor) + " (" + investor.userCode() + "), payment "
+						+ payment.reference() + ", refund reference " + request.refund().reference();
+			}
 		};
+	}
+
+	private ApprovalResponse view(ApprovalRequest request) {
+		UserAccount investor = accounts.getAccount(investorOf(request));
+		return ApprovalResponse.from(request, new ApprovalResponse.Person(investor.id(), investor.userCode(), name(investor)),
+				name(accounts.getAccount(request.getCreatedBy())),
+				request.getDecidedBy() == null ? null : name(accounts.getAccount(request.getDecidedBy())));
+	}
+
+	private UUID investorOf(ApprovalRequest request) {
+		return switch (request.getType()) {
+			case LEDGER_ADJUSTMENT -> json.readValue(request.getPayload(), AdjustmentRequest.class).userId();
+			case PAYMENT_REFUND -> payments.refundSubject(json.readValue(request.getPayload(), RefundPayload.class).paymentId())
+				.userId();
+		};
+	}
+
+	private static String name(UserAccount person) {
+		return (person.firstName() + " " + person.lastName()).strip();
 	}
 
 	private ApprovalRequest load(UUID id) {

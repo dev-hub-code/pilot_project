@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { authFetch } from "@/lib/server/auth/session";
 import { failureState } from "@/lib/server/action-errors";
+import { BackendError } from "@/lib/server/backend-client";
 import { adjustmentSchema } from "@/validators/earning";
 import { type FormState, firstErrors } from "@/validators/form-state";
 import { idempotencyKeySchema } from "@/validators/order";
@@ -22,12 +23,17 @@ export async function adjustBalanceAction(idempotencyKey: string, _p: FormState,
   const input = values(formData);
   const parsed = adjustmentSchema.safeParse(input);
   if (!parsed.success) return { fieldErrors: firstErrors(parsed.error), values: input };
+  const { investor, ...adjustment } = parsed.data;
   try {
+    const { id: userId } = await authFetch<{ id: string }>(`/api/v1/admin/ledger/investors?q=${encodeURIComponent(investor)}`);
     await authFetch("/api/v1/admin/approvals", {
       method: "POST",
-      json: { type: "LEDGER_ADJUSTMENT", reason: parsed.data.reason, adjustment: parsed.data },
+      json: { type: "LEDGER_ADJUSTMENT", reason: adjustment.reason, adjustment: { ...adjustment, userId } },
     });
   } catch (error) {
+    if (error instanceof BackendError && error.status === 404) {
+      return { fieldErrors: { investor: "No investor has this ID or email" }, values: input };
+    }
     return failureState(error, input);
   }
   revalidatePath("/platform/approvals");

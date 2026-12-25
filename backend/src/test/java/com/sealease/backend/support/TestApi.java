@@ -42,6 +42,14 @@ public final class TestApi {
 		return register(null);
 	}
 
+	/** Someone else approves a payout run, so that finance can pay it. The run as it is then: its batches made. */
+	public String approveRun(String run) throws Exception {
+		return mvc.perform(post("/api/v1/admin/withdrawal-runs/{id}/approve", (String) JsonPath.read(run, "$.id"))
+				.header(HttpHeaders.AUTHORIZATION, staff("HO_FINANCE_MANAGER").bearer()))
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+			.andReturn().getResponse().getContentAsString();
+	}
+
 	/** Registers with a referral code ({@code null} for none). */
 	public Account register(String referralCode) throws Exception {
 		String email = "user-" + UUID.randomUUID() + "@example.com";

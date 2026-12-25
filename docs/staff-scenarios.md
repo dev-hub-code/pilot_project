@@ -432,14 +432,16 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
 ### S5.2 Network payout run (Manish, Amit)
 
 1. Manish opens **Platform config → Withdrawals** and clicks **Generate returns payout**. Every eligible network
-   investor's returns move into withdrawal in progress. Bank payees go on a bank sheet, and cash payees go on a cash
-   batch handed over at the office.
+   investor's returns move into withdrawal in progress, and the run waits for approval. Cash is in whole rupees; the
+   paise stay in the wallet.
 2. He runs **Generate referral payout** separately.
-3. The run appears in **Runs**, with the bank sheet, the cash batch and "N left out" (for example an investor
-   without a verified bank account), each with a reason.
-4. Under **Withdrawals → Withdrawal files**, Amit downloads the Excel bank sheet to pay from.
-5. Manish works **Withdrawals → Processing**: To do → mark each one paid, or failed with the reason. **Done** shows the outcomes,
-   and **All** shows both.
+3. The runs appear in **Runs** as "Waiting for approval", with "N left out" (for example an investor without a verified
+   bank account), each with a reason. Manish cannot approve his own runs, and there is nothing to pay yet.
+4. Amit (a Finance Manager) opens **Withdrawals → Payout runs**, checks who each run pays, and approves it. Bank payees
+   then go on a bank sheet, and cash payees on a cash batch. Rejecting it, with a reason, puts the money back in the wallets.
+5. Under **Withdrawals → Withdrawal files**, Manish downloads the Excel bank sheet to pay from.
+6. Manish works **Withdrawals → Processing**: To do → mark each one paid, or failed with the reason. **Done** shows the outcomes,
+   and **All** shows both. Whoever approved a run cannot pay it.
 
 ---
 

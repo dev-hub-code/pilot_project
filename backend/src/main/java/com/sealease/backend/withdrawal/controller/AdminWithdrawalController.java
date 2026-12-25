@@ -27,6 +27,7 @@ import com.sealease.backend.common.time.DisplayTimeZone;
 import org.springframework.format.annotation.DateTimeFormat;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import com.sealease.backend.withdrawal.dto.WithdrawalRunDetail;
 import com.sealease.backend.withdrawal.dto.WithdrawalRunResponse;
 import com.sealease.backend.withdrawal.dto.WithdrawalSearchCriteria;
 import com.sealease.backend.withdrawal.dto.WithdrawalSettingsRequest;
@@ -317,13 +318,36 @@ public class AdminWithdrawalController {
 
 	/**
 	 * Generates rent ({@code kind=RENT}) or referral ({@code kind=REFERRAL}) withdrawals: every eligible investor's
-	 * balances of that kind are withdrawn (in progress) into a bank sheet and a cash sheet for finance to pay.
+	 * balances of that kind are held for a bank sheet and a cash sheet, for finance to pay once someone else approves it.
 	 */
 	@PostMapping("/api/v1/admin/withdrawal-runs")
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAuthority('WITHDRAWAL_PROCESS')")
 	public WithdrawalRunResponse generate(AuthenticatedUser actor, @RequestParam WithdrawalKind kind) {
 		return runs.generate(actor.userId(), kind);
+	}
+
+	/** A run with every withdrawal in it. */
+	@GetMapping("/api/v1/admin/withdrawal-runs/{runId}")
+	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
+	public WithdrawalRunDetail run(AuthenticatedUser viewer, @PathVariable UUID runId) {
+		access.requireHeadOffice(viewer);
+		return runs.detail(runId);
+	}
+
+	/** Approves a run someone else made: its withdrawals become finance's to pay. */
+	@PostMapping("/api/v1/admin/withdrawal-runs/{runId}/approve")
+	@PreAuthorize("hasAuthority('WITHDRAWAL_APPROVE')")
+	public WithdrawalRunResponse approveRun(AuthenticatedUser actor, @PathVariable UUID runId) {
+		return runs.approve(actor.userId(), runId);
+	}
+
+	/** Rejects a run someone else made; every amount goes back to its wallet. */
+	@PostMapping("/api/v1/admin/withdrawal-runs/{runId}/reject")
+	@PreAuthorize("hasAuthority('WITHDRAWAL_REJECT')")
+	public WithdrawalRunResponse rejectRun(AuthenticatedUser actor, @PathVariable UUID runId,
+			@Valid @RequestBody WithdrawalDecisionRequest request) {
+		return runs.reject(actor.userId(), runId, request.reason());
 	}
 
 	// ----------------------------------------------------------------------------- settings

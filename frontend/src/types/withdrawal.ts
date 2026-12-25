@@ -321,4 +321,18 @@ export interface WithdrawalRun {
   cashTotal: Money;
   /** Investors with money to withdraw who were left out, how they would have been paid, and why. */
   skipped: { userId: string; userCode: string | null; payoutMethod: WithdrawalPayoutMethod; reason: string }[];
+  /** Paid only once someone other than who made it approves it; no batches before that. Null like {@link id}. */
+  status: WithdrawalRunStatus | null;
+  triggeredByName: string | null;
+  decidedBy: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionReason: string | null;
+}
+
+export type WithdrawalRunStatus = "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+
+export interface WithdrawalRunDetail {
+  run: WithdrawalRun;
+  withdrawals: Withdrawal[];
 }

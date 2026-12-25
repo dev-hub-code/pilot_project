@@ -193,8 +193,10 @@ public class DashboardController {
 		}
 		if (approves) {
 			tasks.add(task("withdrawals-approve", "Withdrawals to approve", false, "/platform/withdrawals?status=PENDING_APPROVAL", null, me,
-					"withdrawals WHERE status = 'PENDING_APPROVAL' AND user_id <> ? AND reviewed_by IS DISTINCT FROM ?"
+					"withdrawals WHERE status = 'PENDING_APPROVAL' AND origin <> 'SCHEDULED' AND user_id <> ? AND reviewed_by IS DISTINCT FROM ?"
 							+ " AND first_approved_by IS DISTINCT FROM ?", me, me, me));
+			tasks.add(task("payout-runs-approve", "Payout runs to approve", false, "/platform/withdrawals/runs", null, me,
+					"withdrawal_runs WHERE status = 'PENDING_APPROVAL' AND triggered_by <> ?", me));
 		}
 		if (reviews || approves) {
 			// Held during review: the reviewers' to resume; held after it: the approvers'.

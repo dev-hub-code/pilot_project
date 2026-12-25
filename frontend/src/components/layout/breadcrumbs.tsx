@@ -38,6 +38,8 @@ const PAGES: [string, string][] = [
   ["/platform/users/*", "Investor details"],
   ["/platform/withdrawals/batches", "Withdrawal files"],
   ["/platform/withdrawals/batches/*", "Withdrawal file"],
+  ["/platform/withdrawals/runs", "Payout runs"],
+  ["/platform/withdrawals/runs/*", "Payout run"],
   ["/platform/withdrawals/*", "Withdrawal details"],
 ];
 

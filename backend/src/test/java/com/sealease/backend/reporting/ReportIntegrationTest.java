@@ -76,8 +76,8 @@ class ReportIntegrationTest {
 		// A rent withdrawal run takes the ₹500: it is listed, in progress.
 		Account finance = api.staff("SUPER_ADMIN", "FINANCE");
 		investors.enrolInNetwork(investor);
-		mvc.perform(post("/api/v1/admin/withdrawal-runs").param("kind", "RENT").header(HttpHeaders.AUTHORIZATION, finance.bearer()))
-			.andExpect(status().isCreated());
+		String run = mvc.perform(post("/api/v1/admin/withdrawal-runs").param("kind", "RENT").header(HttpHeaders.AUTHORIZATION, finance.bearer()))
+			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
 		String withdrawal = jdbc.queryForObject("SELECT id::text FROM withdrawals WHERE user_id = ?::uuid", String.class,
 				investor.id());
 		String reference = jdbc.queryForObject("SELECT reference FROM withdrawals WHERE id = ?::uuid", String.class, withdrawal);
@@ -89,7 +89,8 @@ class ReportIntegrationTest {
 			.andExpect(jsonPath("$.sections[0].rows[1].c1").value("In progress"))
 			.andExpect(jsonPath("$.sections[0].rows[1].emphasis").value(true));
 
-		// Finance pays it: the statement shows it paid, and the total paid out.
+		// Approved, finance pays it: the statement shows it paid, and the total paid out.
+		api.approveRun(run);
 		api.takeFinanceTask(withdrawal, finance);
 		mvc.perform(post("/api/v1/admin/finance-tasks/{id}", withdrawal).header(HttpHeaders.AUTHORIZATION, finance.bearer())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"outcome\":\"PAID\",\"reference\":\"UTR-9\"}"))

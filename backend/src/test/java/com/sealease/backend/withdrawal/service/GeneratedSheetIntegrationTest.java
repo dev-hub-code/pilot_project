@@ -51,7 +51,7 @@ class GeneratedSheetIntegrationTest {
 
 		String run = mvc.perform(post("/api/v1/admin/withdrawal-runs").param("kind", "REFERRAL").header(HttpHeaders.AUTHORIZATION,
 				finance.bearer())).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-		UUID cashBatch = UUID.fromString(JsonPath.read(run, "$.cashBatchId"));
+		UUID cashBatch = UUID.fromString(JsonPath.read(api.approveRun(run), "$.cashBatchId"));
 
 		assertThat(files.payment(cashBatch)).isEmpty();
 		assertThat(jdbc.queryForObject("SELECT status FROM withdrawal_batches WHERE id = ?", String.class, cashBatch))

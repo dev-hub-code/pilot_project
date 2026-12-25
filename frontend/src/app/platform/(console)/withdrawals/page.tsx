@@ -2,7 +2,7 @@ import { deniedUnlessInMenu } from "@/components/layout/page-access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  AlertTriangle, ArrowRight, BadgeCheck, CircleCheck, Download, FileStack, FileSearch, Hourglass, Inbox, Search, ShieldCheck, SlidersHorizontal, Timer, X,
+  AlertTriangle, ArrowRight, BadgeCheck, CircleCheck, Download, FileStack, FileSearch, Hourglass, Inbox, Search, ShieldCheck, SlidersHorizontal, Timer, Users, X,
 } from "lucide-react";
 import { Cell, DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -126,6 +126,8 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
         actions={
           <div className="flex flex-wrap gap-2">
             {(can(Permission.REPORT_VIEW) || can(Permission.REPORT_GENERATE)) && <LinkButton href="/platform/reports/withdrawal-register" variant="secondary"><Download className="size-4" aria-hidden="true" /> Export</LinkButton>}
+            {headOffice && (can(Permission.WITHDRAWAL_APPROVE) || can(Permission.WITHDRAWAL_PROCESS))
+              && <LinkButton href="/platform/withdrawals/runs" variant="secondary"><Users className="size-4" aria-hidden="true" /> Payout runs</LinkButton>}
             {headOffice && <LinkButton href="/platform/withdrawals/batches" variant="secondary"><FileStack className="size-4" aria-hidden="true" /> Withdrawal files</LinkButton>}
           </div>
         } />

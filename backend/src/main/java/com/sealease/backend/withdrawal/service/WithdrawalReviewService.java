@@ -335,10 +335,14 @@ public class WithdrawalReviewService {
 
 	// --------------------------------------------------------------------------------------------- internal
 
+	/** Locked to be reviewed or decided on its own, which a payout run's withdrawals never are. */
 	private Withdrawal lock(UUID withdrawalId) {
-		return withdrawals.findByIdForUpdate(withdrawalId)
+		Withdrawal w = withdrawals.findByIdForUpdate(withdrawalId)
 			.orElseThrow(() -> new ResourceNotFoundException("Withdrawal", withdrawalId));
+		w.requireNotAwaitingRun();
+		return w;
 	}
+
 
 	/** Segregation of duties: nobody reviews or decides their own withdrawal. */
 	private static void notOwn(UUID actorId, Withdrawal w) {

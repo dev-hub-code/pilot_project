@@ -348,7 +348,8 @@ class CashDeskIntegrationTest {
 		as(admin, post("/api/v1/admin/ledger/adjustments").header("Idempotency-Key", UUID.randomUUID().toString()), """
 				{"userId":"%s","currency":"INR","direction":"CREDIT","amount":"%s","reason":"Test funding","balance":"RENT_CASH"}"""
 			.formatted(to.id(), amount)).andExpect(status().isCreated());
-		as(admin, post("/api/v1/admin/withdrawal-runs").param("kind", "RENT")).andExpect(status().is2xxSuccessful());
+		api.approveRun(as(admin, post("/api/v1/admin/withdrawal-runs").param("kind", "RENT")).andExpect(status().is2xxSuccessful())
+			.andReturn().getResponse().getContentAsString());
 		return jdbc.queryForObject("SELECT id::text FROM withdrawals WHERE user_id = ? AND payout_method = 'OFFICE_CASH' "
 				+ "ORDER BY created_at DESC LIMIT 1", String.class, to.id());
 	}

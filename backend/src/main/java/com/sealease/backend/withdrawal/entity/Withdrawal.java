@@ -170,6 +170,10 @@ public class Withdrawal extends BaseEntity {
 	@Column(name = "early_exit_id", updatable = false)
 	private UUID earlyExitId;
 
+	/** The payout run that made it; null for any other withdrawal (and for runs before they needed approval). */
+	@Column(name = "run_id", updatable = false)
+	private UUID runId;
+
 	protected Withdrawal() {
 	}
 
@@ -223,13 +227,13 @@ public class Withdrawal extends BaseEntity {
 		return w;
 	}
 
-	/** A withdrawal to a bank account made by a withdrawal run: approved by the run, so it goes straight to a batch. */
-	public static Withdrawal scheduled(String reference, UUID userId, Money amount, String idempotencyKey,
+	/** A withdrawal to a bank account made by a withdrawal run: it waits for the run to be approved, with all the others. */
+	public static Withdrawal scheduled(UUID runId, String reference, UUID userId, Money amount, String idempotencyKey,
 			EarningsBalance balance, UUID bankAccountId, String bankHolderName, String bankName, String bankAccountLast4) {
 		Withdrawal w = new Withdrawal(reference, userId, amount, idempotencyKey, balance, bankAccountId,
 				bankHolderName, bankName, bankAccountLast4, 1);
 		w.origin = WithdrawalOrigin.SCHEDULED;
-		w.status = WithdrawalStatus.APPROVED;
+		w.runId = runId;
 		return w;
 	}
 
@@ -316,13 +320,25 @@ public class Withdrawal extends BaseEntity {
 		return before;
 	}
 
-	/** A withdrawal in cash at the office made by a withdrawal run: goes straight to the run's cash batch. */
-	public static Withdrawal scheduledCash(String reference, UUID userId, Money amount, String idempotencyKey,
+	/** A withdrawal in cash at the office made by a withdrawal run: it waits for the run to be approved. */
+	public static Withdrawal scheduledCash(UUID runId, String reference, UUID userId, Money amount, String idempotencyKey,
 			EarningsBalance balance) {
 		Withdrawal w = officeCash(reference, userId, amount, idempotencyKey, balance, 1);
 		w.origin = WithdrawalOrigin.SCHEDULED;
-		w.status = WithdrawalStatus.APPROVED;
+		w.runId = runId;
 		return w;
+	}
+
+	public UUID getRunId() {
+		return runId;
+	}
+
+	/** Decided with its whole payout run, never on its own: refuses anything else while the run waits for approval. */
+	public void requireNotAwaitingRun() {
+		if (origin == WithdrawalOrigin.SCHEDULED && status == WithdrawalStatus.PENDING_APPROVAL) {
+			throw new BusinessException(ErrorCode.CONFLICT, reference + " is part of a payout run: the run is approved or "
+					+ "rejected as a whole");
+		}
 	}
 
 	/** A reviewer takes a submitted (or resumed) request: SUBMITTED → UNDER_REVIEW. */

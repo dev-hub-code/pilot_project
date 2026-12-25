@@ -42,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @IntegrationTest
 class WithdrawalRunIntegrationTest {
 
+	private static final String RUNS = "/api/v1/admin/withdrawal-runs/";
 	private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 	@Autowired
@@ -123,9 +124,11 @@ class WithdrawalRunIntegrationTest {
 		String rentRun = run(finance, "RENT").andExpect(status().isCreated())
 			.andExpect(jsonPath("$.reference").value(org.hamcrest.Matchers.matchesPattern("WR-\\d{5}")))
 			.andExpect(jsonPath("$.kind").value("RENT"))
-			.andExpect(jsonPath("$.bankBatchReference").exists())
-			.andExpect(jsonPath("$.cashBatchReference").exists())
+			.andExpect(jsonPath("$.status").value("PENDING_APPROVAL"))
+			.andExpect(jsonPath("$.bankBatchReference").doesNotExist())
+			.andExpect(jsonPath("$.cashBatchReference").doesNotExist())
 			.andReturn().getResponse().getContentAsString();
+		rentRun = api.approveRun(rentRun);
 		String rentReference = JsonPath.read(rentRun, "$.reference");
 		String rentBank = JsonPath.read(rentRun, "$.bankBatchId");
 		String rentCash = JsonPath.read(rentRun, "$.cashBatchId");
@@ -170,6 +173,7 @@ class WithdrawalRunIntegrationTest {
 		String referralRun = run(finance, "REFERRAL").andExpect(status().isCreated())
 			.andExpect(jsonPath("$.kind").value("REFERRAL"))
 			.andReturn().getResponse().getContentAsString();
+		referralRun = api.approveRun(referralRun);
 		String referralReference = JsonPath.read(referralRun, "$.reference");
 		String referralBank = JsonPath.read(referralRun, "$.bankBatchId");
 		String referralCash = JsonPath.read(referralRun, "$.cashBatchId");
@@ -274,6 +278,101 @@ class WithdrawalRunIntegrationTest {
 			.andExpect(jsonPath("$[?(@.reference == '" + referralReference + "')].kind")
 				.value(org.hamcrest.Matchers.contains("REFERRAL")));
 		assertLedgerBalanced();
+	}
+
+	@Test
+	void aRunIsPaidOnlyOnceSomeoneElseApprovesIt() throws Exception {
+		Account maker = api.staff("HO_FINANCE_EXECUTIVE");
+		Account approver = api.staff("HO_FINANCE_MANAGER");
+		Account payee = withBank("Pia Payee");
+		investors.enrolInNetwork(payee);
+		credit(payee, "6500", "RENT_BANK");
+		String run = JsonPath.read(run(maker, "RENT").andExpect(status().isCreated()).andReturn().getResponse()
+			.getContentAsString(), "$.id");
+		String id = jdbc.queryForObject("SELECT id::text FROM withdrawals WHERE user_id = ?", String.class, payee.id());
+
+		// The money is held, but there is nothing to pay yet, and the withdrawal is not decided on its own.
+		summary(payee).andExpect(jsonPath("$.withdrawalInProgress[0].amount").value("6500.00"));
+		assertThat(statusOf(id)).isEqualTo("PENDING_APPROVAL");
+		mvc.perform(post("/api/v1/admin/finance-tasks/{id}/take", id).header(HttpHeaders.AUTHORIZATION, maker.bearer()))
+			.andExpect(status().isNotFound());
+		decide(approver, "/api/v1/admin/withdrawals/" + id + "/approve").andExpect(status().isConflict());
+		decide(approver, "/api/v1/admin/withdrawals/" + id + "/reject").andExpect(status().isConflict());
+		decide(payee, "/api/v1/withdrawals/" + id + "/cancel").andExpect(status().is4xxClientError());
+
+		// Whoever made it cannot approve it, not even holding the permission; nor can the database be told so.
+		decide(maker, RUNS + run + "/approve").andExpect(status().isForbidden());
+		Account both = api.staff("SUPER_ADMIN");
+		jdbc.update("UPDATE withdrawal_runs SET triggered_by = ? WHERE id = ?::uuid", both.id(), run);
+		decide(both, RUNS + run + "/approve").andExpect(status().isForbidden());
+		decide(both, RUNS + run + "/reject").andExpect(status().isForbidden());
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(
+				"UPDATE withdrawal_runs SET decided_by = triggered_by, decided_at = now(), status = 'REJECTED', decision_reason = 'x' "
+						+ "WHERE id = ?::uuid", run)).hasMessageContaining("withdrawal_runs_separation_chk");
+
+		// The approver sees who it pays.
+		mvc.perform(get(RUNS + run).header(HttpHeaders.AUTHORIZATION, approver.bearer())).andExpect(status().isOk())
+			.andExpect(jsonPath("$.run.status").value("PENDING_APPROVAL"))
+			.andExpect(jsonPath("$.withdrawals[?(@.id == '" + id + "')].investorCode").value(org.hamcrest.Matchers.contains(code(payee))))
+			.andExpect(jsonPath("$.withdrawals[?(@.id == '" + id + "')].amount.amount").value(org.hamcrest.Matchers.contains("6500.00")));
+
+		// An investor who can no longer be paid stops the approval.
+		jdbc.update("UPDATE users SET status = 'SUSPENDED' WHERE id = ?", payee.id());
+		decide(approver, RUNS + run + "/approve").andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message").value(containsString(code(payee))));
+		jdbc.update("UPDATE users SET status = 'ACTIVE' WHERE id = ?", payee.id());
+
+		decide(approver, RUNS + run + "/approve").andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("APPROVED"))
+			.andExpect(jsonPath("$.bankBatchReference").exists())
+			.andExpect(jsonPath("$.decidedBy").value(approver.id().toString()));
+		assertThat(statusOf(id)).isEqualTo("PROCESSING");
+		decide(approver, RUNS + run + "/approve").andExpect(status().isConflict());
+		decide(approver, RUNS + run + "/reject").andExpect(status().isConflict());
+		// Whoever approved it pays none of it.
+		jdbc.update("UPDATE withdrawals SET first_approved_by = ? WHERE id = ?::uuid", finance.id(), id);
+		decide(finance, "/api/v1/admin/finance-tasks/" + id + "/take").andExpect(status().isForbidden());
+		decide(maker, "/api/v1/admin/finance-tasks/" + id + "/take").andExpect(status().isOk());
+		updateTask(maker, id, "PAID", "UTR-" + UUID.randomUUID(), null).andExpect(status().isOk());
+		assertLedgerBalanced();
+	}
+
+	@Test
+	void aRejectedRunPutsTheMoneyBack() throws Exception {
+		Account payee = withBank("Rae Returned");
+		investors.enrolInNetwork(payee);
+		credit(payee, "1000", "RENT_BANK");
+		String run = JsonPath.read(run(finance, "RENT").andExpect(status().isCreated()).andReturn().getResponse()
+			.getContentAsString(), "$.id");
+		Account approver = api.staff("HO_FINANCE_MANAGER");
+		mvc.perform(post(RUNS + run + "/reject").header(HttpHeaders.AUTHORIZATION, approver.bearer())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\" \"}")).andExpect(status().isBadRequest());
+
+		decide(approver, RUNS + run + "/reject").andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("REJECTED")).andExpect(jsonPath("$.decisionReason").value("Not this time"));
+
+		summary(payee).andExpect(jsonPath("$.balances[0].amount").value("1000.00"))
+			.andExpect(jsonPath("$.withdrawalInProgress.length()").value(0));
+		decide(approver, RUNS + run + "/approve").andExpect(status().isConflict());
+		// The next run takes it again.
+		run(finance, "RENT").andExpect(status().isCreated());
+		assertThat(withdrawalCount(payee)).isEqualTo(2);
+		assertLedgerBalanced();
+	}
+
+	@Test
+	void cashIsPaidInWholeRupees() throws Exception {
+		Account payee = withBank("Cora Cash");
+		investors.enrolInNetwork(payee);
+		chooseMode(payee, "OFFICE_CASH");
+		credit(payee, "800.75", "RENT_CASH");
+
+		run(finance, "RENT").andExpect(status().isCreated());
+
+		assertThat(jdbc.queryForObject("SELECT amount FROM withdrawals WHERE user_id = ?", java.math.BigDecimal.class, payee.id()))
+			.isEqualByComparingTo("800");
+		// The paise stay in the wallet.
+		summary(payee).andExpect(jsonPath("$.balances[0].amount").value("0.75"));
 	}
 
 	@Test
@@ -498,11 +597,25 @@ class WithdrawalRunIntegrationTest {
 				String.class, investor.id(), batchId);
 	}
 
+	private String statusOf(String withdrawalId) {
+		return jdbc.queryForObject("SELECT status FROM withdrawals WHERE id = ?::uuid", String.class, withdrawalId);
+	}
+
+	private ResultActions decide(Account actor, String url) throws Exception {
+		return mvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, actor.bearer()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"reason\":\"Not this time\"}"));
+	}
+
 	private ResultActions updateTask(String withdrawalId, String outcome, String reference, String reason) throws Exception {
+		return updateTask(finance, withdrawalId, outcome, reference, reason);
+	}
+
+	private ResultActions updateTask(Account actor, String withdrawalId, String outcome, String reference, String reason)
+			throws Exception {
 		String body = "{\"outcome\":\"" + outcome + "\"" + (reference == null ? "" : ",\"reference\":\"" + reference + "\"")
 				+ (reason == null ? "" : ",\"reason\":\"" + reason + "\"") + "}";
-		api.takeFinanceTask(withdrawalId, finance);
-		return mvc.perform(post("/api/v1/admin/finance-tasks/{id}", withdrawalId).header(HttpHeaders.AUTHORIZATION, finance.bearer())
+		api.takeFinanceTask(withdrawalId, actor);
+		return mvc.perform(post("/api/v1/admin/finance-tasks/{id}", withdrawalId).header(HttpHeaders.AUTHORIZATION, actor.bearer())
 			.contentType(MediaType.APPLICATION_JSON).content(body));
 	}
 
