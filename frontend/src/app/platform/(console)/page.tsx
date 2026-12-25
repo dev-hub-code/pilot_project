@@ -1,19 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  ArrowUpRight, Briefcase, CircleCheck, Handshake, Headset, Landmark, LayoutGrid, type LucideIcon, Network, ShieldCheck, Target, Users,
+  ArrowUpRight, Briefcase, CircleCheck, Handshake, Headset, Landmark, LayoutGrid, type LucideIcon, Network, ShieldCheck, Sun, Target, Users,
 } from "lucide-react";
 import { PortPhoto } from "@/components/brand/port-photo";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
+import { shortcutsFor } from "@/features/admin/home-shortcuts";
 import { roleName } from "@/features/admin/role-labels";
 import { myBranches } from "@/lib/server/my-branches";
 import type { DashboardSection, DashboardTask } from "@/types/admin-portal";
 import type { Profile } from "@/types/user";
+import { formatMoney } from "@/utils/money";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
 /** Each dashboard section's icon, by the key the API sends; anything new falls back to a grid. */
 const SECTION_ICON: Record<string, LucideIcon> = {
+  today: Sun,
   platform: LayoutGrid,
   investors: Users,
   investments: Briefcase,
@@ -34,6 +37,7 @@ export default async function AdminDashboardPage() {
     authFetch<Profile>("/api/v1/users/me").catch(() => null),
     myBranches(),
   ]);
+  const shortcuts = shortcutsFor(session.permissions);
   const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
   const waiting = tasks.reduce((sum, t) => sum + t.count, 0);
   const mine = tasks.reduce((sum, t) => sum + t.mine, 0);
@@ -79,6 +83,15 @@ export default async function AdminDashboardPage() {
         </div>
       </section>
 
+      {shortcuts.length > 0 && (
+        <nav aria-label="Shortcuts" className="flex flex-wrap gap-2">
+          {shortcuts.map((s) => (
+            <Link key={s.href} href={s.href}
+              className="inline-flex min-h-10 items-center rounded-xl border border-border bg-surface px-4 text-sm font-medium shadow-sm transition-colors hover:border-gold hover:text-gold-text">{s.label}</Link>
+          ))}
+        </nav>
+      )}
+
       <section aria-labelledby="attention-title" className="space-y-4">
         <h2 id="attention-title" className="text-lg font-semibold tracking-tight">Needs your attention</h2>
         {tasks.length === 0 ? (
@@ -119,7 +132,7 @@ export default async function AdminDashboardPage() {
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {section.metrics.map((metric) => {
-                const zero = metric.value === 0;
+                const zero = metric.amount ? Number(metric.amount.amount) === 0 : metric.value === 0;
                 return (
                   <Link key={metric.label} href={metric.href}
                     className="group relative overflow-hidden rounded-2xl border border-border bg-surface p-5 shadow-sm transition duration-300 hover:-translate-y-0.5 hover:border-gold/40 hover:shadow-lg hover:shadow-gold/10">
@@ -128,8 +141,8 @@ export default async function AdminDashboardPage() {
                       <p className="text-sm text-muted">{metric.label}</p>
                       <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-muted transition duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-gold-text" />
                     </div>
-                    <p className={`mt-3 font-display text-3xl font-semibold tracking-tight tabular-nums ${zero ? "text-muted" : ""}`}>
-                      {metric.value.toLocaleString("en-IN")}
+                    <p className={`mt-3 font-display font-semibold tracking-tight tabular-nums ${metric.amount ? "text-2xl" : "text-3xl"} ${zero ? "text-muted" : ""}`}>
+                      {metric.amount ? formatMoney(metric.amount) : metric.value.toLocaleString("en-IN")}
                     </p>
                   </Link>
                 );

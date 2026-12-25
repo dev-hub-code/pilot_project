@@ -1,6 +1,10 @@
 package com.sealease.backend.dashboard;
 
 import com.sealease.backend.branch.service.BranchAccess;
+import com.sealease.backend.branchcash.BranchDayService;
+import com.sealease.backend.common.money.Money;
+import com.sealease.backend.common.money.MoneyProperties;
+import com.sealease.backend.common.money.MoneyResponse;
 import com.sealease.backend.common.time.DisplayTimeZone;
 import com.sealease.backend.permission.PermissionCode;
 import com.sealease.backend.security.AuthenticatedUser;
@@ -20,7 +24,8 @@ import java.util.UUID;
 @RestController
 public class DashboardController {
 
-	public record Metric(String label, long value, String href) {
+	/** A count, or an amount of money when {@code amount} is given. */
+	public record Metric(String label, long value, String href, MoneyResponse amount) {
 	}
 
 	public record Section(String key, String title, List<Metric> metrics) {
@@ -40,6 +45,11 @@ public class DashboardController {
 	private static final String ACTIVE_TICKETS =
 			"status IN ('NEW', 'OPEN', 'IN_PROGRESS', 'WAITING_ON_INTERNAL', 'ESCALATED', 'REOPENED')";
 
+	/** Of a branch b: cash moved on a day before the given one, and that day is not closed. */
+	private static final String DAY_OVERDUE = """
+			EXISTS (SELECT 1 FROM branch_cash_entries e WHERE e.branch_id = b.id AND e.day < ?
+			  AND NOT EXISTS (SELECT 1 FROM branch_day_closings c WHERE c.branch_id = b.id AND c.status <> 'REOPENED' AND c.day >= e.day))""";
+
 	/** Whoever approved a withdrawal does not pay it. */
 	private static final String NOT_APPROVED_BY =
 			"first_approved_by IS DISTINCT FROM ? AND second_approved_by IS DISTINCT FROM ?";
@@ -50,12 +60,17 @@ public class DashboardController {
 			         JOIN permissions p ON p.id = rp.permission_id
 			WHERE p.code = 'INVESTOR_PORTAL'""";
 
+	private final BranchDayService branchDays;
+	private final MoneyProperties money;
 	private final BranchAccess access;
 	private final JdbcTemplate jdbc;
 	private final DisplayTimeZone display;
 	private final Clock clock;
 
-	public DashboardController(JdbcTemplate jdbc, BranchAccess access, DisplayTimeZone display, Clock clock) {
+	public DashboardController(JdbcTemplate jdbc, BranchAccess access, DisplayTimeZone display, Clock clock,
+			BranchDayService branchDays, MoneyProperties money) {
+		this.branchDays = branchDays;
+		this.money = money;
 		this.display = display;
 		this.clock = clock;
 		this.access = access;
@@ -77,14 +92,18 @@ public class DashboardController {
 		String staffAt = limit == null ? "" : " AND user_id IN (SELECT user_id FROM staff_branches WHERE branch_id = ANY (?))";
 		String leadAt = limit == null ? "" : " AND branch_id = ANY (?)";
 		List<Section> sections = new ArrayList<>();
+		add(sections, "today", "Today", today(viewer));
 		add(sections, "platform", "Platform", java.util.Arrays.asList(
 				when(held, PermissionCode.STAFF_ACCOUNT_VIEW, "Employees", "SELECT count(DISTINCT user_id) FROM user_roles WHERE user_id NOT IN (" + INVESTORS + ")" + staffAt, "/platform/staff", at),
 				when(held, PermissionCode.DEPARTMENT_MANAGE, "Active departments", "SELECT count(*) FROM departments WHERE active", "/platform/departments"),
 				when(held, PermissionCode.ROLE_VIEW, "Roles", "SELECT count(*) FROM roles", "/platform/roles"),
+				when(held, PermissionCode.BRANCH_MANAGE, "Active branches", "SELECT count(*) FROM branches WHERE active", "/platform/branches"),
 				when(held, PermissionCode.APPROVAL_VIEW, "Approvals waiting", "SELECT count(*) FROM approval_requests WHERE status = 'PENDING'", "/platform/approvals")));
 		add(sections, "investors", "Investor relations", java.util.Arrays.asList(
 				when(held, PermissionCode.USER_VIEW, "Investors", "SELECT count(*) FROM (" + INVESTORS + ") i WHERE TRUE" + investorAt, "/platform/users", at),
 				when(held, PermissionCode.USER_VIEW, "New in 7 days", "SELECT count(*) FROM (" + INVESTORS + ") i WHERE user_id IN (SELECT id FROM users WHERE created_at > now() - interval '7 days')" + investorAt, "/platform/users", at),
+				when(held, PermissionCode.ORDER_VIEW, "With an investment now", "SELECT count(DISTINCT user_id) FROM holdings WHERE status = 'ACTIVE'" + investorAt, "/platform/orders", at),
+				held.contains(PermissionCode.ORDER_VIEW.name()) ? sum("Invested now", "/platform/orders", "SELECT coalesce(sum(amount), 0) FROM holdings WHERE status = 'ACTIVE'" + investorAt, at) : null,
 				when(held, PermissionCode.INVESTOR_CARE, "Leases ending in 90 days", "SELECT count(*) FROM holdings WHERE status = 'ACTIVE' AND lease_ends_on <= current_date + 90" + investorAt, "/platform/maturities", at)));
 		add(sections, "investments", "Investment operations", java.util.Arrays.asList(
 				when(held, PermissionCode.INVESTMENT_VIEW, "Open plans", "SELECT count(*) FROM investment_products WHERE status = 'OPEN'", "/platform/products"),
@@ -112,6 +131,39 @@ public class DashboardController {
 				when(held, PermissionCode.FINANCE_VIEW, "Referrals", "SELECT count(*) FROM referrals", "/platform/referrals"),
 				when(held, PermissionCode.FINANCE_VIEW, "Commissions paid", "SELECT count(*) FROM referral_earnings", "/platform/referrals")));
 		return sections;
+	}
+
+	/** Today's money: the bank's for who handles it, the cash of the branches the viewer sees. */
+	private List<Metric> today(AuthenticatedUser viewer) {
+		LocalDate today = LocalDate.now(clock.withZone(display.zone()));
+		java.sql.Timestamp since = java.sql.Timestamp.from(today.atStartOfDay(display.zone()).toInstant());
+		boolean finance = may(viewer, PermissionCode.FINANCE_VIEW);
+		List<Metric> metrics = new ArrayList<>();
+		if (finance || may(viewer, PermissionCode.PAYMENT_CONFIRM)) {
+			metrics.add(sum("Confirmed by bank", "/platform/payments",
+					"SELECT coalesce(sum(amount), 0) FROM payments WHERE status = 'SUCCEEDED' AND method <> 'OFFICE_CASH' AND settled_at >= ?", since));
+			metrics.add(sum("Confirmed in cash", "/platform/payments",
+					"SELECT coalesce(sum(amount), 0) FROM payments WHERE status = 'SUCCEEDED' AND method = 'OFFICE_CASH' AND settled_at >= ?", since));
+		}
+		if (finance || may(viewer, PermissionCode.WITHDRAWAL_PROCESS)) {
+			metrics.add(sum("Paid out by bank", "/platform/withdrawals",
+					"SELECT coalesce(sum(net_amount), 0) FROM withdrawals WHERE status = 'PAID' AND payout_method = 'BANK_TRANSFER' AND closed_at >= ?", since));
+		}
+		if (may(viewer, PermissionCode.BRANCH_CASH_VIEW)) {
+			String page = "/platform/branch-cash/days";
+			BranchDayService.Days days = branchDays.days(viewer, today);
+			BranchDayService.Day total = days.total();
+			metrics.add(amount("Cash received from investors", page, total.received()));
+			metrics.add(amount("Cash paid to investors", page, total.paid()));
+			metrics.add(amount("Branch expenses", page, total.expenses()));
+			metrics.add(amount("Cash held now", "/platform/branch-cash", total.balance()));
+			metrics.add(amount("Cash waiting for Head Office", page, total.toApprove()));
+			metrics.add(amount("Approved cash to hand over", page, total.toDeliver()));
+			metrics.add(new Metric("Days still open", days.branches().stream().filter(d -> d.status() == BranchDayService.DayStatus.OPEN).count(),
+					"/platform/branch-cash/closings", null));
+			metrics.add(amount("Differences not settled", "/platform/branch-cash/closings", total.unsettled()));
+		}
+		return metrics;
 	}
 
 	/**
@@ -220,6 +272,12 @@ public class DashboardController {
 			tasks.add(task("branch-day-review", "Daily closings to accept", false, closings, null, me,
 					"branch_day_closings WHERE status = 'SUBMITTED' AND difference = 0 AND submitted_by <> ?", me));
 		}
+		LocalDate today = LocalDate.now(clock.withZone(display.zone()));
+		if (reviews) {
+			// Their own office's day is a task of who keeps its cash.
+			tasks.add(task("branch-days-late", "Branches with an earlier day not closed", true, "/platform/branch-cash", null, me,
+					"branches b WHERE NOT b.head_office AND " + DAY_OVERDUE, today));
+		}
 		if (confirms) {
 			tasks.add(task("branch-cash-deposits", "Branch bank deposits to confirm", false, page, null, me,
 					"cash_movements WHERE status = 'IN_TRANSIT' AND kind = 'BANK_DEPOSIT' AND sent_by <> ?", me));
@@ -228,6 +286,12 @@ public class DashboardController {
 		UUID[] own = limit == null
 				? jdbc.queryForList("SELECT id FROM branches WHERE head_office", UUID.class).toArray(UUID[]::new)
 				: limit.toArray(UUID[]::new);
+		if (approves || handles) {
+			String over = "branches b WHERE b.cash_limit < (SELECT balance_after FROM branch_cash_entries e WHERE e.branch_id = b.id ORDER BY seq DESC LIMIT 1)";
+			tasks.add(approves ? task("branch-over-limit", "Branches over their cash limit", true, "/platform/branch-cash", null, me, over)
+					: task("branch-over-limit", "Branches over their cash limit", true, "/platform/branch-cash", null, me,
+							over + " AND b.id = ANY (?)", (Object) own));
+		}
 		if (serves) {
 			String desk = "/platform/branch-cash/desk";
 			tasks.add(task("cash-desk-pay", "Approved cash to pay investors", false, desk, null, me, """
@@ -239,11 +303,8 @@ public class DashboardController {
 					"payments WHERE status = 'REFUND_REQUIRED' AND refund_authorized_by <> ? AND cash_branch_id = ANY (?)", me, own));
 		}
 		if (handles) {
-			tasks.add(task("branch-day-overdue", "Days to close", true, closings, null, me, """
-					branches b WHERE b.id = ANY (?) AND EXISTS (SELECT 1 FROM branch_cash_entries e
-					  WHERE e.branch_id = b.id AND e.day < ? AND NOT EXISTS (SELECT 1 FROM branch_day_closings c
-					    WHERE c.branch_id = b.id AND c.status <> 'REOPENED' AND c.day >= e.day))""", own,
-					LocalDate.now(clock.withZone(display.zone()))));
+			tasks.add(task("branch-day-overdue", "Days to close", true, closings, null, me,
+					"branches b WHERE b.id = ANY (?) AND " + DAY_OVERDUE, own, today));
 			tasks.add(task("branch-cash-send", "Approved cash to send or pay", false, page, null, me,
 					"cash_movements WHERE status = 'APPROVED' AND decided_by <> ? AND (from_branch_id = ANY (?)"
 							+ (limit == null ? " OR kind = 'FUNDING')" : ")"), me, own));
@@ -275,7 +336,16 @@ public class DashboardController {
 
 	private Metric metric(String label, String href, String sql, Object... args) {
 		Long value = jdbc.queryForObject(sql, Long.class, args);
-		return new Metric(label, value == null ? 0 : value, href);
+		return new Metric(label, value == null ? 0 : value, href, null);
+	}
+
+	private Metric sum(String label, String href, String sql, Object... args) {
+		return amount(label, href, MoneyResponse.from(Money.of(jdbc.queryForObject(sql, java.math.BigDecimal.class, args),
+				money.defaultCurrency())));
+	}
+
+	private static Metric amount(String label, String href, MoneyResponse amount) {
+		return new Metric(label, 0, href, amount);
 	}
 
 	private static void add(List<Section> sections, String key, String title, List<Metric> metrics) {

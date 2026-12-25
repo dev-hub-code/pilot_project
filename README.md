@@ -766,6 +766,14 @@ at the office address).
   into later closings until someone with `BRANCH_CASH_APPROVE` settles it, which books a correction (`CM-`) on the next
   open day. The same permission reopens the latest closing, only while no cash has moved since. Nobody decides on their
   own closing.
+- **Branches by day** (`BranchDayService`, `GET /api/v1/admin/branch-cash/days?day=`): every branch the viewer sees, side by
+  side: cash received and paid, expenses, balance and whether the day is closed, with what waits for approval or delivery now.
+- **Reports by branch** (`BranchReports`): cash by date received, approved and delivered, cash books, movements, closings
+  with shortages and excess, and investors, investments, payments and withdrawals by branch. A report names its branch with
+  `.branch(...)`; the engine then limits its rows to the viewer's branches. Branch employees hold `BRANCH_REPORT_VIEW`, see
+  only these reports and cannot download them; a report without a branch is refused to them whatever they hold.
+- **Home page** (`DashboardController`): shortcuts, tasks and figures follow permissions, so each job gets its own page.
+  Urgent tasks include days not closed, differences to settle and branches over their cash limit.
 - **Retired roles** (`roles.retired`) keep working for those who hold them and cannot be given to anyone new. The user
   page shows what someone gains and loses before their job is changed.
 - **API.** `/api/v1/admin/branches` (`BRANCH_MANAGE` to change), `/…/branches/mine`, `/…/staff/{id}/branches`,

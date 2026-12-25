@@ -42,8 +42,10 @@ import java.util.UUID;
 public class BranchCashController {
 
 	private final BranchCashService cash;
+	private final BranchDayService days;
 
-	public BranchCashController(BranchCashService cash) {
+	public BranchCashController(BranchCashService cash, BranchDayService days) {
+		this.days = days;
 		this.cash = cash;
 	}
 
@@ -51,6 +53,13 @@ public class BranchCashController {
 	@GetMapping
 	public List<Position> positions(AuthenticatedUser viewer) {
 		return cash.positions(viewer);
+	}
+
+	/** One day of every branch the viewer sees, side by side; today unless another day is given. */
+	@GetMapping("/days")
+	public BranchDayService.Days days(AuthenticatedUser viewer,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day) {
+		return days.days(viewer, day);
 	}
 
 	/** One day of a branch's book; today unless another day is given. */

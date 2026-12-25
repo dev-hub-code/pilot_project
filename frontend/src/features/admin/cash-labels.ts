@@ -1,5 +1,5 @@
 import type { StatusTone } from "@/components/ui/status-badge";
-import type { CashIdentity, CashKind, CashStatus, ClosingStatus } from "@/types/branch-cash";
+import type { BranchDayStatus, CashIdentity, CashKind, CashStatus, ClosingStatus } from "@/types/branch-cash";
 
 export const CASH_KIND: Record<CashKind, string> = {
   FUNDING: "Cash from Head Office",
@@ -41,4 +41,11 @@ export const CLOSING_STATUS: Record<ClosingStatus, { label: string; tone: Status
   ACCEPTED: { label: "Accepted", tone: "success" },
   SETTLED: { label: "Difference settled", tone: "success" },
   REOPENED: { label: "Reopened", tone: "neutral" },
+};
+
+export const DAY_STATUS: Record<BranchDayStatus, { label: string; tone: StatusTone }> = {
+  NO_CASH: { label: "No cash moved", tone: "neutral" },
+  OPEN: { label: "Not closed", tone: "warning" },
+  MISMATCH: { label: "Mismatch", tone: "danger" },
+  CLOSED: { label: "Closed", tone: "success" },
 };

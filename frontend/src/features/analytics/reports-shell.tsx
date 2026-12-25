@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Permission } from "@/lib/permissions";
+import { requireStaff } from "@/lib/server/auth/session";
 import { loadCatalog } from "./catalog";
 
 const item = "relative block rounded-lg px-3 py-1.5 text-sm transition-colors duration-200";
@@ -11,7 +13,9 @@ const current = `${item} bg-gold/10 font-medium text-gold-text before:absolute b
  * the one holding the open report starts expanded. On phones the menu folds into one disclosure above the page.
  */
 export async function ReportsShell({ active, children }: { active: string; children: ReactNode }) {
-  const categories = await loadCatalog();
+  const [categories, { permissions }] = await Promise.all([loadCatalog(), requireStaff()]);
+  // The company-wide pages; branch employees have the reports of their branches only.
+  const company = permissions.includes(Permission.REPORT_VIEW) || permissions.includes(Permission.REPORT_GENERATE);
   const links = (
     <nav aria-label="Reports" className="space-y-1">
       <Link href="/platform/reports" className={active === "overview" ? current : idle} aria-current={active === "overview" ? "page" : undefined}>
@@ -20,7 +24,7 @@ export async function ReportsShell({ active, children }: { active: string; child
       {categories.map((category) => {
         const open = category.reports.some((r) => r.key === active);
         return (
-          <details key={category.key} open={open} className="group">
+          <details key={category.key} open={open || !company} className="group">
             <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-background [&::-webkit-details-marker]:hidden">
               {category.label}
               <span aria-hidden className="text-xs text-muted transition-transform group-open:rotate-90">›</span>
@@ -36,10 +40,10 @@ export async function ReportsShell({ active, children }: { active: string; child
           </details>
         );
       })}
-      <div className="mt-3 space-y-1 border-t border-border pt-3">
+      {company && <div className="mt-3 space-y-1 border-t border-border pt-3">
         <Link href="/platform/reports/documents" className={active === "documents" ? current : idle}>Statements &amp; summaries</Link>
         <Link href="/platform/reports/history" className={active === "history" ? current : idle}>Download history</Link>
-      </div>
+      </div>}
     </nav>
   );
   return (

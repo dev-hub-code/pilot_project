@@ -147,3 +147,28 @@ export interface DayClosing {
   reopened: CashStep | null;
   can: ClosingAction[];
 }
+
+export type BranchDayStatus = "NO_CASH" | "OPEN" | "MISMATCH" | "CLOSED";
+
+/** One branch's day; what waits for approval or delivery is as things stand now. */
+export interface BranchDay {
+  branchId: string;
+  branch: string;
+  state: string | null;
+  received: Money;
+  paid: Money;
+  expenses: Money;
+  balance: Money;
+  status: BranchDayStatus;
+  toApprove: Money;
+  toDeliver: Money;
+  unsettled: Money;
+}
+
+export interface BranchDays {
+  day: string;
+  today: string;
+  branches: BranchDay[];
+  /** The figures added up; its branch and status are null. */
+  total: Omit<BranchDay, "branchId" | "branch" | "status">;
+}

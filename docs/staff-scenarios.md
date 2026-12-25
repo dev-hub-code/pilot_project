@@ -507,6 +507,18 @@ Office, and serving another branch's investor are all refused.
 **Negative checks:** recording cash after closing, recording cash while an earlier day is open, accepting a closing that
 has a difference, deciding on one's own closing, and closing another branch's day are all refused.
 
+### S6.6 Overview and reports (a Branch Manager, a Relationship Manager, Head Office)
+
+1. The Branch Manager signs in. **Today** shows their own branch's cash in and out, what waits for Head Office and what is
+   to be handed over. A Finance Manager sees the same figures added up over all branches, and the bank's.
+2. A Finance Manager opens **Branches by Day** and chooses yesterday: each branch's cash and whether it closed the day.
+3. They open **Reports → Branch reports → Cash received, by date approved**, choose a branch and download it.
+4. The Branch Manager opens **Reports** and finds only branch reports, with their own branch's rows and no download.
+5. The Relationship Manager finds the reports on investors, investments, payments and withdrawals, not the cash book.
+
+**Negative checks:** a branch employee opening a company-wide report, or putting another branch's id in the address, sees
+nothing of it.
+
 ---
 
 ## 9. Support (any day)

@@ -3,6 +3,7 @@ package com.sealease.backend.reporting.catalog;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
@@ -35,8 +36,8 @@ import java.util.UUID;
 /**
  * The reporting area: which catalogue reports a viewer may open, running them, exporting them (audited and kept in
  * the execution history) and listing that history. Access uses the existing permissions only: REPORT_VIEW (or
- * REPORT_GENERATE) for the area, a report's own permissions for registers that name investors or show their money,
- * and REPORT_GENERATE or REPORT_EXPORT to download.
+ * REPORT_GENERATE) for the area, BRANCH_REPORT_VIEW for the reports by branch alone, a report's own permissions for registers that name investors or show their money,
+ * and REPORT_GENERATE or REPORT_EXPORT to download. Branch employees get their own branches' rows, whatever they ask.
  */
 @Service
 public class ReportingService {
@@ -44,6 +45,7 @@ public class ReportingService {
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm z", Locale.ENGLISH);
 	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
+	private final BranchAccess access;
 	private final ReportCatalog catalog;
 	private final ReportQueryEngine engine;
 	private final ReportExporter exporter;
@@ -57,7 +59,8 @@ public class ReportingService {
 
 	public ReportingService(ReportCatalog catalog, ReportQueryEngine engine, ReportExporter exporter, AuditService audit,
 			UserAccountService accounts, JdbcTemplate jdbc, PlatformTransactionManager transactions, DisplayTimeZone display,
-			JsonMapper json, Clock clock) {
+			JsonMapper json, Clock clock, BranchAccess access) {
+		this.access = access;
 		this.catalog = catalog;
 		this.engine = engine;
 		this.exporter = exporter;
@@ -74,7 +77,7 @@ public class ReportingService {
 	// ----------------------------------------------------------------------- catalogue
 
 	public record CatalogEntry(String key, String title, String description, boolean usesPeriod, String dateLabel,
-			List<Choice> choices, boolean searchable, boolean amountFilter, List<ReportResult.Column> columns,
+			boolean byBranch, List<Choice> choices, boolean searchable, boolean amountFilter, List<ReportResult.Column> columns,
 			String defaultSort, boolean defaultDescending) {
 	}
 
@@ -87,9 +90,10 @@ public class ReportingService {
 	/** The categories and reports this viewer may open, in order; categories with none are left out. */
 	public List<CatalogCategory> catalog(AuthenticatedUser viewer) {
 		requireArea(viewer);
+		boolean atBranch = access.limitOf(viewer) != null;
 		List<CatalogCategory> categories = new ArrayList<>();
 		catalog.byCategory().forEach((category, reports) -> {
-			List<CatalogEntry> open = reports.stream().filter(r -> mayOpen(viewer, r)).map(r -> entry(r, viewer)).toList();
+			List<CatalogEntry> open = reports.stream().filter(r -> mayOpen(viewer, r) && (r.byBranch() || !atBranch)).map(r -> entry(r, viewer)).toList();
 			if (!open.isEmpty()) {
 				categories.add(new CatalogCategory(category.name(), category.label(), open));
 			}
@@ -105,32 +109,37 @@ public class ReportingService {
 				return new ReportResult.Column(c.key(), c.label(), c.type(), c.sortable() && !masked, masked ? null : c.link(), masked);
 			})
 			.toList();
-		return new CatalogEntry(r.key(), r.title(), r.description(), r.usesPeriod(), r.dateLabel(),
+		return new CatalogEntry(r.key(), r.title(), r.description(), r.usesPeriod(), r.dateLabel(), r.byBranch(),
 				r.choices().stream().map(c -> new Choice(c.key(), c.label(), c.values())).toList(), !r.searchSql().isEmpty(),
 				r.amountSql() != null, columns, r.defaultSort(), r.defaultDescending());
 	}
 
 	// ------------------------------------------------------------------------- running
 
-	public ReportResult run(AuthenticatedUser viewer, String key, ReportQuery query) {
+	/** @param branchId only this branch; null for every branch the viewer sees */
+	public ReportResult run(AuthenticatedUser viewer, String key, UUID branchId, ReportQuery query) {
 		ReportDefinition report = open(viewer, key);
-		return engine.page(report, query, viewer::hasPermission);
+		return engine.page(report, query, access.limitOf(viewer, branchId), viewer::hasPermission);
 	}
 
 	public record Export(byte[] body, String filename, ExportFormat format, int rows) {
 	}
 
 	/** Every matching row as a file; audited, and kept in the execution history whether it succeeds or fails. */
-	public Export export(AuthenticatedUser viewer, String key, ReportQuery query, ExportFormat format) {
+	public Export export(AuthenticatedUser viewer, String key, UUID branchId, ReportQuery query,
+			ExportFormat format) {
 		ReportDefinition report = open(viewer, key);
 		if (!viewer.hasPermission("REPORT_GENERATE") && !viewer.hasPermission("REPORT_EXPORT")) {
 			throw new BusinessException(ErrorCode.FORBIDDEN, "Downloading reports needs the REPORT_GENERATE or REPORT_EXPORT permission");
 		}
 		Instant started = clock.instant();
 		Map<String, Object> filters = filters(query);
+		if (branchId != null) {
+			filters.put("branch", branchId.toString());
+		}
 		try {
-			ReportResult result = engine.all(report, query, viewer::hasPermission);
-			byte[] body = exporter.export(result, context(report, query, viewer), format);
+			ReportResult result = engine.all(report, query, access.limitOf(viewer, branchId), viewer::hasPermission);
+			byte[] body = exporter.export(result, context(report, branchId, query, viewer), format);
 			int ms = (int) Duration.between(started, clock.instant()).toMillis();
 			record(viewer.userId(), report, format, filters, result.rows().size(), ms, null);
 			Map<String, Object> audited = new LinkedHashMap<>(filters);
@@ -152,8 +161,11 @@ public class ReportingService {
 		}
 	}
 
-	private ExportContext context(ReportDefinition report, ReportQuery query, AuthenticatedUser viewer) {
+	private ExportContext context(ReportDefinition report, UUID branchId, ReportQuery query, AuthenticatedUser viewer) {
 		List<String> filters = new ArrayList<>();
+		if (branchId != null) {
+			filters.add("Branch: " + jdbc.queryForObject("SELECT coalesce(max(name), 'unknown') FROM branches WHERE id = ?", String.class, branchId));
+		}
 		query.choices().forEach((choiceKey, values) -> report.choice(choiceKey).ifPresent(c -> {
 			if (values != null && !values.isEmpty()) {
 				filters.add(c.label() + ": " + String.join(", ", values.stream().map(ReportQueryEngine::label).toList()));
@@ -251,11 +263,11 @@ public class ReportingService {
 	}
 
 	static boolean mayOpen(AuthenticatedUser viewer, ReportDefinition report) {
-		return mayEnterArea(viewer) && (report.requires().isEmpty() || report.requires().stream().anyMatch(viewer::hasPermission));
+		return (mayEnterArea(viewer) || (report.byBranch() && viewer.hasPermission("BRANCH_REPORT_VIEW"))) && (report.requires().isEmpty() || report.requires().stream().anyMatch(viewer::hasPermission));
 	}
 
 	private static void requireArea(AuthenticatedUser viewer) {
-		if (!mayEnterArea(viewer)) {
+		if (!mayEnterArea(viewer) && !viewer.hasPermission("BRANCH_REPORT_VIEW")) {
 			throw new BusinessException(ErrorCode.FORBIDDEN, "Reports need the REPORT_VIEW permission");
 		}
 	}
@@ -263,6 +275,9 @@ public class ReportingService {
 	private ReportDefinition open(AuthenticatedUser viewer, String key) {
 		requireArea(viewer);
 		ReportDefinition report = catalog.find(key).orElseThrow(() -> new ResourceNotFoundException("Report", key));
+		if (!report.byBranch()) {
+			access.requireHeadOffice(viewer);
+		}
 		if (!mayOpen(viewer, report)) {
 			throw new BusinessException(ErrorCode.FORBIDDEN, "This report needs one of these permissions: "
 					+ String.join(", ", report.requires().stream().sorted().toList()));

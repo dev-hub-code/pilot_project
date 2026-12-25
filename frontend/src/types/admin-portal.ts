@@ -1,3 +1,4 @@
+import type { Money } from "@/types/plan";
 export interface DepartmentSummary {
   id: string;
   code: string;
@@ -75,5 +76,6 @@ export interface DashboardTask {
 export interface DashboardSection {
   key: string;
   title: string;
-  metrics: { label: string; value: number; href: string }[];
+  /** A count, or an amount of money when `amount` is given. */
+  metrics: { label: string; value: number; href: string; amount: Money | null }[];
 }

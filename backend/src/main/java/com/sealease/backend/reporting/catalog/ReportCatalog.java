@@ -87,6 +87,7 @@ public class ReportCatalog {
 			throw new IllegalStateException("Unexpected time zone id " + id);
 		}
 		this.zone = id;
+		BranchReports.all().forEach(this::add);
 		financial();
 		investments();
 		investors();
@@ -110,11 +111,11 @@ public class ReportCatalog {
 
 	// ------------------------------------------------------------------------- helpers
 
-	private static String code(String alias) {
+	static String code(String alias) {
 		return "('SL' || lpad(" + alias + ".user_number::text, 5, '0'))";
 	}
 
-	private static String name(String alias) {
+	static String name(String alias) {
 		return "(" + alias + ".first_name || ' ' || " + alias + ".last_name)";
 	}
 
@@ -123,7 +124,7 @@ public class ReportCatalog {
 		return "(date_trunc('month', (" + instant + ") AT TIME ZONE '" + zone + "'))::date";
 	}
 
-	private static List<String> names(Enum<?>[] values) {
+	static List<String> names(Enum<?>[] values) {
 		return Arrays.stream(values).map(Enum::name).toList();
 	}
 
@@ -1472,7 +1473,8 @@ public class ReportCatalog {
 				"LEDGER_VIEW", "INVESTOR_ANALYTICS_VIEW", "INVESTMENT_VIEW", "INVESTOR_VIEW", "PAYOUT_VIEW", "PAYMENT_VIEW",
 				"PAYMENT_SEARCH", "WITHDRAWAL_VIEW", "REFERRAL_COMMISSION_VIEW", "REFERRAL_VIEW", "OPERATIONAL_REPORT_VIEW",
 				"ORDER_VIEW", "AGREEMENT_VIEW", "LEAD_VIEW", "SUPPORT_TICKET_VIEW", "SUPPORT_VIEW", "KYC_VIEW",
-				"KYC_REVIEW", "AUDIT_VIEW", "COMPLIANCE_CASE_VIEW", "INVESTOR_CONTACT_VIEW", "PHONE_NUMBER_VIEW", "SECURITY_VIEW", "USER_VIEW");
+				"KYC_REVIEW", "AUDIT_VIEW", "COMPLIANCE_CASE_VIEW", "INVESTOR_CONTACT_VIEW", "PHONE_NUMBER_VIEW", "SECURITY_VIEW", "USER_VIEW",
+				"BRANCH_REPORT_VIEW", "BRANCH_CASH_VIEW");
 	}
 
 }

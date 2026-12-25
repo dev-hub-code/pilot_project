@@ -23,7 +23,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { id: "products", label: "Investment Products", href: "/platform/products", icon: "package", category: "Operations", requires: [P.INVESTMENT_VIEW] },
   { id: "orders", label: "Orders & Agreements", href: "/platform/orders", icon: "file", category: "Operations", requires: [P.ORDER_VIEW] },
   { id: "approvals", label: "Approvals", href: "/platform/approvals", icon: "stamp", category: "Operations", requires: [P.APPROVAL_VIEW, P.APPROVAL_DECIDE] },
-  { id: "reports", label: "Reports", href: "/platform/reports", icon: "chart", category: "Operations", requires: [P.REPORT_VIEW, P.REPORT_GENERATE] },
+  { id: "reports", label: "Reports", href: "/platform/reports", icon: "chart", category: "Operations", requires: [P.REPORT_VIEW, P.REPORT_GENERATE, P.BRANCH_REPORT_VIEW] },
 
   { id: "investors", label: "Investor Management", href: "/platform/users", icon: "users", category: "Investors", requires: [P.USER_VIEW] },
   { id: "invite-investor", label: "Invite Investor", href: "/platform/invite-investor", icon: "mail", category: "Investors", requires: [] },
@@ -40,6 +40,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { id: "payouts", label: "Investor Payouts", href: "/platform/payouts", icon: "coins", category: "Finance", requires: [P.FINANCE_VIEW, P.PAYOUT_PROCESS, P.PAYOUT_VIEW] },
   { id: "commissions", label: "Referral Commissions", href: "/platform/referrals", icon: "percent", category: "Finance", requires: [P.FINANCE_VIEW] },
   { id: "branch-cash", label: "Branch Cash", href: "/platform/branch-cash", icon: "coins", category: "Finance", requires: [P.BRANCH_CASH_VIEW] },
+  { id: "branch-days", label: "Branches by Day", href: "/platform/branch-cash/days", icon: "building", category: "Finance", requires: [P.BRANCH_CASH_VIEW] },
   { id: "cash-desk", label: "Cash Desk", href: "/platform/branch-cash/desk", icon: "card", category: "Finance", requires: [P.BRANCH_CASH_DESK] },
   { id: "cash-movements", label: "Cash Movements", href: "/platform/branch-cash/movements", icon: "wallet", category: "Finance", requires: [P.BRANCH_CASH_VIEW] },
   { id: "daily-closing", label: "Daily Closing", href: "/platform/branch-cash/closings", icon: "scale", category: "Finance", requires: [P.BRANCH_CASH_VIEW] },

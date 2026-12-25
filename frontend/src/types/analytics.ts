@@ -17,6 +17,8 @@ export interface CatalogEntry {
   description: string;
   usesPeriod: boolean;
   dateLabel: string | null;
+  /** Its rows belong to branches: it can be limited to one. */
+  byBranch: boolean;
   choices: { key: string; label: string; values: string[] }[];
   searchable: boolean;
   amountFilter: boolean;

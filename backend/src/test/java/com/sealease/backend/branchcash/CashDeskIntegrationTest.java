@@ -225,6 +225,68 @@ class CashDeskIntegrationTest {
 	}
 
 	@Test
+	void reportsAndTheDayOverviewFollowTheBranch() throws Exception {
+		String pune = BranchIntegrationTest.createBranch(mvc, admin, "Pune");
+		Account other = branchStaff("BRANCH_MANAGER", pune);
+		Account relations = branchStaff("BRANCH_RELATIONSHIP_MANAGER", satara);
+		Account auditor = api.staff("HO_AUDITOR");
+		String payment = cashPayment(investor);
+		String receipt = JsonPath.read(take(clerk, payment, "50000").andReturn().getResponse().getContentAsString(), "$.reference");
+		cashWithdrawal(investor, "900");
+
+		// The day, side by side.
+		as(manager, get(CASH + "/days")).andExpect(jsonPath("$.branches[*].branchId", contains(satara)))
+			.andExpect(jsonPath("$.branches[0].status").value("OPEN")).andExpect(jsonPath("$.total.received.amount").value("50000.00"))
+			.andExpect(jsonPath("$.total.toApprove.amount").value("50000.00")).andExpect(jsonPath("$.total.toDeliver.amount").value("900.00"))
+			.andExpect(jsonPath("$.total.balance.amount").value("50000.00"));
+		as(other, get(CASH + "/days")).andExpect(jsonPath("$.branches[*].branchId", contains(pune)))
+			.andExpect(jsonPath("$.branches[0].status").value("NO_CASH")).andExpect(jsonPath("$.total.received.amount").value("0.00"));
+		as(auditor, get(CASH + "/days")).andExpect(jsonPath("$.branches[*].branchId", hasItem(satara)))
+			.andExpect(jsonPath("$.branches[*].branchId", hasItem(pune)));
+		as(manager, get("/api/v1/admin/dashboard"))
+			.andExpect(jsonPath("$[0].metrics[?(@.label=='Cash received from investors')].amount.amount", contains("50000.00")));
+		as(other, get("/api/v1/admin/dashboard"))
+			.andExpect(jsonPath("$[0].metrics[?(@.label=='Cash received from investors')].amount.amount", contains("0.00")));
+
+		// Every report by branch: the branch's own rows, and none of another branch however they ask.
+		String[] all = { "branch-days", "branch-cash-book", "branch-cash-received", "branch-cash-to-pay", "branch-investors",
+				"branch-payments", "branch-withdrawals", "branch-performance" };
+		for (String key : all) {
+			report(manager, key, "").andExpect(status().isOk()).andExpect(jsonPath("$.totalRows").value(1));
+			report(auditor, key, satara).andExpect(jsonPath("$.totalRows").value(1));
+			report(other, key, satara).andExpect(status().isOk()).andExpect(jsonPath("$.totalRows").value(0));
+			report(other, key, "").andExpect(jsonPath("$.totalRows").value(key.equals("branch-performance") ? 1 : 0));
+		}
+		report(manager, "branch-cash-approved", "").andExpect(jsonPath("$.totalRows").value(0));
+		api.takePayment(payment, checker);
+		confirm(checker, payment, receipt).andExpect(status().isOk());
+		report(manager, "branch-cash-approved", "").andExpect(jsonPath("$.totalRows").value(1));
+		report(manager, "branch-investments", "").andExpect(jsonPath("$.totalRows").value(1));
+
+		// Not the company's, not the cash for who only looks after investors, and nothing to download.
+		report(manager, "trial-balance", "").andExpect(status().isForbidden());
+		report(relations, "branch-investors", "").andExpect(jsonPath("$.totalRows").value(1));
+		report(relations, "branch-cash-book", "").andExpect(status().isForbidden());
+		report(manager, "branch-cash-book/export", "").andExpect(status().isForbidden());
+		report(manager, "branch-days", "x").andExpect(status().isBadRequest());
+		for (String url : List.of("overview", "history")) {
+			as(manager, get("/api/v1/admin/analytics/" + url)).andExpect(status().isForbidden());
+		}
+		as(manager, get("/api/v1/admin/analytics/catalog")).andExpect(jsonPath("$[*].key", contains("BRANCH")));
+		as(auditor, get("/api/v1/admin/analytics/reports/branch-days/export").param("format", "csv").param("branch", satara))
+			.andExpect(status().isOk());
+
+		as(approver, get("/api/v1/admin/dashboard/tasks")).andExpect(jsonPath("$[?(@.key=='branch-over-limit')]", hasSize(0)));
+		settings("40000", "200000", true, true).andExpect(status().isNoContent());
+		as(manager, get("/api/v1/admin/dashboard/tasks")).andExpect(jsonPath("$[*].key", hasItem("branch-over-limit")));
+		as(other, get("/api/v1/admin/dashboard/tasks")).andExpect(jsonPath("$[?(@.key=='branch-over-limit')]", hasSize(0)));
+	}
+
+	private ResultActions report(Account viewer, String key, String branch) throws Exception {
+		return as(viewer, get("/api/v1/admin/analytics/reports/" + key).param("branch", branch));
+	}
+
+	@Test
 	void switchedOffTheOfficesOwnProcedureStays() throws Exception {
 		settings(null, "1000", true, false).andExpect(status().isBadRequest());
 		settings("1000", null, false, true).andExpect(status().isBadRequest());

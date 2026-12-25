@@ -12,6 +12,7 @@ final class ReportDefinitionBuilder {
 	private final String title;
 	private String description = "";
 	private Set<String> requires = Set.of();
+	private List<String> branch = List.of();
 	private String from;
 	private String where;
 	private String groupBy;
@@ -40,6 +41,11 @@ final class ReportDefinitionBuilder {
 
 	ReportDefinitionBuilder requires(String... permissions) {
 		this.requires = Set.of(permissions);
+		return this;
+	}
+
+	ReportDefinitionBuilder branch(String... idSql) {
+		this.branch = List.of(idSql);
 		return this;
 	}
 
@@ -107,7 +113,7 @@ final class ReportDefinitionBuilder {
 	}
 
 	ReportDefinition build() {
-		return new ReportDefinition(key, category, title, description, requires, from, where, groupBy, columns, dateSql,
+		return new ReportDefinition(key, category, title, description, requires, branch, from, where, groupBy, columns, dateSql,
 				dateIsDay, dateLabel, choices, search, amountSql, currencySql, sort == null ? columns.getFirst().key() : sort,
 				descending, note);
 	}

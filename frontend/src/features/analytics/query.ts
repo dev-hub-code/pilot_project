@@ -1,6 +1,7 @@
 import type { CatalogEntry } from "@/types/analytics";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const AMOUNT = /^\d{1,13}(\.\d{1,2})?$/;
 type Params = Record<string, string | string[] | undefined>;
 
@@ -15,6 +16,7 @@ function all(value: string | string[] | undefined): string[] {
 export interface ReportState {
   from?: string;
   to?: string;
+  branch?: string;
   search?: string;
   min?: string;
   max?: string;
@@ -42,6 +44,7 @@ export function readState(report: CatalogEntry, params: Params): ReportState {
   return {
     from: report.usesPeriod && from && DATE.test(from) && to && DATE.test(to) ? from : undefined,
     to: report.usesPeriod && from && DATE.test(from) && to && DATE.test(to) ? to : undefined,
+    branch: report.byBranch && UUID.test(first(params.branch) ?? "") ? first(params.branch) : undefined,
     search: report.searchable ? first(params.search)?.slice(0, 100) || undefined : undefined,
     min: report.amountFilter ? amount(first(params.min)) : undefined,
     max: report.amountFilter ? amount(first(params.max)) : undefined,
@@ -62,6 +65,7 @@ export function toQuery(state: ReportState, overrides: Partial<ReportState> = {}
     query.set("from", s.from);
     query.set("to", s.to);
   }
+  if (s.branch) query.set("branch", s.branch);
   if (s.search) query.set("search", s.search);
   if (s.min) query.set("min", s.min);
   if (s.max) query.set("max", s.max);
@@ -81,6 +85,9 @@ export function exportParams(source: URLSearchParams): URLSearchParams | null {
     if (value.length > 100) return null;
     if (["from", "to"].includes(name)) {
       if (!DATE.test(value)) return null;
+      out.append(name, value);
+    } else if (name === "branch") {
+      if (!UUID.test(value)) return null;
       out.append(name, value);
     } else if (["min", "max"].includes(name)) {
       if (!AMOUNT.test(value)) return null;
