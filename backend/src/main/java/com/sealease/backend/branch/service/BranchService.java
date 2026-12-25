@@ -97,10 +97,13 @@ public class BranchService {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
 					"This branch still has cash, or cash movements that are not finished");
 		}
-		if (!active && Boolean.TRUE.equals(jdbc.queryForObject("SELECT " + InvestorCashBranches.WAITING + " > 0 FROM branches b WHERE b.id = ?",
-				Boolean.class, branchId))) {
+		if (!active && holds(InvestorCashBranches.TO_MOVE, branchId)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
 					"Investors' cash still waits at this branch: move it to another branch on the cash desk first");
+		}
+		if (!active && holds(InvestorCashBranches.UNDECIDED, branchId)) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+					"Cash this branch took is not confirmed yet, or still has to be handed back: finish that first");
 		}
 		if (branch.isActive() != active) {
 			branch.setActive(active);
@@ -109,6 +112,11 @@ public class BranchService {
 					ENTITY, branchId));
 		}
 		return view(branch);
+	}
+
+	private boolean holds(String condition, UUID branchId) {
+		return Boolean.TRUE.equals(jdbc.queryForObject("SELECT " + condition + " FROM branches b WHERE b.id = ?", Boolean.class,
+				branchId));
 	}
 
 	/** Where investors belong until they are put elsewhere. */

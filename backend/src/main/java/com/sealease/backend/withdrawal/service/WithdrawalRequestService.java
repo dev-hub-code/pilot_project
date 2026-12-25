@@ -119,7 +119,7 @@ public class WithdrawalRequestService {
 	public WithdrawalResponse submit(UUID userId, WithdrawalRequest request, String idempotencyKey) {
 		Optional<Withdrawal> earlier = withdrawals.findByUserIdAndIdempotencyKey(userId, idempotencyKey);
 		if (earlier.isPresent()) {
-			return WithdrawalResponse.forInvestor(earlier.get());
+			return withdrawalService.forInvestor(earlier.get());
 		}
 		if (schemes.schemeOf(userId) != ReferralScheme.ONLINE) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
@@ -141,7 +141,7 @@ public class WithdrawalRequestService {
 		Money available = WithdrawalRunService.whole(ledger.lockInvestorBalance(userId, currency, balance));
 		Optional<Withdrawal> earlier = withdrawals.findByUserIdAndIdempotencyKey(userId, idempotencyKey);
 		if (earlier.isPresent()) {
-			return WithdrawalResponse.forInvestor(earlier.get());
+			return withdrawalService.forInvestor(earlier.get());
 		}
 		String reason = runs.ineligible(userId, method, account, currency);
 		if (reason != null) {
@@ -177,7 +177,7 @@ public class WithdrawalRequestService {
 					"payoutMethod", method, "requiredApprovals", requiredApprovals)));
 		history.record(withdrawal, null, userId, null, true, WithdrawalHistory.Notice.SUBMITTED);
 		withdrawalService.publish(KafkaTopics.WITHDRAWAL_REQUESTED, "WithdrawalRequested", withdrawal, Map.of());
-		return WithdrawalResponse.forInvestor(withdrawal);
+		return withdrawalService.forInvestor(withdrawal);
 	}
 
 	/** The investor withdraws their request while it is still being reviewed; the amount goes back to the wallet. */
@@ -201,7 +201,7 @@ public class WithdrawalRequestService {
 		audit.record(AuditRecord.of(userId, AuditAction.WITHDRAWAL_CANCELLED, WithdrawalService.ENTITY, withdrawalId)
 			.withOldValue(Map.of("status", before)).withNewValue(Map.of("status", withdrawal.getStatus())));
 		history.record(withdrawal, before, userId, "Cancelled by you", true, WithdrawalHistory.Notice.CANCELLED);
-		return WithdrawalResponse.forInvestor(withdrawal);
+		return withdrawalService.forInvestor(withdrawal);
 	}
 
 	/** The investor answers a request for more information: the withdrawal goes back to its reviewer. */
@@ -217,7 +217,7 @@ public class WithdrawalRequestService {
 		audit.record(AuditRecord.of(userId, AuditAction.WITHDRAWAL_INFO_PROVIDED, WithdrawalService.ENTITY, withdrawalId)
 			.withNewValue(Map.of("message", text)));
 		history.record(withdrawal, before, userId, "Your reply: " + text, true, null);
-		return WithdrawalResponse.forInvestor(withdrawal);
+		return withdrawalService.forInvestor(withdrawal);
 	}
 
 	/** One of the investor's own withdrawals, locked. Someone else's is "not found", not "forbidden". */

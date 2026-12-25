@@ -277,7 +277,7 @@ public class WithdrawalReviewService {
 		Money wallet = WithdrawalRunService.whole(ledger.investorBalance(w.getUserId(), currency, w.getBalance()));
 		String batch = w.getBatchId() == null ? null
 				: batches.findById(w.getBatchId()).map(b -> b.getReference()).orElse(null);
-		return new WithdrawalAdminDetail(WithdrawalResponse.forStaff(w),
+		return new WithdrawalAdminDetail(WithdrawalResponse.forStaff(w).withCashPoint(withdrawalService.cashPoint(w)),
 				new WithdrawalAdminDetail.Investor(investor.userCode(), name(investor), investor.email(),
 						profiles.kycStatusOf(w.getUserId()).name()),
 				MoneyResponse.from(wallet), w.isOfficeCash() ? null

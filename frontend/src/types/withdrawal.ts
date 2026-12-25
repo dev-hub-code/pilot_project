@@ -72,6 +72,19 @@ export interface Withdrawal {
   investorName: string | null;
   /** Set when it pays an early exit's settlement, which cannot be cancelled. */
   earlyExitId?: string | null;
+  /** Where its cash is collected; null for a bank payment, and on staff lists. */
+  cashPoint?: CashPoint | null;
+}
+
+export interface CashPoint {
+  name: string;
+  /** Null once the withdrawal is finished. */
+  address: string | null;
+  hours: string;
+  /** Approved, and handed over there now. */
+  ready: boolean;
+  /** Approved, but the branch does not have enough cash for it yet. */
+  awaitingCash: boolean;
 }
 
 /** One step of a withdrawal's timeline. Investors see only their steps, without staff names. */

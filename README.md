@@ -759,7 +759,10 @@ at the office address).
   (`payments.collect_branch_id`, `withdrawals.payout_branch_id`; null: the office's own procedure), also when the investor
   moves or the branch's cash is switched off. Then it waits, blocked, until Head Office moves it with a reason
   (`POST …/{branchId}/desk/{payments|withdrawals}/{id}/move`, `BRANCH_CASH_APPROVE`, audited as `INVESTOR_CASH_MOVED`). A
-  branch where investors' cash waits cannot be deactivated. *Receiving*: the exact amount of a
+  branch cannot be deactivated while any unfinished cash withdrawal, whatever its status, or cash order is assigned to it, or
+  while cash it took is unconfirmed or still to be refunded; Head Office also sees withdrawals not approved yet on the desk, to
+  move them. The daily limit per investor counts every branch together, under a lock on the investor. Investors see on each
+  withdrawal where it is collected (`cashPoint`). *Receiving*: the exact amount of a
   pending cash payment enters the book at once with a `CR-` receipt, and the payment joins Head Office's queue; the
   investment starts only when someone else confirms it. A refused payment, or one whose order was cancelled, stays in the
   book as `REFUND_REQUIRED` until a second person approves the refund and the branch hands the cash back (`RF-`).

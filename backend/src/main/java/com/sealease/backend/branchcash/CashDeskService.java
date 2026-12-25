@@ -18,6 +18,7 @@ import com.sealease.backend.common.money.Money;
 import com.sealease.backend.common.money.MoneyProperties;
 import com.sealease.backend.common.money.MoneyResponse;
 import com.sealease.backend.common.time.DisplayTimeZone;
+import com.sealease.backend.permission.PermissionCode;
 import com.sealease.backend.payment.service.PaymentService;
 import com.sealease.backend.reporting.engine.ReportDocument;
 import com.sealease.backend.reporting.engine.ReportDocument.Row;
@@ -64,27 +65,34 @@ public class CashDeskService {
 	private static final String ENTITY = "INVESTOR_CASH";
 	private static final int WAITING_LIMIT = 200;
 
-	/** Everything the desk can do, per branch; {@code collected} tells whether the branch already holds the cash. */
+	/**
+	 * Everything the desk can do, per branch. {@code early}: a withdrawal that is not to be paid yet, shown only to who may
+	 * move it to another branch.
+	 */
 	private static final String WAITING = """
 			SELECT * FROM (
 			  SELECT 'INVESTOR_IN' AS kind, p.id, p.provider_reference AS reference, o.order_number AS document, p.user_id,
 			         p.amount, p.created_at AS since, b.id AS branch_id,
 			         CASE WHEN p.collect_branch_id IS NULL THEN 'Taken at the office; finance confirms it under Payments'
 			              WHEN NOT (b.active AND b.cash_collections) THEN 'This branch no longer takes cash: Head Office must move this to another branch'
-			         END AS blocked
+			         END AS blocked, FALSE AS early
 			  FROM payments p JOIN orders o ON o.id = p.order_id AND o.status = 'PENDING_PAYMENT' AND o.expires_at > ?
 			  JOIN branches b ON b.id = coalesce(p.collect_branch_id, (SELECT id FROM branches WHERE head_office))
 			  WHERE p.method = 'OFFICE_CASH' AND p.status = 'PENDING' AND p.receipt_number IS NULL
 			  UNION ALL
 			  SELECT 'INVESTOR_OUT', w.id, w.reference, NULL, w.user_id, w.net_amount, w.status_changed_at, b.id,
-			         CASE WHEN w.payout_branch_id IS NULL THEN 'Paid at the office; finance records it under Withdrawals'
-			              WHEN NOT (b.active AND b.cash_payouts) THEN 'This branch no longer pays cash: Head Office must move this to another branch' END
+			         CASE WHEN w.status = 'FAILED' THEN 'The payment failed: finance settles it under Withdrawals'
+			              WHEN NOT (w.status = 'PROCESSING' OR (w.status = 'APPROVED' AND w.origin = 'REQUESTED')) THEN 'Not approved for payment yet'
+			              WHEN w.payout_branch_id IS NULL THEN 'Paid at the office; finance records it under Withdrawals'
+			              WHEN NOT (b.active AND b.cash_payouts) THEN 'This branch no longer pays cash: Head Office must move this to another branch' END,
+			         NOT (w.status = 'PROCESSING' OR (w.status = 'APPROVED' AND w.origin = 'REQUESTED'))
 			  FROM withdrawals w JOIN branches b ON b.id = coalesce(w.payout_branch_id, (SELECT id FROM branches WHERE head_office))
 			  WHERE w.payout_method = 'OFFICE_CASH'
-			    AND (w.status = 'PROCESSING' OR (w.status = 'APPROVED' AND w.origin = 'REQUESTED'))
+			    AND (w.status = 'PROCESSING' OR (w.status = 'APPROVED' AND w.origin = 'REQUESTED')
+			         OR (w.payout_branch_id IS NOT NULL AND w.status NOT IN ('PAID', 'RETURNED', 'REJECTED', 'CANCELLED')))
 			  UNION ALL
 			  SELECT 'INVESTOR_REFUND', p.id, p.provider_reference, p.receipt_number, p.user_id, p.amount, p.settled_at,
-			         p.cash_branch_id, CASE WHEN p.refund_authorized_by IS NULL THEN 'Waiting for Head Office to approve the refund' END
+			         p.cash_branch_id, CASE WHEN p.refund_authorized_by IS NULL THEN 'Waiting for Head Office to approve the refund' END, FALSE
 			  FROM payments p WHERE p.status = 'REFUND_REQUIRED' AND p.cash_branch_id IS NOT NULL) d
 			JOIN users u ON u.id = d.user_id WHERE d.branch_id = ?
 			""";
@@ -138,9 +146,10 @@ public class CashDeskService {
 		String like = q == null || q.isBlank() ? null
 				: "%" + q.strip().toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
 		Long number = q == null ? null : UserCodes.parse(q.strip().toUpperCase(Locale.ROOT)).orElse(null);
-		Money available = available(branchId);
+		Money available = book.available(branchId);
+		boolean mayMove = viewer.hasPermission(PermissionCode.BRANCH_CASH_APPROVE.name()) && access.limitOf(viewer) == null;
 		return jdbc.query(WAITING + """
-				AND (CAST(? AS text) IS NULL OR lower(d.reference) LIKE ? OR lower(d.document) LIKE ? OR u.user_number = ?
+				AND (NOT d.early OR ?) AND (CAST(? AS text) IS NULL OR lower(d.reference) LIKE ? OR lower(d.document) LIKE ? OR u.user_number = ?
 				     OR lower(u.first_name || ' ' || u.last_name) LIKE ?)
 				ORDER BY d.since, d.id LIMIT ?""", (rs, i) -> {
 			Kind kind = Kind.valueOf(rs.getString("kind"));
@@ -152,7 +161,7 @@ public class CashDeskService {
 			return new DeskItem(kind, rs.getObject("id", UUID.class), rs.getString("reference"), rs.getString("document"),
 					rs.getObject("user_id", UUID.class), code(rs), name(rs), MoneyResponse.from(amount),
 					rs.getTimestamp("since").toInstant(), blocked);
-		}, now(), branchId, like, like, like, number, like, WAITING_LIMIT);
+		}, now(), branchId, mayMove, like, like, like, number, like, WAITING_LIMIT);
 	}
 
 	@Transactional(readOnly = true)
@@ -291,7 +300,7 @@ public class CashDeskService {
 		}
 		List<Map<String, Object>> found = jdbc.queryForList("SELECT user_id, " + (in ? "provider_reference" : "reference")
 				+ " AS reference, " + branchColumn(in) + " AS stored, " + (in ? "status = 'PENDING' AND receipt_number IS NULL"
-						: "status NOT IN ('PAID', 'FAILED', 'RETURNED', 'REJECTED', 'CANCELLED')") + " AS waiting FROM " + table(in)
+						: "status NOT IN ('PAID', 'RETURNED', 'REJECTED', 'CANCELLED')") + " AS waiting FROM " + table(in)
 				+ " WHERE id = ? AND " + (in ? "method" : "payout_method") + " = 'OFFICE_CASH' AND coalesce(" + branchColumn(in)
 				+ ", ?) = ? FOR UPDATE", id, headOffice, branchId);
 		if (found.isEmpty()) {
@@ -372,22 +381,22 @@ public class CashDeskService {
 			.orElseThrow(() -> new ResourceNotFoundException(what, id));
 	}
 
-	/** Cash that is really there ({@link CashBook#usable}) and not promised to an approved transfer, deposit or expense. */
-	private Money available(UUID branchId) {
-		return book.usable(branchId).minus(book.reserved(branchId));
-	}
-
 	private void requireAvailable(UUID branchId, Money amount) {
-		Money available = available(branchId);
+		Money available = book.available(branchId);
 		if (amount.isGreaterThan(available)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "The branch has " + available.display()
 					+ " it can pay out: ask Head Office for cash first");
 		}
 	}
 
+	/**
+	 * The most cash per investor in a day, whichever branches it changes hands at. The investor's own lock, taken after the
+	 * branch's, makes two branches serving them at the same moment count each other.
+	 */
 	private void requireWithinDay(UUID branchId, UUID investor, Kind kind, Money amount) {
 		Money limit = money(jdbc.queryForObject("SELECT investor_daily_cash_limit FROM branches WHERE id = ?", BigDecimal.class,
 				branchId));
+		jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null, "investor_cash:" + investor);
 		Instant midnight = book.today().atStartOfDay(zone.zone()).toInstant();
 		Money today = money(jdbc.queryForObject("""
 				SELECT coalesce(sum(amount), 0) FROM investor_cash WHERE user_id = ? AND kind = ? AND recorded_at >= ?""",

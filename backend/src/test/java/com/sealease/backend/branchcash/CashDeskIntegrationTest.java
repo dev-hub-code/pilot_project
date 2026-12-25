@@ -366,9 +366,85 @@ class CashDeskIntegrationTest {
 
 	@Test
 	void aBranchWithWaitingCashIsNotDeactivated() throws Exception {
-		cashPayment(investor);
-		as(admin, post("/api/v1/admin/branches/{id}/deactivate", satara), "").andExpect(status().isUnprocessableContent())
-			.andExpect(jsonPath("$.message").value(containsString("waits at this branch")));
+		String payment = cashPayment(investor);
+		deactivate(satara, "waits at this branch");
+		String pune = openBranch("Pune");
+		move(approver, "payments", payment, satara, pune, "Closing").andExpect(status().isNoContent());
+
+		// A withdrawal nobody has approved yet counts too. Only Head Office sees it at the desk, to move it.
+		String withdrawal = cashWithdrawal(investor, "700");
+		for (String early : List.of("SUBMITTED", "UNDER_REVIEW", "PENDING_APPROVAL")) {
+			setRequested(withdrawal, early, null);
+			deactivate(satara, "waits at this branch");
+		}
+		as(clerk, get(CASH + "/{id}/desk", satara)).andExpect(jsonPath("$", hasSize(0)));
+		as(approver, get(CASH + "/{id}/desk", satara)).andExpect(jsonPath("$", hasSize(1)))
+			.andExpect(jsonPath("$[0].blocked").value("Not approved for payment yet"));
+		move(approver, "withdrawals", withdrawal, satara, pune, "Closing").andExpect(status().isNoContent());
+		as(admin, post("/api/v1/admin/branches/{id}/deactivate", satara), "").andExpect(status().isOk());
+	}
+
+	@Test
+	void aBranchIsNotDeactivatedWhileItOwesARefundThoughItHoldsNoCash() throws Exception {
+		String payment = cashPayment(investor);
+		take(clerk, payment, "50000").andExpect(status().isOk());
+		as(approver, post(MOVEMENTS + "/{id}/approve", id(ask(manager, "ADJUSTMENT", satara, "50000", ",\"cashIn\":false"))), "{}")
+			.andExpect(status().isOk());
+		position("0.00", "0.00", "0.00");
+		deactivate(satara, "not confirmed yet");
+		api.takePayment(payment, checker);
+		as(checker, post("/api/v1/admin/payments/{id}/reject", payment), "{\"reason\":\"Source unclear\"}").andExpect(status().isOk());
+		deactivate(satara, "handed back");
+		reconciles();
+	}
+
+	@Test
+	void twoBranchesTogetherKeepTheInvestorsDailyLimit() throws Exception {
+		String pune = openBranch("Pune");
+		Account other = branchStaff("BRANCH_FINANCE_EXECUTIVE", pune);
+		Account puneManager = branchStaff("BRANCH_MANAGER", pune);
+		opening("5000");
+		as(approver, post(MOVEMENTS + "/{id}/approve", id(ask(puneManager, "ADJUSTMENT", pune, "5000", ",\"cashIn\":true"))), "{}")
+			.andExpect(status().isOk());
+		String here = cashWithdrawal(investor, "700");
+		String there = another(here, "701");
+		move(approver, "withdrawals", there, satara, pune, "Closer").andExpect(status().isNoContent());
+		settings("200000", "1000", true, true).andExpect(status().isNoContent());
+		as(approver, put(CASH + "/{id}/settings", pune),
+				"{\"limit\":200000,\"investorDailyLimit\":1000,\"collections\":true,\"payouts\":true}").andExpect(status().isNoContent());
+
+		assertThat(together(2, i -> i == 0 ? pay(clerk, here)
+				: as(other, post(CASH + "/{b}/desk/withdrawals/{id}/pay", pune, there), SHOWN))).containsExactlyInAnyOrder(200, 422);
+		reconciles();
+	}
+
+	@Test
+	void eachWithdrawalShowsWhereItsCashIsCollected() throws Exception {
+		String pune = openBranch("Pune");
+		opening("5000");
+		String here = cashWithdrawal(investor, "700");
+		String there = another(here, "701");
+		move(approver, "withdrawals", there, satara, pune, "Closer").andExpect(status().isNoContent());
+		as(investor, get("/api/v1/withdrawals/{id}", here)).andExpect(jsonPath("$.cashPoint.name").value(containsString("Satara")))
+			.andExpect(jsonPath("$.cashPoint.address").isNotEmpty()).andExpect(jsonPath("$.cashPoint.ready").value(true));
+		// Pune has no cash yet, so the investor is not sent there.
+		as(investor, get("/api/v1/withdrawals/{id}", there)).andExpect(jsonPath("$.cashPoint.name").value(containsString("Pune")))
+			.andExpect(jsonPath("$.cashPoint.ready").value(false)).andExpect(jsonPath("$.cashPoint.awaitingCash").value(true));
+		as(investor, get("/api/v1/withdrawals")).andExpect(jsonPath("$.content[*].cashPoint.name", hasSize(2)));
+		as(admin, get("/api/v1/admin/withdrawals/{id}", there)).andExpect(jsonPath("$.withdrawal.cashPoint.name").value(containsString("Pune")));
+
+		settings("200000", "200000", true, false).andExpect(status().isNoContent());
+		as(investor, get("/api/v1/withdrawals/{id}", here)).andExpect(jsonPath("$.cashPoint.ready").value(false))
+			.andExpect(jsonPath("$.cashPoint.address").value(containsString("does not handle cash")));
+		settings("200000", "200000", true, true).andExpect(status().isNoContent());
+		pay(clerk, here).andExpect(status().isOk());
+		as(investor, get("/api/v1/withdrawals/{id}", here)).andExpect(jsonPath("$.cashPoint.name").value(containsString("Satara")))
+			.andExpect(jsonPath("$.cashPoint.address").doesNotExist()).andExpect(jsonPath("$.cashPoint.ready").value(false));
+	}
+
+	private void deactivate(String branch, String refusal) throws Exception {
+		as(admin, post("/api/v1/admin/branches/{id}/deactivate", branch), "").andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.message").value(containsString(refusal)));
 	}
 
 	private String openBranch(String name) throws Exception {
@@ -453,6 +529,12 @@ class CashDeskIntegrationTest {
 			.andReturn().getResponse().getContentAsString());
 		return jdbc.queryForObject("SELECT id::text FROM withdrawals WHERE user_id = ? AND payout_method = 'OFFICE_CASH' "
 				+ "ORDER BY created_at DESC LIMIT 1", String.class, to.id());
+	}
+
+	/** One more for the same investor while {@code open} waits: from another balance, as referral earnings are. */
+	private String another(String open, String amount) throws Exception {
+		jdbc.update("UPDATE withdrawals SET balance = 'REFERRAL' WHERE id = ?::uuid", open);
+		return cashWithdrawal(investor, amount);
 	}
 
 	/** As an investor's own request, reviewed and approved by {@code by}. */

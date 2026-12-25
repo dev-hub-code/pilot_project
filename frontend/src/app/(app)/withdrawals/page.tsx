@@ -236,7 +236,7 @@ export default async function WithdrawalsPage({ searchParams }: PageProps<"/with
                           <span className="font-normal text-muted">{EARNINGS_BALANCE_LABEL[w.balance]}</span>
                         </p>
                         <p className="truncate text-xs text-muted">
-                          {formatDate(w.createdAt)} · {w.payoutMethod === "OFFICE_CASH" ? "Cash at the office" : `${w.bankName ?? "Bank"} ${w.bankAccountMasked ?? ""}`}
+                          {formatDate(w.createdAt)} · {w.payoutMethod === "OFFICE_CASH" ? `Cash at ${!w.cashPoint || w.cashPoint.name === "Our office" ? "our office" : w.cashPoint.name}` : `${w.bankName ?? "Bank"} ${w.bankAccountMasked ?? ""}`}
                           {w.status === "FAILED" && w.failureReason ? ` · ${w.failureReason}` : ""}
                         </p>
                       </div>
@@ -268,7 +268,7 @@ export default async function WithdrawalsPage({ searchParams }: PageProps<"/with
               <ReferralModeForm current={referralMode.mode} bankAvailable={primary !== null} />
               <p className="border-t border-border pt-4 text-xs text-muted">
                 Cash is collected at <span className="whitespace-pre-line text-foreground">{policy.officeAddress}</span> ({policy.officeHours}).
-                Bring photo ID; you sign a receipt for the cash.
+                Bring photo ID; you sign a receipt for the cash. Each withdrawal shows its own place: open it before you visit.
               </p>
             </>
           ) : (

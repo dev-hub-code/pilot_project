@@ -194,7 +194,7 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
 
           <Card title="Beneficiary and payment">
             <dl className="grid gap-4 text-sm sm:grid-cols-2">
-              <Item label="Paid by">{cash ? "Cash at the office" : `${w.bankName ?? "Account"} ${w.bankAccountMasked}`}</Item>
+              <Item label="Paid by">{cash ? `Cash at ${!w.cashPoint || w.cashPoint.name === "Our office" ? "the office" : w.cashPoint.name}` : `${w.bankName ?? "Account"} ${w.bankAccountMasked}`}</Item>
               {!cash && <Item label="Account holder">{w.bankHolderName}</Item>}
               <Item label="Approvals">{`${w.approvals} of ${w.requiredApprovals}`}</Item>
               {w.paymentInitiatedAt && <Item label="Payment initiated">{formatDateTime(w.paymentInitiatedAt)}{w.payoutProvider ? ` · ${w.payoutProvider}` : ""}</Item>}

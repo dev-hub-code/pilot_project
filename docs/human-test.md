@@ -334,6 +334,7 @@ Do this on the same day as Parts 5 to 12.
 - [ ] **13.9** As **Suresh**, order `2` units → **Pay in cash**. As an administrator, move Suresh to **Pune**. **Expect:** the order is still on **Satara's** Cash Desk, not on Pune's.
 - [ ] **13.10** As **Amit**, open Satara's cash page and untick **Takes its investors' cash** → **Save settings**. **Expect:** a warning that 1 waits here. As Kiran, **Cash Desk** says Head Office must move it.
 - [ ] **13.11** As Amit: Satara's **Cash Desk** → **Move to another branch…** → Pune, with no reason. **Expect:** refused. Add a reason. **Expect:** moved, and Pune's desk lists it.
+  As Suresh, open a cash withdrawal under **Withdrawals**. **Expect:** it names the branch and address where that one is collected. While the branch is short of cash it says the branch is still arranging it.
 - [ ] **13.12** As Amit, tick **Takes its investors' cash** for Satara again.
 
 ### Old roles

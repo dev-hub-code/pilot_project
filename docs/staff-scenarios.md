@@ -498,7 +498,7 @@ cash one sent, and opening another branch's book are all refused.
 9. **Reconciliation → Branch cash** agrees.
 
 **Negative checks:** moving cash without a reason, moving it to a branch that does not handle it, moving it as a branch
-employee, moving it after it was paid, deactivating a branch where investors' cash waits, taking a different amount, going over the investor's daily limit, paying more than the branch has,
+employee, moving it after it was paid, deactivating a branch that has any unfinished cash withdrawal, even one not approved yet, or an unpaid refund, taking a different amount, going over the investor's daily limit, paying more than the branch has,
 confirming cash one took, handing back cash before the refund is approved, marking a branch's payout paid from Head
 Office, and serving another branch's investor are all refused.
 

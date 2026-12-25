@@ -4,6 +4,7 @@ import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.audit.AuditService;
 import com.sealease.backend.bankaccount.service.BankAccountService;
 import com.sealease.backend.branch.service.InvestorCashBranches;
+import com.sealease.backend.branchcash.CashBook;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
@@ -24,6 +25,7 @@ import com.sealease.backend.withdrawal.dto.WithdrawalPolicy;
 import com.sealease.backend.withdrawal.dto.WithdrawalResponse;
 import com.sealease.backend.withdrawal.dto.WithdrawalSearchCriteria;
 import com.sealease.backend.withdrawal.entity.Withdrawal;
+import com.sealease.backend.withdrawal.entity.WithdrawalOrigin;
 import com.sealease.backend.withdrawal.entity.WithdrawalStatus;
 import com.sealease.backend.withdrawal.repository.WithdrawalRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -68,13 +70,15 @@ public class WithdrawalService {
 	private final WithdrawalSettingsService settings;
 	private final OfficeProperties office;
 	private final InvestorCashBranches cashBranches;
+	private final CashBook cashBook;
 	private final MoneyProperties money;
 	private final Clock clock;
 
 	public WithdrawalService(WithdrawalRepository withdrawals, BankAccountService bankAccounts,
 			UserAccountService accounts, UserProfileService profiles, LedgerService ledger, OutboxPublisher outbox,
 			AuditService audit, WithdrawalSettingsService settings, OfficeProperties office,
-			InvestorCashBranches cashBranches, MoneyProperties money, Clock clock) {
+			InvestorCashBranches cashBranches, CashBook cashBook, MoneyProperties money, Clock clock) {
+		this.cashBook = cashBook;
 		this.cashBranches = cashBranches;
 		this.withdrawals = withdrawals;
 		this.bankAccounts = bankAccounts;
@@ -150,13 +154,36 @@ public class WithdrawalService {
 
 	@Transactional(readOnly = true)
 	public Page<WithdrawalResponse> mine(UUID userId, Pageable pageable) {
-		return withdrawals.findByUserIdOrderByCreatedAtDesc(userId, pageable).map(WithdrawalResponse::forInvestor);
+		return withdrawals.findByUserIdOrderByCreatedAtDesc(userId, pageable).map(this::forInvestor);
 	}
 
 	@Transactional(readOnly = true)
 	public Optional<WithdrawalResponse> mineOne(UUID userId, UUID withdrawalId) {
 		return withdrawals.findById(withdrawalId).filter(w -> w.getUserId().equals(userId))
-			.map(WithdrawalResponse::forInvestor);
+			.map(this::forInvestor);
+	}
+
+	/** As the investor sees it, with where to collect its cash. */
+	WithdrawalResponse forInvestor(Withdrawal w) {
+		return WithdrawalResponse.forInvestor(w).withCashPoint(cashPoint(w));
+	}
+
+	/** Its own branch's address, or the office's; null for a bank payment. */
+	WithdrawalResponse.CashPoint cashPoint(Withdrawal w) {
+		if (!w.isOfficeCash()) {
+			return null;
+		}
+		boolean payable = w.getStatus() == WithdrawalStatus.PROCESSING
+				|| (w.getStatus() == WithdrawalStatus.APPROVED && w.getOrigin() != WithdrawalOrigin.SCHEDULED);
+		boolean finished = w.getClosedAt() != null;
+		if (w.getPayoutBranchId() == null) {
+			return new WithdrawalResponse.CashPoint("Our office", finished ? null : office.address(), office.hours(), payable, false);
+		}
+		InvestorCashBranches.CashBranch branch = cashBranches.handingOver(w.getPayoutBranchId());
+		boolean here = payable && branch.open();
+		boolean enough = here && !w.net().isGreaterThan(cashBook.available(branch.id()));
+		return new WithdrawalResponse.CashPoint(branch.name(), finished ? null : branch.address(), office.hours(), enough,
+				here && !enough);
 	}
 
 	// ------------------------------------------------------------------------------ staff

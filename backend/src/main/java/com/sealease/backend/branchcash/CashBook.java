@@ -134,6 +134,12 @@ public class CashBook {
 		return unsettled.isNegative() ? onHand.plus(unsettled) : onHand;
 	}
 
+	/** Cash that is really there and not promised to leave: what the desk can hand to an investor. */
+	@Transactional(readOnly = true)
+	public Money available(UUID branchId) {
+		return usable(branchId).minus(reserved(branchId));
+	}
+
 	/** Adds a line to today's book, for a movement or for cash of an investor. The caller holds the {@link #lock}. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void add(UUID branchId, Kind kind, boolean cashIn, Money amount, String reference, String particulars,

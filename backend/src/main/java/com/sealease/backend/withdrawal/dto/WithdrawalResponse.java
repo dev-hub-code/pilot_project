@@ -69,7 +69,17 @@ public record WithdrawalResponse(
 		String investorCode,
 		String investorName,
 		/** Set when it pays an early exit's settlement: it cannot be cancelled, as the investment has already ended. */
-		UUID earlyExitId) {
+		UUID earlyExitId,
+		/** Where its cash is collected; null for a bank payment, and on staff lists. */
+		CashPoint cashPoint) {
+
+	/**
+	 * @param address null once the withdrawal is finished
+	 * @param ready   approved, and handed over there now
+	 * @param awaitingCash approved, but the branch does not have enough cash for it yet
+	 */
+	public record CashPoint(String name, String address, String hours, boolean ready, boolean awaitingCash) {
+	}
 
 	/** The same, with who the investor is (for staff lists). */
 	public WithdrawalResponse withInvestor(String code, String name) {
@@ -78,7 +88,16 @@ public record WithdrawalResponse(
 				secondApprovedAt, rejectedBy, rejectionReason, batchId, payoutReference, failureReason, createdBy, ticketId,
 				createdAt, closedAt, fee, tax, net, reviewerId, reviewStartedAt, reviewedBy, reviewedAt, holdReason, infoRequested,
 				statusChangedAt,
-				paymentInitiatedAt, payoutProvider, code, name, earlyExitId);
+				paymentInitiatedAt, payoutProvider, code, name, earlyExitId, cashPoint);
+	}
+
+	/** The same, with where its cash is collected. */
+	public WithdrawalResponse withCashPoint(CashPoint point) {
+		return new WithdrawalResponse(id, reference, userId, amount, origin, status, payoutMethod, balance, bankHolderName,
+				bankName, bankAccountMasked, requiredApprovals, approvals, firstApprovedBy, firstApprovedAt, secondApprovedBy,
+				secondApprovedAt, rejectedBy, rejectionReason, batchId, payoutReference, failureReason, createdBy, ticketId,
+				createdAt, closedAt, fee, tax, net, reviewerId, reviewStartedAt, reviewedBy, reviewedAt, holdReason, infoRequested,
+				statusChangedAt, paymentInitiatedAt, payoutProvider, investorCode, investorName, earlyExitId, point);
 	}
 
 	public static WithdrawalResponse forStaff(Withdrawal w) {
@@ -101,7 +120,7 @@ public record WithdrawalResponse(
 				staff ? w.getReviewAssigneeId() : null, staff ? w.getReviewAssignedAt() : null,
 				staff ? w.getReviewedBy() : null, staff ? w.getReviewedAt() : null, w.getHoldReason(),
 				w.isInfoRequested(), w.getStatusChangedAt(), w.getPaymentInitiatedAt(),
-				staff ? w.getPayoutProvider() : null, null, null, w.getEarlyExitId());
+				staff ? w.getPayoutProvider() : null, null, null, w.getEarlyExitId(), null);
 	}
 
 }

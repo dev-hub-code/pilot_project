@@ -12,8 +12,8 @@ import java.util.UUID;
 @Component
 public class InvestorCashBranches {
 
-	/** The branch as an investor needs to find it. */
-	public record CashBranch(UUID id, String name, String address) {
+	/** The branch as an investor needs to find it; not {@code open} while it does not do this, and the address says so. */
+	public record CashBranch(UUID id, String name, String address, boolean open) {
 	}
 
 	/** Of a branch b: cash orders it is to take, and approved payouts it is to hand over. */
@@ -24,8 +24,14 @@ public class InvestorCashBranches {
 			(SELECT count(*) FROM withdrawals w WHERE w.payout_branch_id = b.id
 			 AND (w.status = 'PROCESSING' OR (w.status = 'APPROVED' AND w.origin = 'REQUESTED')))""";
 
-	/** Of a branch b: everything investors wait for there. */
-	public static final String WAITING = "(" + TO_TAKE + " + " + TO_PAY + ")";
+	/** Of a branch b: whether it has a cash order to take, or a cash withdrawal not finished, whatever its status. */
+	public static final String TO_MOVE = "(" + TO_TAKE + """
+			 > 0 OR EXISTS (SELECT 1 FROM withdrawals w WHERE w.payout_branch_id = b.id
+			                AND w.status NOT IN ('PAID', 'RETURNED', 'REJECTED', 'CANCELLED')))""";
+
+	/** Of a branch b: whether cash it took is not decided on yet, or is still to be handed back. */
+	public static final String UNDECIDED = """
+			EXISTS (SELECT 1 FROM payments p WHERE p.cash_branch_id = b.id AND p.status IN ('PENDING', 'REFUND_REQUIRED'))""";
 
 	/** Of a branch b: what waits there though the branch no longer does it, until Head Office moves it. */
 	public static final String STRANDED = "(CASE WHEN b.active AND b.cash_collections THEN 0 ELSE " + TO_TAKE
@@ -68,12 +74,18 @@ public class InvestorCashBranches {
 		return byId(branchId, "cash_collections");
 	}
 
+	/** Where a cash withdrawal is collected, given its branch. */
+	@Transactional(readOnly = true)
+	public CashBranch handingOver(UUID branchId) {
+		return byId(branchId, "cash_payouts");
+	}
+
 	/** While the branch does not do this, its address would send the investor there for nothing. */
 	private CashBranch byId(UUID branchId, String enabled) {
 		return jdbc.queryForObject("SELECT id, name, address, active AND " + enabled + " AS open FROM branches WHERE id = ?",
 				(rs, i) -> new CashBranch(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("open")
-						? rs.getString("address") : "This branch does not handle cash at the moment. Please contact us before you visit."),
-				branchId);
+						? rs.getString("address") : "This branch does not handle cash at the moment. Please contact us before you visit.",
+						rs.getBoolean("open")), branchId);
 	}
 
 	@Transactional(readOnly = true)
@@ -84,7 +96,7 @@ public class InvestorCashBranches {
 	private Optional<CashBranch> branch(String enabled, UUID investorId) {
 		return jdbc.query("SELECT b.id, b.name, b.address FROM investor_branches ib JOIN branches b ON b.id = ib.branch_id "
 				+ "WHERE ib.user_id = ? AND ib.to_at IS NULL AND b.active AND b." + enabled, (rs, i) -> new CashBranch(
-						rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("address")), investorId)
+						rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("address"), true), investorId)
 			.stream().findFirst();
 	}
 

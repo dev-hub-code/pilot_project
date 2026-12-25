@@ -35,6 +35,7 @@ export default async function WithdrawalTrackingPage({ params }: PageProps<"/wit
   }
   const ended = ["REJECTED", "CANCELLED", "RETURNED"].includes(w.status);
   const cash = w.payoutMethod === "OFFICE_CASH";
+  const place = !w.cashPoint || w.cashPoint.name === "Our office" ? "our office" : w.cashPoint.name;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -49,7 +50,7 @@ export default async function WithdrawalTrackingPage({ params }: PageProps<"/wit
             <p className="font-mono text-sm text-muted">{w.reference}</p>
             <p className="font-display text-4xl font-semibold tracking-tight tabular-nums">{formatMoney(w.net)}</p>
             <p className="text-sm text-muted">
-              {cash ? "Cash at our office" : <>To {w.bankName} <span className="font-mono">{w.bankAccountMasked}</span></>} · requested {formatDateTime(w.createdAt)}
+              {cash ? `Cash at ${place}` : <>To {w.bankName} <span className="font-mono">{w.bankAccountMasked}</span></>} · requested {formatDateTime(w.createdAt)}
             </p>
           </div>
           <div className="space-y-2 text-right">
@@ -104,8 +105,15 @@ export default async function WithdrawalTrackingPage({ params }: PageProps<"/wit
             <div className="flex items-start gap-4 text-sm">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-gold/10 text-gold-text"><Landmark className="size-5" aria-hidden="true" /></span>
               <div className="space-y-1">
-                <p className="font-medium">{cash ? "Cash at our office" : `${w.bankName ?? "Bank account"} ${w.bankAccountMasked ?? ""}`}</p>
+                <p className="font-medium">{cash ? `Cash at ${place}` : `${w.bankName ?? "Bank account"} ${w.bankAccountMasked ?? ""}`}</p>
                 {!cash && w.bankHolderName && <p className="text-muted">{w.bankHolderName}</p>}
+                {cash && w.cashPoint?.address && <>
+                  <p className="whitespace-pre-line text-muted">{w.cashPoint.address}</p>
+                  <p className="text-muted">{w.cashPoint.hours}</p>
+                  <p>{w.cashPoint.ready ? "Approved for collection. Bring photo ID; you sign a receipt for the cash." : w.cashPoint.awaitingCash
+                    ? "Approved, but the branch is still arranging the cash. Please do not visit until this page says it is approved for collection."
+                    : "Not ready to collect yet. Please wait until this page says it is approved for collection."}</p>
+                </>}
                 {w.payoutReference && (
                   <p className="text-muted">{cash ? "Receipt number" : "Bank reference (UTR)"}: <span className="font-mono text-foreground">{w.payoutReference}</span></p>
                 )}

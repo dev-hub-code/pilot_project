@@ -163,7 +163,7 @@ public class DemoViewService {
 					account.map(a -> a.accountNumberMasked()).orElse(null), 0, 0, null, null, null, null, null, null,
 					null, "DEMO-" + suffix, null, null, null, paidAt, paidAt,
 					MoneyResponse.from(p.amount().minus(p.amount())), MoneyResponse.from(p.amount().minus(p.amount())),
-					MoneyResponse.from(p.amount()), null, null, null, null, null, false, paidAt, paidAt, null, null, null, null));
+					MoneyResponse.from(p.amount()), null, null, null, null, null, false, paidAt, paidAt, null, null, null, null, null));
 		}
 		withdrawals.sort(Comparator.comparing(WithdrawalResponse::createdAt).reversed());
 		return page(withdrawals, pageable);
