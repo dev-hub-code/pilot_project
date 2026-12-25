@@ -17,7 +17,8 @@ in the app and saved as JPEGs under the backend's 2 MB limit, which also drops t
 As on the website: online investors pay through Razorpay's checkout (the `com.razorpay:checkout` SDK; its
 `standard-core` is pinned in `gradle/libs.versions.toml` because the SDK asks for `latest.integration`), by bank transfer
 to an account made for the order, or from their available balance with their password; network investors pay by bank
-(and tell us the UTR or cheque number) or in cash at the office (and give the receipt number). The SDK reports to
+(and tell us the UTR or cheque number) or in cash at the office (and give the receipt number) or at
+the investor's branch (which records the cash and its receipt itself). The SDK reports to
 `MainActivity`, which hands the result to `payments/GatewayCheckout`; the order screen sends it to
 `POST /payments/{id}/checkout`, where the backend checks the signature with Razorpay. Placing an order and starting a
 payment send an `Idempotency-Key`, so a double tap or a retry does one thing. Invoices and agreements open as PDFs drawn

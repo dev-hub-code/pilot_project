@@ -612,8 +612,16 @@ data class VirtualAccountInstructions(
     val payBy: String,
 )
 
+/** Where to pay in cash. [branch]: the investor's branch, when it takes the cash and gives the receipt itself; null for the office. */
 @Serializable
-data class OfficeCashInstructions(val reference: String, val amount: Money, val address: String, val hours: String, val payBy: String)
+data class OfficeCashInstructions(
+    val reference: String,
+    val amount: Money,
+    val address: String,
+    val hours: String = "",
+    val payBy: String,
+    val branch: String? = null,
+)
 
 @Serializable
 data class CompanyBankAccount(
@@ -649,6 +657,9 @@ data class Payment(
     val deposit: DepositDetails? = null,
     val officeCash: OfficeCashInstructions? = null,
     val receiptNumber: String? = null,
+    val receiptSubmittedAt: String? = null,
+    /** The branch that took the cash, when one did. */
+    val cashBranch: String? = null,
     val checkout: CheckoutInstructions? = null,
     val virtualAccount: VirtualAccountInstructions? = null,
 )
