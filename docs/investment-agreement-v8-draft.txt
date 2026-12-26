@@ -1,0 +1,331 @@
+# INVESTMENT AGREEMENT
+
+# Agreement No.: {{agreementNumber}}
+
+# Agreement Date: {{agreementDate}}
+
+This Investment Agreement (hereinafter referred to as the "Agreement") is entered into on {{agreementDate}} ("Effective Date") by and between:
+
+# THE COMPANY
+
+{{companyName}}, having its registered office at {{companyAddress}}, hereinafter referred to as the "Company", which expression shall, unless repugnant to the context or meaning thereof, include its successors, permitted assigns, legal representatives and administrators;
+
+AND
+
+# THE INVESTOR
+
+{{investorName}}, bearing Investor Identification Number {{investorCode}}, residing at {{investorAddress}}, hereinafter referred to as the "Investor", which expression shall, unless repugnant to the context or meaning thereof, include their legal heirs, executors, administrators and permitted assigns.
+
+The Company and the Investor are hereinafter individually referred to as a "Party" and collectively as the "Parties".
+
+# 1. PURPOSE AND NATURE OF THE INVESTMENT
+
+1.1 The Investor has agreed to contribute an investment amount of {{investmentAmount}} (hereinafter referred to as the "Investment Amount") under the investment plan titled {{planTitle}}, bearing Plan Code {{planCode}}, pursuant to Order No. {{orderNumber}}.
+
+1.2 The investment is made in connection with the Company's business activities, which include the acquisition, ownership, leasing, rental, management, maintenance, insurance and commercial utilization of shipping containers and related logistics equipment.
+
+1.3 The Investor acknowledges that the Investment Amount shall be utilized by the Company for its business operations and commercial activities, subject to applicable laws and the Company's internal financial and operational policies.
+
+1.4 Nothing contained in this Agreement shall be construed as creating a partnership, joint venture, agency, employment relationship or direct ownership interest in any specific shipping container or other asset between the Parties.
+
+1.5 Unless expressly agreed otherwise in a separate written agreement, the Investor shall not acquire any ownership, possession, management or operational rights over the Company's assets or business.
+
+# 2. UTILIZATION AND MANAGEMENT OF FUNDS
+
+2.1 The Company shall have the authority and discretion to utilize the Investment Amount for its legitimate business purposes, including but not limited to:
+
+- Acquisition and procurement of shipping containers.
+- Leasing and rental operations.
+- Container maintenance, repair and refurbishment.
+- Insurance and asset protection.
+- Transportation, logistics and operational expenses.
+- Business expansion and related commercial activities.
+
+2.2 The Company shall be responsible for the management, operation, maintenance, insurance and commercial utilization of its shipping container assets at its own cost, subject to the terms of this Agreement.
+
+2.3 The Investor shall not be responsible for the day-to-day operational management, maintenance, insurance, transportation or other operational expenses associated with the Company's business.
+
+2.4 The Company shall retain exclusive operational control over its assets and business activities.
+
+# 3. INVESTMENT TENURE AND COMMENCEMENT
+
+3.1 The investment shall remain in effect for a fixed tenure of {{tenureMonths}} months ("Investment Tenure").
+
+3.2 The scheduled commencement and maturity dates shall be:
+
+- Investment Start Date: {{startDate}}
+- Investment End Date: {{endDate}}
+- Investment Tenure: {{tenureMonths}} months
+
+3.3 The Agreement shall become binding upon the Investor's valid electronic acceptance through their registered SeaLease account, subject to applicable law.
+
+3.4 Notwithstanding the scheduled dates displayed above, the contractual commencement of the Investment Tenure shall be the first full hour immediately following successful electronic acceptance of this Agreement ("Commencement Time").
+
+3.5 Returns shall accrue only from the Commencement Time. No return, interest or other financial benefit shall be payable for any period preceding such time.
+
+3.6 The Company shall maintain an electronic record of the acceptance timestamp for verification and contractual administration purposes.
+
+# 4. RETURNS AND PAYMENT MECHANISM
+
+4.1 Subject to the terms and conditions of this Agreement, the Company shall provide the Investor with returns calculated at an annual rate of {{annualReturnsPercent}} of the Investment Amount.
+
+4.2 The applicable return structure shall be as follows:
+
+| Particulars | Details |
+  ---------------------
+| Investment Amount | {{investmentAmount}} |
+| Investment Plan | {{planTitle}} |
+| Annual Return Rate | {{annualReturnsPercent}} |
+| Monthly Return Amount | {{monthlyReturns}} |
+| Investment Tenure | {{tenureMonths}} months |
+| Total Scheduled Returns | {{totalReturns}} |
+
+4.3 Returns shall be calculated in accordance with the applicable investment plan and its disclosed calculation methodology.
+
+4.4 The Company shall credit the applicable monthly returns to the Investor's SeaLease digital wallet in accordance with the agreed payment schedule.
+
+4.5 The credited returns may be withdrawn by the Investor, subject to applicable withdrawal procedures, account verification requirements, applicable taxes, regulatory requirements and the platform's operational policies.
+
+4.6 The Investor acknowledges that wallet credits and actual bank withdrawals are separate transactions. A wallet credit shall be deemed completed when the corresponding amount is successfully recorded in the Investor's wallet ledger.
+
+4.7 Any applicable tax deduction at source, withholding, reporting obligation or other statutory deduction shall be handled in accordance with the applicable laws of India.
+
+4.8 The Company shall maintain appropriate electronic transaction records relating to return calculations, wallet credits and withdrawals.
+
+# 5. INVESTMENT PRINCIPAL AND REPAYMENT TERMS
+
+5.1 The Parties expressly acknowledge that the Investment Amount is deployed in connection with the Company's underlying business activities.
+
+5.2 The Investment Amount shall not be repayable to the Investor under this Agreement at the end of the Investment Tenure.
+
+5.3 The completion or expiry of the Investment Tenure shall not, by itself, create any obligation on the Company to return, redeem, reimburse or repay the Investment Amount.
+
+5.4 The Investor acknowledges and accepts this contractual arrangement before accepting the Agreement.
+
+5.5 The Investor shall not have any automatic right to demand repayment of the Investment Amount, except where such right arises under applicable law or an independently enforceable contractual obligation.
+
+# 6. REPRESENTATIONS AND WARRANTIES OF THE INVESTOR
+
+The Investor represents and warrants that:
+
+6.1 The Investor has the legal capacity and authority to enter into this Agreement.
+
+6.2 The Investor has independently reviewed the investment plan, applicable terms, financial structure and associated risks.
+
+6.3 The Investment Amount originates from lawful sources and does not constitute proceeds of any unlawful activity.
+
+6.4 The information and documentation provided by the Investor to the Company are accurate, complete and not misleading.
+
+6.5 The Investor shall comply with applicable Know Your Customer (KYC), Anti-Money Laundering (AML), tax and other statutory requirements.
+
+6.6 The Investor understands that the Investment Amount is not automatically repayable at maturity under this Agreement.
+
+# 7. REPRESENTATIONS AND OBLIGATIONS OF THE COMPANY
+
+The Company represents and undertakes that:
+
+7.1 It shall conduct its business activities in accordance with applicable laws and regulatory requirements.
+
+7.2 It shall maintain appropriate business, accounting and transaction records.
+
+7.3 It shall administer the Investor's account and wallet in accordance with the applicable platform terms.
+
+7.4 It shall calculate and credit returns in accordance with the agreed investment terms, subject to applicable law and the validity of the underlying contractual arrangement.
+
+7.5 It shall exercise reasonable care in managing its business operations and associated assets.
+
+7.6 It shall provide appropriate electronic records and transaction statements relating to the Investor's investment.
+
+# 8. RISK ACKNOWLEDGEMENT AND DISCLOSURE
+
+8.1 The Investor acknowledges that the Company's business activities are subject to commercial, operational, financial, market and regulatory risks.
+
+8.2 Such risks may include:
+
+- Fluctuations in shipping container leasing demand.
+- Changes in container acquisition and maintenance costs.
+- Container damage, loss or depreciation.
+- Insurance-related limitations or exclusions.
+- Delays or defaults by customers and lessees.
+- Liquidity and cash-flow constraints.
+- Changes in applicable laws and regulatory requirements.
+- Other unforeseen commercial circumstances.
+
+8.3 The Investor confirms that they have been provided an opportunity to review the material risks associated with the investment.
+
+8.4 Nothing in this Agreement shall be interpreted as excluding liability that cannot lawfully be excluded under applicable Indian law.
+
+# 9. WITHDRAWAL AND PREMATURE TERMINATION
+
+9.1 The investment shall remain subject to the agreed Investment Tenure.
+
+9.2 The Investor shall not be entitled to prematurely withdraw or demand repayment of the Investment Amount except through an early exit under Clauses 9.5 to 9.13, or where such facility is expressly provided under the applicable investment plan or required by applicable law.
+
+9.3 The Company may suspend or restrict wallet transactions where reasonably necessary to comply with applicable laws, prevent fraud, investigate suspicious transactions or protect the security of the platform.
+
+9.4 Any termination, suspension or restriction shall not extinguish rights or obligations that have already accrued, subject to applicable law.
+
+9.5 While the investment is running, the Investor may request to end it before the Investment End Date ("Early Exit") through their SeaLease account, stating the reason. An Early Exit is not an automatic right, and the Company may accept or turn down a request.
+
+9.6 From the time of the request until it is decided, the returns on the investment shall be placed on hold and shall not be credited to the Investor's wallet ("Held Returns").
+
+9.7 If the Company agrees to consider the Early Exit, it shall offer the Investor a settlement amount ("Settlement Amount"). The Company shall determine the Settlement Amount, which may be less than the Investment Amount, and may revise it until the Investor accepts or declines it.
+
+9.8 The Investor is free to accept or decline the Settlement Amount. Acceptance shall be given electronically through the Investor's SeaLease account, confirmed with their password, and cannot be reversed.
+
+9.9 If the Investor accepts the Settlement Amount:
+
+- The investment and the Investment Tenure shall end at the time of acceptance.
+- The Held Returns shall not be payable, and no further returns shall accrue.
+- Returns already credited to the Investor's wallet shall remain the Investor's.
+- The Company shall pay the Settlement Amount as a withdrawal, subject to its usual review and approval. The Company shall not charge a fee for the Early Exit.
+- Payment of the Settlement Amount shall be in full and final settlement of the Investor's claims under this Agreement, except for returns already credited and any right that cannot be waived under applicable law.
+
+9.10 If the Investor declines the Settlement Amount or withdraws the request, or the Company turns the request down, the investment shall continue on its existing terms and the Held Returns shall be credited to the Investor's wallet.
+
+9.11 If a request is turned down, declined or withdrawn, the Investor may make a new request while the investment is still running.
+
+9.12 Any tax applicable to the Settlement Amount shall be handled in accordance with Clause 10 and applicable law.
+
+9.13 The Settlement Amount is paid only because of an accepted Early Exit. It is not a repayment of the Investment Amount at the end of the Investment Tenure, and Clause 5 continues to apply to an investment that runs to its full term.
+
+# 10. TAXATION AND STATUTORY COMPLIANCE
+
+10.1 The Investor shall be responsible for determining and fulfilling their personal tax obligations arising from amounts received under this Agreement.
+
+10.2 The Company may deduct tax at source or make other statutory deductions wherever required under applicable Indian tax laws.
+
+10.3 The Investor agrees to provide such information and documentation as may reasonably be required for statutory reporting and regulatory compliance.
+
+# 11. ELECTRONIC ACCEPTANCE AND DIGITAL RECORDS
+
+11.1 This Agreement is generated electronically through the SeaLease platform.
+
+11.2 The Investor's affirmative acceptance through their authenticated SeaLease account shall constitute electronic acceptance of this Agreement, subject to applicable electronic contracting laws.
+
+11.3 The Company shall maintain an electronic record containing, where available:
+
+- Agreement identification number.
+- Investor identification number.
+- Investment order reference.
+- Agreement version.
+- Date and time of acceptance.
+- Registered account identification.
+- Applicable electronic audit trail.
+
+11.4 The Investor acknowledges that an electronic acceptance record may be relied upon as evidence of acceptance, subject to applicable law.
+
+11.5 No physical signature shall be necessary where electronic acceptance validly establishes the Parties' agreement under applicable law.
+
+# 12. CONFIDENTIALITY AND DATA PROTECTION
+
+12.1 Each Party shall take reasonable steps to protect confidential information received from the other Party.
+
+12.2 The Company may collect, process, store and use the Investor's personal and financial information for investment administration, KYC verification, regulatory compliance, transaction processing and other legitimate business purposes.
+
+12.3 Such processing shall be undertaken in accordance with applicable data protection and privacy laws in India.
+
+# 13. LIMITATION OF LIABILITY
+
+13.1 Neither Party shall be liable for indirect or consequential losses to the extent permitted by applicable law.
+
+13.2 Nothing in this Agreement shall limit liability arising from fraud, wilful misconduct, gross negligence or any liability that cannot legally be excluded or limited.
+
+13.3 The Company shall remain responsible for performing its express contractual and statutory obligations.
+
+# 14. FORCE MAJEURE
+
+14.1 Neither Party shall be held liable for a failure or delay in performing its obligations to the extent directly caused by circumstances beyond its reasonable control.
+
+14.2 Such circumstances may include natural disasters, acts of government, war, civil unrest, epidemics, major infrastructure failures, or other events recognized as force majeure under applicable law.
+
+14.3 The affected Party shall notify the other Party within a reasonable period and take commercially reasonable steps to minimize the effects of such circumstances.
+
+# 15. GOVERNING LAW AND DISPUTE RESOLUTION
+
+15.1 This Agreement shall be governed by and construed in accordance with the laws of India.
+
+15.2 The Parties shall endeavor to resolve any dispute, controversy or claim arising out of or relating to this Agreement through mutual consultation and good-faith negotiations.
+
+15.3 If the dispute cannot be resolved amicably within thirty (30) days of written notification, either Party may pursue appropriate remedies before the competent courts or tribunals having jurisdiction under applicable Indian law.
+
+15.4 Nothing in this clause shall restrict any statutory right or remedy available to either Party.
+
+# 16. AMENDMENTS AND MODIFICATIONS
+
+16.1 Any amendment or modification to this Agreement shall be made in writing or electronically and shall be communicated to the Investor.
+
+16.2 No amendment that materially prejudices the Investor's existing contractual rights shall take effect without the Investor's consent, except where otherwise permitted or required by applicable law.
+
+16.3 The applicable agreement version shall be retained in the Company's electronic records.
+
+# 17. SEVERABILITY
+
+If any provision of this Agreement is held to be invalid, unlawful or unenforceable by a competent court or authority, such provision shall be severed or modified to the minimum extent necessary, and the remaining provisions shall continue in full force and effect to the extent legally permissible.
+
+# 18. ENTIRE AGREEMENT
+
+18.1 This Agreement, together with the applicable investment plan terms and any expressly incorporated schedules, constitutes the agreement between the Parties concerning the subject matter hereof.
+
+18.2 In the event of any inconsistency between this Agreement and the applicable investment plan terms, the specific terms governing the relevant investment shall prevail to the extent of such inconsistency, subject to applicable law.
+
+18.3 No representation or statement outside this Agreement shall modify its terms unless incorporated through a valid written or electronic amendment.
+
+# 19. ACKNOWLEDGEMENT AND ACCEPTANCE
+
+By electronically accepting this Agreement through the SeaLease platform, the Investor expressly confirms and acknowledges that:
+
+a. They have read and understood the terms and conditions contained herein.
+
+b. They understand the nature and purpose of the investment.
+
+c. They understand that the Investment Amount is not repayable at the end of the Investment Tenure under this Agreement.
+
+d. They understand the return calculation and payment mechanism.
+
+e. They have been informed of the material risks associated with the investment.
+
+f. They have had an opportunity to seek independent legal, financial and tax advice before accepting this Agreement.
+
+g. They voluntarily agree to be bound by the terms and conditions of this Agreement, subject to applicable law.
+
+-----------------------------
+
+# AGREEMENT EXECUTION DETAILS
+
+Agreement Number: {{agreementNumber}}
+
+Agreement Date: {{agreementDate}}
+
+Company: {{companyName}}
+
+Investor: {{investorName}}
+
+Investor ID: {{investorCode}}
+
+Investment Order: {{orderNumber}}
+
+Investment Amount: {{investmentAmount}}
+
+Investment Plan: {{planTitle}} ({{planCode}})
+
+Investment Tenure: {{tenureMonths}} Months
+
+Investment Commencement: {{startDate}}
+
+Investment Expiry: {{endDate}}
+
+Acceptance Status: {{acceptanceStatus}}
+
+Accepted On: {{acceptedAt}}
+
+Electronic Acceptance Reference: {{acceptanceReference}}
+
+Agreement Version: {{agreementVersion}}
+
+
+# Electronically generated by SeaLease.
+
+This Agreement shall become effective upon valid electronic acceptance by the Investor through the SeaLease platform, subject to applicable law. No physical signature is required where such electronic acceptance is legally valid.
+
+© {{currentYear}} {{companyName}} All Rights Reserved.
