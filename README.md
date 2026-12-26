@@ -765,7 +765,8 @@ at the office address).
   withdrawal where it is collected (`cashPoint`). *Receiving*: the exact amount of a
   pending cash payment enters the book at once with a `CR-` receipt, and the payment joins Head Office's queue; the
   investment starts only when someone else confirms it. A refused payment, or one whose order was cancelled, stays in the
-  book as `REFUND_REQUIRED` until a second person approves the refund and the branch hands the cash back (`RF-`).
+  book as `REFUND_REQUIRED` until a second person approves the refund and the branch hands the cash back (`RF-`),
+  which also cancels an order still awaiting payment unless the investor is already paying for it again.
   *Paying*: an approved withdrawal, its exact amount, after checking identity (`CP-`); the approval, the investor's account
   and the branch's cash are checked again at that moment, and nobody else can mark it paid. Records (`investor_cash`)
   cannot be changed. In the ledger, unconfirmed cash is owed in `CASH_TO_CONFIRM`, which reconciliation compares with the

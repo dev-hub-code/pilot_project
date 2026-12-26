@@ -124,12 +124,33 @@ class CashDeskIntegrationTest {
 		handBack(clerk, payment).andExpect(status().isUnprocessableContent());
 
 		authorizeRefund(payment);
+		assertThat(orderOf(payment)).isEqualTo("PENDING_PAYMENT null");
 		as(clerk, get("/api/v1/admin/dashboard/tasks")).andExpect(jsonPath("$[*].key", hasItem("cash-desk-refund")));
 		as(clerk, post(CASH + "/{b}/desk/payments/{id}/hand-back", satara, payment), "{}").andExpect(status().isBadRequest());
 		assertThat(together(3, i -> handBack(clerk, payment))).containsOnly(200);
 		position("0.00", "0.00", "0.00");
 		assertThat(posted("DEPOSIT_REFUNDED", payment)).containsExactlyInAnyOrder("DEPOSITS_TO_REFUND D 50000", "BRANCH_CASH C 50000");
 		assertThat(jdbc.queryForObject("SELECT status FROM payments WHERE id = ?::uuid", String.class, payment)).isEqualTo("REFUNDED");
+		assertThat(orderOf(payment)).isEqualTo("CANCELLED Payment refunded");
+		reconciles();
+	}
+
+	@Test
+	void handingCashBackKeepsAnOrderTheInvestorIsPayingAgain() throws Exception {
+		String payment = cashPayment(investor);
+		take(clerk, payment, "50000").andExpect(status().isOk());
+		api.takePayment(payment, checker);
+		as(checker, post("/api/v1/admin/payments/{id}/reject", payment), "{\"reason\":\"Source unclear\"}").andExpect(status().isOk());
+		String order = jdbc.queryForObject("SELECT order_id::text FROM payments WHERE id = ?::uuid", String.class, payment);
+		mvc.perform(post("/api/v1/orders/{id}/payments", order).header(HttpHeaders.AUTHORIZATION, investor.bearer())
+			.header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"method\":\"OFFICE_CASH\"}")).andExpect(status().isCreated());
+
+		authorizeRefund(payment);
+		handBack(clerk, payment).andExpect(status().isOk());
+		assertThat(orderOf(payment)).isEqualTo("PENDING_PAYMENT null");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM payments WHERE order_id = ?::uuid AND status = 'PENDING'", Integer.class,
+				order)).isEqualTo(1);
 		reconciles();
 	}
 
@@ -511,6 +532,12 @@ class CashDeskIntegrationTest {
 		as(account, put("/api/v1/withdrawals/referral-mode"), "{\"mode\":\"OFFICE_CASH\"}").andExpect(status().isOk());
 		as(account, get("/api/v1/withdrawals/policy")).andExpect(jsonPath("$.officeAddress").value(containsString("Satara")));
 		return account;
+	}
+
+	/** The status of a payment's order, and why it closed. */
+	private String orderOf(String payment) {
+		return jdbc.queryForObject("SELECT o.status || ' ' || coalesce(o.close_reason, 'null') FROM orders o JOIN payments p "
+				+ "ON p.order_id = o.id WHERE p.id = ?::uuid", String.class, payment);
 	}
 
 	private String cashPayment(Account from) throws Exception {

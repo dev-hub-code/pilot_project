@@ -312,6 +312,7 @@ Network investors are paid by runs. They do not send requests.
 - [ ] **12.5** As **Rajesh**: **Orders & Agreements** → open that order → **Ask to refund** with a reason. **Expect:** "Sent for approval: a second person must approve this refund."
 - [ ] **12.6** As **Amit**: **Approvals**. **Expect:** it names Suresh, the amount and Rajesh. **Approve and run**.
 - [ ] **12.7** As Kiran: **Hand back cash…**, choose the ID shown. **Expect:** handed back, with a receipt `RF-…`.
+  As Suresh, open the order. **Expect:** Cancelled, "Payment refunded".
 
 ---
 

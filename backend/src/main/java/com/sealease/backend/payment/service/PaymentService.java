@@ -544,9 +544,13 @@ public class PaymentService {
 		depositLedger.takenAtBranch(locked, actorId);
 	}
 
-	/** The branch handed the cash back, as Head Office allowed. The caller records it in the branch's book. */
+	/**
+	 * The branch handed the cash back, as Head Office allowed. The caller records it in the branch's book. An order still
+	 * awaiting payment is cancelled with it, unless the investor is already paying for it another way.
+	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void handBackCash(UUID actorId, UUID paymentId, String receiptNumber) {
+		PayableOrder order = orders.lockForPayment(keys(paymentId).getOrderId());
 		Payment payment = lockPayment(paymentId);
 		if (payment.getStatus() != PaymentStatus.REFUND_REQUIRED || !payment.isCashAtBranch()) {
 			throw new BusinessException(ErrorCode.CONFLICT, "This payment has no cash to hand back");
@@ -562,6 +566,10 @@ public class PaymentService {
 		depositLedger.refunded(payment, actorId);
 		audit.record(AuditRecord.of(actorId, AuditAction.PAYMENT_REFUNDED, ENTITY, paymentId)
 			.withNewValue(Map.of("amount", payment.amount().toString(), "reference", receiptNumber)));
+		if (order.status() == OrderStatus.PENDING_PAYMENT
+				&& payments.findByOrderIdAndStatus(order.id(), PaymentStatus.PENDING).isEmpty()) {
+			orders.cancelRefunded(order.id(), actorId);
+		}
 	}
 
 	/**

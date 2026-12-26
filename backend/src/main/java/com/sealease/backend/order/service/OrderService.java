@@ -182,6 +182,12 @@ public class OrderService {
 		return view(order);
 	}
 
+	/** Called by the payment module, in the transaction that records the refund: the order's money went back. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void cancelRefunded(UUID orderId, UUID actorId) {
+		close(lock(orderId), OrderStatus.CANCELLED, "Payment refunded", actorId, AuditAction.ORDER_CANCELLED);
+	}
+
 	/**
 	 * Expires orders whose payment window has passed, Each order is handled
 	 * in its own transaction, so one failure does not hold back the rest.
