@@ -82,7 +82,6 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -113,13 +112,20 @@ internal fun leasePercent(lease: LeaseRent): Double {
     return (Duration.between(start, credited).toMillis() * 100.0 / span).coerceIn(0.0, 100.0)
 }
 
+/** An early exit ends a term where it was credited to; one that ran in full is credited to its end. */
+internal fun exitedEarly(lease: LeaseRent): Boolean {
+    val credited = lease.creditedUntil?.let(::parseInstant) ?: return false
+    val end = lease.endsAt?.let(::parseInstant) ?: return false
+    return lease.status == "COMPLETED" && credited.isBefore(end)
+}
+
 /** Where an investment's returns stand: starting, waiting for the first credit, credited up to a time, or ended. */
 internal fun leaseNote(lease: LeaseRent, now: Instant = Instant.now()): String {
-    if (lease.status == "COMPLETED") return "Ended ${formatDate(lease.endsAt)}"
+    if (lease.status == "COMPLETED") return "Ended ${formatDate(if (exitedEarly(lease)) lease.completedAt else lease.endsAt)}"
     val start = lease.startsAt?.let(::parseInstant) ?: return ""
     if (start.isAfter(now)) return "Starts ${formatDateTime(lease.startsAt)}"
     if (lease.creditedUntil == null || lease.creditedUntil == lease.startsAt) {
-        return "First credit ${formatDateTime(start.plus(1, ChronoUnit.HOURS).toString())}"
+        return "Started ${formatDateTime(lease.startsAt)}, waiting for the first credit"
     }
     return "Credited to ${formatDateTime(lease.creditedUntil)}"
 }
@@ -324,7 +330,7 @@ private fun ReportSectionCard(section: com.sealease.app.data.ReportSection) {
 
 // ------------------------------------------------------------------------------------------------- referrals
 
-private data class ReferralsView(val overview: ReferralOverview, val members: List<DownlineMember>, val truncated: Boolean, val monthly: List<ReferralMonth>)
+private data class ReferralsView(val overview: ReferralOverview, val members: List<DownlineMember>, val truncated: Boolean, val monthly: List<ReferralMonth>, val every: String)
 
 private fun ratePercent(value: Double) = formatPercent(value, if (value % 1.0 == 0.0) 0 else 2)
 
@@ -399,9 +405,10 @@ fun ReferralsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openLevel: (I
         coroutineScope {
             val overview = async { api.referralOverview() }
             val downline = async { api.downline() }
+            val credit = async { api.rentCredit() }
             val monthly = async { runCatching { api.referralMonthly() }.getOrDefault(emptyList()) }
             val d = downline.await()
-            ReferralsView(overview.await(), d.members, d.truncated, monthly.await())
+            ReferralsView(overview.await(), d.members, d.truncated, monthly.await(), credit.await()?.label ?: "regularly")
         }
     }
     RefreshOnResume(loader)
@@ -464,7 +471,7 @@ fun ReferralsScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, openLevel: (I
             }
             item { SectionTitle("Monthly earnings by level") }
             if (view.monthly.isEmpty()) {
-                item { Hint("Each month's commission appears here, split by level. It is added to your wallet with your referrals' returns.") }
+                item { Hint("Each month's commission appears here, split by level. It is added to your wallet ${view.every}, with your referrals' returns.") }
             }
             items(view.monthly, key = { it.month + it.total.currency }) { m ->
                 FormSection(Icons.Filled.CalendarMonth, formatMonth(m.month)) {

@@ -229,7 +229,7 @@ Sign in as **Pooja** (Payments). Press **Review** on a payment before deciding i
 
 - [ ] **8.1** As **Sachin**, in Satara's cash page: **Ask to pay an expense** `1200`, any category, reason `Office rent share`. **Expect:** sent for approval.
 - [ ] **8.2** Ask for an expense of `99999`. **Expect:** refused, only the free cash can be used.
-- [ ] **8.3** **Record a bank deposit** `3000` into HDFC, slip `SLIP-77`. **Expect:** recorded, waiting for accounts.
+- [ ] **8.3** **Record a bank deposit** `3000` into HDFC, slip `SLIP-77`, note `Cash banked`. **Expect:** recorded, waiting for accounts.
 - [ ] **8.4** Record another deposit with slip `SLIP-77`. **Expect:** refused, already recorded.
 - [ ] **8.5** **Send cash to another branch** `2000`, to Pune. **Expect:** sent for approval.
 - [ ] **8.6** As **Amit**, approve the expense and the transfer.
@@ -267,7 +267,7 @@ Sign in as **Pooja** (Payments). Press **Review** on a payment before deciding i
   | `asha@investor.example` | Returns (bank) | `700` |
   | Kabir's `SL…` ID | Returns (bank) | `6000` |
 
-  **Expect:** each waits for approval, and nothing is added yet.
+  **Expect:** each says "Sent for approval: a second person must approve this adjustment", and nothing is added yet.
 - [ ] **10.3** As Rajesh, look for **Approvals** in the menu. **Expect:** it is not there.
 - [ ] **10.4** As **Amit**: **Approvals**. **Expect:** each one reads like "Add ₹800.75 to Suresh Patel's (SL…) returns wallet" and says who asked.
 - [ ] **10.5** Press **Reject** with no reason. **Expect:** refused. Then **Approve and run** all three. **Expect:** the money is in each wallet.

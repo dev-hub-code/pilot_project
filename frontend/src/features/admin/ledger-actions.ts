@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { authFetch } from "@/lib/server/auth/session";
 import { failureState } from "@/lib/server/action-errors";
 import { BackendError } from "@/lib/server/backend-client";
@@ -37,7 +36,9 @@ export async function adjustBalanceAction(idempotencyKey: string, _p: FormState,
     return failureState(error, input);
   }
   revalidatePath("/platform/approvals");
-  redirect("/platform/approvals");
+  // Stays on the ledger: those who prepare adjustments may not open Approvals. Refreshing gives the form a new key.
+  revalidatePath("/platform/ledger");
+  return { success: "Sent for approval: a second person must approve this adjustment." };
 }
 
 /** Credits every day of rent that has ended now, instead of waiting for the next automatic run. */

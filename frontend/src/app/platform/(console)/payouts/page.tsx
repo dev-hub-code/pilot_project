@@ -9,7 +9,7 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { runPayoutsAction } from "@/features/admin/ledger-actions";
 import { ActionButton } from "@/features/orders/action-button";
-import { LEASE_STATUS_LABEL, LEASE_TONE, leaseNote, leasePercent } from "@/features/earnings/labels";
+import { leaseNote, leasePercent, leaseStatus } from "@/features/earnings/labels";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { PageResponse } from "@/types/api";
@@ -125,7 +125,7 @@ export default async function PayoutsPage({ searchParams }: PageProps<"/platform
                   {leaseNote(l)}
                 </span>
               </Cell>
-              <Cell><StatusBadge tone={LEASE_TONE[l.status]}>{LEASE_STATUS_LABEL[l.status]}</StatusBadge></Cell>
+              <Cell><StatusBadge tone={leaseStatus(l).tone}>{leaseStatus(l).label}</StatusBadge></Cell>
               <Cell>
                 {l.userId && (
                   <Link href={`/platform/users/${l.userId}`}

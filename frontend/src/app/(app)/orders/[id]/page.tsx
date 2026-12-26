@@ -20,6 +20,7 @@ import { DEPOSIT_MODE_LABEL, DEPOSIT_REFERENCE_LABEL, METHOD_LABEL, ORDER_STATUS
 import { BackendError } from "@/lib/server/backend-client";
 import { authFetch } from "@/lib/server/auth/session";
 import { isDemoAccount } from "@/lib/server/demo";
+import { creditLabel, getRentCredit } from "@/lib/server/rent-credit";
 import { isUuid } from "@/lib/server/routes/document-proxy";
 import type { Money } from "@/types/plan";
 import type { Order, OrderItem, Payment, PaymentMethod, PaymentMethods } from "@/types/order";
@@ -48,6 +49,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
     if (error instanceof BackendError && error.status === 404) notFound();
     throw error;
   }
+  const credit = creditLabel(await getRentCredit());
   const pending = payments.find((p) => p.status === "PENDING");
   const awaitingVerification = pending?.deposit != null || pending?.receiptNumber != null;
   const rejected = payments.find((p) => p.method === "BANK_TRANSFER" && p.status === "FAILED" && p.deposit);
@@ -160,7 +162,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
               </dl>
               <p className="flex items-start gap-2 text-xs text-muted">
                 <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                Fixed for the whole term and paid to your wallet every month, under an agreement in your name.
+                Fixed for the whole term and credited to your wallet {credit}, under an agreement in your name.
               </p>
             </div>
           </Card>

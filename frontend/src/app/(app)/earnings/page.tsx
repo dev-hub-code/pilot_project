@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { type StatTile, StatTiles } from "@/features/dashboard/stat-tiles";
-import { EARNINGS_BALANCE_LABEL, LEASE_STATUS_LABEL, LEASE_TONE, leaseNote, leasePercent, nextCreditNote } from "@/features/earnings/labels";
+import { EARNINGS_BALANCE_LABEL, leaseNote, leasePercent, leaseStatus, nextCreditNote } from "@/features/earnings/labels";
 import { authFetch } from "@/lib/server/auth/session";
 import { creditLabel, getRentCredit } from "@/lib/server/rent-credit";
 import type { EarningsSummary } from "@/types/earning";
@@ -128,7 +128,7 @@ export default async function EarningsPage() {
                       <p className="font-semibold">{title}</p>
                       <p className="text-xs text-muted">{leaseNote(lease)}</p>
                     </div>
-                    <StatusBadge tone={LEASE_TONE[lease.status]}>{LEASE_STATUS_LABEL[lease.status]}</StatusBadge>
+                    <StatusBadge tone={leaseStatus(lease).tone}>{leaseStatus(lease).label}</StatusBadge>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>

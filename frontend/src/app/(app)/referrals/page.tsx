@@ -10,6 +10,7 @@ import { monthColumns } from "@/features/dashboard/months";
 import { DownlineTree } from "@/features/referrals/downline-tree";
 import { ShareLink } from "@/features/referrals/share-link";
 import { authFetch } from "@/lib/server/auth/session";
+import { creditLabel, getRentCredit } from "@/lib/server/rent-credit";
 import type { Downline, ReferralMonth, ReferralOverview } from "@/types/referral";
 import { formatDate, formatMonth } from "@/utils/format";
 import { CURRENCY } from "@/lib/currency";
@@ -25,10 +26,11 @@ const REFERRAL_SERIES: readonly ColumnSeries[] = [
 ];
 
 export default async function ReferralsPage() {
-  const [overview, downline, monthly] = await Promise.all([
+  const [overview, downline, monthly, rentCredit] = await Promise.all([
     authFetch<ReferralOverview>("/api/v1/referrals/me"),
     authFetch<Downline>("/api/v1/referrals/downline"),
     authFetch<ReferralMonth[]>("/api/v1/referrals/monthly"),
+    getRentCredit(),
   ]);
   // Worked example from the level-1 rate in force, which admins set.
   const level1 = overview.levels.find((l) => l.level === 1);
@@ -164,7 +166,7 @@ export default async function ReferralsPage() {
             <section className="space-y-3">
               <h2 className="text-lg font-semibold tracking-tight">Monthly earnings by level</h2>
               {monthly.length === 0 ? (
-                <p className="text-sm text-muted">Each month&apos;s commission appears here, split by level. It is added to your wallet every hour, with your referrals&apos; returns.</p>
+                <p className="text-sm text-muted">Each month&apos;s commission appears here, split by level. It is added to your wallet {creditLabel(rentCredit)}, with your referrals&apos; returns.</p>
               ) : (
                 <DataTable columns={["Month", ...overview.levels.map((l) => `Level ${l.level}`), "Total"]}>
                   {monthly.map((m) => (

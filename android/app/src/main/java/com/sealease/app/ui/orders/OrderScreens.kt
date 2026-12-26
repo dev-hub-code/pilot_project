@@ -154,7 +154,7 @@ fun OrdersScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, open: (String) -
     }
 }
 
-private data class OrderView(val order: Order, val payments: List<Payment>, val methods: PaymentMethods)
+private data class OrderView(val order: Order, val payments: List<Payment>, val methods: PaymentMethods, val every: String)
 
 /**
  * One order: what it buys, where it is, and how to pay it, as the web's /orders/[id]. Online investors pay through the
@@ -167,7 +167,8 @@ fun OrderScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostState, openI
             val order = async { api.order(id) }
             val payments = async { api.orderPayments(id) }
             val methods = async { api.paymentMethods() }
-            OrderView(order.await(), payments.await(), methods.await())
+            val credit = async { api.rentCredit() }
+            OrderView(order.await(), payments.await(), methods.await(), credit.await()?.label ?: "regularly")
         }
     }
     RefreshOnResume(loader)
@@ -272,7 +273,7 @@ fun OrderScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostState, openI
             }
         }
 
-        item { InvestmentSummary(order) }
+        item { InvestmentSummary(order, view.every) }
 
         if (payments.isNotEmpty()) {
             item { Text("Payment history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
@@ -308,7 +309,7 @@ fun OrderScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostState, openI
 
 /** What the order buys and what it pays. */
 @Composable
-private fun InvestmentSummary(order: Order) {
+private fun InvestmentSummary(order: Order, every: String) {
     val monthly = sum(order.items.map { it.monthlyPayout }, order.total.currency)
     val overTerm = sum(order.items.map { it.monthlyPayout * it.tenureMonths }, order.total.currency)
     SectionCard("Your investment") {
@@ -328,7 +329,7 @@ private fun InvestmentSummary(order: Order) {
         Field("You invest", formatMoney(order.total))
         Field("You receive monthly", formatMoney(monthly))
         Field("Paid to you over the term", formatMoney(overTerm))
-        Hint("Fixed for the whole term and paid to your wallet every month, under an agreement in your name.")
+        Hint("Fixed for the whole term and credited to your wallet $every, under an agreement in your name.")
     }
 }
 

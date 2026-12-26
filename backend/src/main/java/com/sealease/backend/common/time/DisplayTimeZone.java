@@ -3,7 +3,9 @@ package com.sealease.backend.common.time;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
+import java.time.Instant;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -22,6 +24,12 @@ public record DisplayTimeZone(@DefaultValue("Asia/Kolkata") String timeZone) {
 
 	public ZoneId zone() {
 		return ZoneId.of(timeZone);
+	}
+
+	/** {@code at} itself if it is on the hour here, otherwise the next full hour. India's hours are at half past in UTC. */
+	public Instant fullHourFrom(Instant at) {
+		Instant hour = at.atZone(zone()).truncatedTo(ChronoUnit.HOURS).toInstant();
+		return hour.equals(at) ? at : hour.plus(1, ChronoUnit.HOURS);
 	}
 
 	/** "India Standard Time". */

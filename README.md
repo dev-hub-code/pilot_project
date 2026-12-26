@@ -481,7 +481,7 @@ last installment PAID ──▶ holding MATURED
   `SYSTEM_SETTINGS_MANAGE`; audited as `RENT_CREDIT_INTERVAL_CHANGED`) to 5 min – 1 day, any whole minutes dividing a
   day. Intervals are counted in UTC from the epoch, so daily credits land at midnight UTC. Crediting is cumulative
   (owed up to the boundary less already credited), so a change applies from the next run and loses or repeats
-  nothing. Leases still start at the full hour after acceptance (the interval's step if it is under an hour). The
+  nothing. Leases always start at the full hour (display time zone) after acceptance, whatever the interval. The
   website and portal read the wording ("every hour", "every day") from `GET /api/v1/public/rent-credit`.
 - **Ledger.** Every payout, commission and adjustment is one transaction of debit/credit entries. A deferred
   constraint trigger rejects any transaction that does not balance or mixes currencies, and accounts,

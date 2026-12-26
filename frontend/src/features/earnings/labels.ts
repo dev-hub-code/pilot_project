@@ -1,11 +1,17 @@
 import type { StatusTone } from "@/components/ui/status-badge";
-import type { AccountType, EarningsBalance, LeaseRent, LeaseRentStatus } from "@/types/earning";
+import type { AccountType, EarningsBalance, LeaseRent } from "@/types/earning";
 import { formatDate, formatDateTime } from "@/utils/format";
 
-/** A lease's rent is credited hour by hour while it runs; COMPLETED once its last hour has been. */
-export const LEASE_STATUS_LABEL: Record<LeaseRentStatus, string> = { RUNNING: "Earning", COMPLETED: "Completed" };
+/** An early exit ends a lease where it was credited to; one that ran its term is credited to its end. */
+function exitedEarly(lease: LeaseRent): boolean {
+  return lease.status === "COMPLETED" && new Date(lease.creditedUntil).getTime() < new Date(lease.endsAt).getTime();
+}
 
-export const LEASE_TONE: Record<LeaseRentStatus, StatusTone> = { RUNNING: "success", COMPLETED: "neutral" };
+/** A lease's rent is credited step by step while it runs; COMPLETED once its last has been, or after an early exit. */
+export function leaseStatus(lease: LeaseRent): { label: string; tone: StatusTone } {
+  if (lease.status === "RUNNING") return { label: "Earning", tone: "success" };
+  return { label: exitedEarly(lease) ? "Exited early" : "Completed", tone: "neutral" };
+}
 
 /** How much of the lease has been credited, by time: 0-100. */
 export function leasePercent(lease: LeaseRent): number {
@@ -14,17 +20,14 @@ export function leasePercent(lease: LeaseRent): number {
   return span <= 0 ? 100 : Math.min(100, Math.max(0, ((new Date(lease.creditedUntil).getTime() - start) / span) * 100));
 }
 
-const HOUR_MS = 60 * 60 * 1000;
-
 /**
  * Where a lease's rent stands: starting (at the full hour after the agreement was accepted), waiting for its first
- * hour to end, credited up to an hour, or ended.
+ * credit, credited up to a time, or ended (on the day of an early exit, if there was one).
  */
 export function leaseNote(lease: LeaseRent): string {
-  if (lease.status === "COMPLETED") return `Ended ${formatDate(lease.endsAt)}`;
-  const start = new Date(lease.startsAt).getTime();
-  if (start > Date.now()) return `Starts ${formatDateTime(lease.startsAt)}`;
-  if (lease.creditedUntil === lease.startsAt) return `First credit ${formatDateTime(new Date(start + HOUR_MS).toISOString())}`;
+  if (lease.status === "COMPLETED") return `Ended ${formatDate(exitedEarly(lease) ? lease.completedAt : lease.endsAt)}`;
+  if (new Date(lease.startsAt).getTime() > Date.now()) return `Starts ${formatDateTime(lease.startsAt)}`;
+  if (lease.creditedUntil === lease.startsAt) return `Started ${formatDateTime(lease.startsAt)}, waiting for the first credit`;
   return `Credited to ${formatDateTime(lease.creditedUntil)}`;
 }
 

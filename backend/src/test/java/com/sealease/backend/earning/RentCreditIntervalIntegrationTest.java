@@ -104,6 +104,18 @@ class RentCreditIntervalIntegrationTest {
 		assertThat(payouts.creditDue()).as("nothing credited twice").isZero();
 	}
 
+	/** The agreement promises the first full hour, however often rent is credited. (Tests run in UTC.) */
+	@Test
+	void termsStartOnTheHourWhateverTheInterval() throws Exception {
+		Instant accepted = Instant.parse("2026-12-26T12:33:18Z");
+		Instant hour = Instant.parse("2026-12-26T13:00:00Z");
+		for (int minutes : new int[] { 5, 60, 1440 }) {
+			save(admin, minutes).andExpect(status().isOk());
+			assertThat(payouts.leaseStartAfter(accepted)).isEqualTo(hour);
+			assertThat(payouts.leaseStartAfter(hour)).isEqualTo(hour);
+		}
+	}
+
 	private Instant creditedUntil(UUID holding) {
 		return jdbc.queryForObject("SELECT credited_until FROM rent_accruals WHERE holding_id = ?", Timestamp.class, holding)
 			.toInstant();

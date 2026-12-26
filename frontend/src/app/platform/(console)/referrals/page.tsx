@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
+import { creditLabel, getRentCredit } from "@/lib/server/rent-credit";
 import type { PageResponse } from "@/types/api";
 import type { RateVersion, ReferralEarning } from "@/types/referral";
 import { formatDateTime, formatMonth } from "@/utils/format";
@@ -30,12 +31,13 @@ export default async function AdminReferralsPage({ searchParams }: PageProps<"/p
   const can = (p: string) => hasPermission(session.permissions, p);
   const page = Math.max(0, Number.parseInt(String((await searchParams).page ?? "0"), 10) || 0);
   const canSeeRates = can(Permission.FINANCE_VIEW) || can(Permission.REFERRAL_CONFIG_MANAGE);
-  const [commissions, versions] = await Promise.all([
+  const [commissions, versions, rentCredit] = await Promise.all([
     can(Permission.FINANCE_VIEW)
       ? authFetch<PageResponse<ReferralEarning>>(`/api/v1/admin/referral-earnings?page=${page}&size=25`)
       : Promise.resolve(null),
     // The rates are a convenience here: their own page is where they are managed.
     canSeeRates ? authFetch<RateVersion[]>("/api/v1/admin/referral-rates").catch(() => null) : Promise.resolve(null),
+    getRentCredit(),
   ]);
   const rates = versions?.find((v) => v.state === "IN_FORCE") ?? null;
 
@@ -113,7 +115,7 @@ export default async function AdminReferralsPage({ searchParams }: PageProps<"/p
             )}
           </div>
           {commissions.content.length === 0 ? (
-            <EmptyState title="No commissions yet" description="They are paid monthly, alongside each payout to a referred investor." />
+            <EmptyState title="No commissions yet" description={`Network commission is credited ${creditLabel(rentCredit)}, with the referred investor's returns. An online investor's is credited once, on the first order.`} />
           ) : (
             <>
               {/* A list rather than an eight-column table, so it never scrolls sideways. */}

@@ -2,6 +2,7 @@ package com.sealease.app.ui.investor
 
 import com.sealease.app.data.LeaseRent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -28,7 +29,11 @@ class EarningsHelpersTest {
         val now = Instant.parse("2026-08-01T00:00:00Z")
         assertTrue(leaseNote(lease.copy(status = "COMPLETED"), now).startsWith("Ended "))
         assertTrue(leaseNote(lease.copy(startsAt = "2026-09-01T00:00:00Z"), now).startsWith("Starts "))
-        assertTrue(leaseNote(lease.copy(creditedUntil = lease.startsAt), now).startsWith("First credit "))
+        assertTrue(leaseNote(lease.copy(creditedUntil = lease.startsAt), now).endsWith("waiting for the first credit"))
+        val exited = lease.copy(status = "COMPLETED", completedAt = "2026-07-02T12:03:00Z")
+        assertTrue(exitedEarly(exited))
+        assertTrue(leaseNote(exited, now).startsWith("Ended 2 Jul"))
+        assertFalse(exitedEarly(exited.copy(creditedUntil = lease.endsAt)))
         assertTrue(leaseNote(lease, now).startsWith("Credited to "))
     }
 
