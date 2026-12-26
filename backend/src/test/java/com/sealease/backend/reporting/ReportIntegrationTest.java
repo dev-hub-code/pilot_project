@@ -166,6 +166,8 @@ class ReportIntegrationTest {
 			.andReturn().getResponse().getContentAsByteArray();
 		assertThat(new String(pdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
 		mvc.perform(get("/api/v1/reports/invoices/{id}", orderId).param("format", "json").header(HttpHeaders.AUTHORIZATION, investor.bearer()))
+			// The email has a line of its own in the wide column, where an ordinary address is not broken in two.
+			.andExpect(jsonPath("$.sections[0].rows[3].c2").value(investor.email()))
 			.andExpect(jsonPath("$.sections[1].rows[1].c2").value("Total"))
 			.andExpect(jsonPath("$.sections[1].rows[1].c4").value("₹50,000.00"));
 
