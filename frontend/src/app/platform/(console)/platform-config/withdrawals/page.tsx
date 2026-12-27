@@ -18,11 +18,11 @@ import { formatMoney } from "@/utils/money";
 
 export const metadata: Metadata = { title: "Generate payout" };
 
-/** Admins only: generating rent and referral withdrawals, the minimum a run pays, and the runs made so far. */
+/** Generating rent and referral withdrawals, the rules they follow, and the runs made so far. */
 export default async function WithdrawalRunsPage() {
   const session = await requireStaff();
   if (!hasPermission(session.permissions, Permission.WITHDRAWAL_PROCESS)) {
-    return <EmptyState title="Not available" description="Generating payouts is for admins." />;
+    return <EmptyState title="Not available" description="Generating payouts is for those who pay withdrawals." />;
   }
   const runs = await authFetch<WithdrawalRun[]>("/api/v1/admin/withdrawal-runs");
 

@@ -655,8 +655,8 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
 | `GET`, `PUT /api/v1/admin/users/{id}/referral-mode`                     | `WITHDRAWAL_VIEW` / `_PROCESS` | An investor's mode; change on request |
 | `GET`, `POST /api/v1/admin/withdrawal-runs?kind=RENT\|REFERRAL`         | `WITHDRAWAL_VIEW` / `_PROCESS` | Runs for network investors; online investors request their own |
 | `GET`, `PUT /api/v1/admin/settings/withdrawals`                         | `WITHDRAWAL_VIEW` / `SYSTEM_SETTINGS_MANAGE` | Minimum, charges, tax, second-approval threshold, processing days |
-| `GET`, `PUT /api/v1/admin/settings/rent-credit`                         | `FINANCE_VIEW` / `PAYOUT_PROCESS` | How often rent is credited (`intervalMinutes`) |
-| `GET /api/v1/admin/withdrawal-batches[/{id}]`, `/{id}/files`            | `WITHDRAWAL_VIEW`    | Files with paid/failed/outstanding counts      |
+| `GET`, `PUT /api/v1/admin/settings/rent-credit`                         | `SYSTEM_SETTINGS_MANAGE` | How often rent is credited (`intervalMinutes`) |
+| `GET /api/v1/admin/withdrawal-batches[/{id}]`, `/{id}/files`            | `WITHDRAWAL_PROCESS`, `WITHDRAWAL_APPROVE` or `FINANCE_VIEW` | Files with paid/failed/outstanding counts      |
 | `GET /api/v1/admin/withdrawal-batches/{id}/file`, `/files/{fileId}`     | `WITHDRAWAL_PROCESS` | The Excel file, kept uploads (audited)         |
 | `POST /api/v1/admin/withdrawal-batches/{id}/reconciliation` (multipart) | `WITHDRAWAL_PROCESS` | Upload the file back with Status per row       |
 | `POST /…/withdrawal-batches/{id}/sent`, `/items/{wid}/paid` · `/failed`, `/{id}/settle` | `WITHDRAWAL_PROCESS` | Settle by hand |

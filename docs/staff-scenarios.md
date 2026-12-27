@@ -32,6 +32,7 @@ Some pages are kept to the jobs that need them:
 
 - **Invite Investor**: Super Admin, Operations Manager, Branch Manager, Branch Relationship Manager.
 - **Returns credit, Referral rates, Payment gateway**: Super Admin.
+- **Withdrawals** settings: only the Super Admin changes them. The Finance Executive sees them and generates payouts.
 - **Withdrawal files**: Super Admin, Finance Manager, Finance Executive, Accounts Executive, Auditor.
 - **Support Settings**: Super Admin, Operations Manager.
 
@@ -170,7 +171,7 @@ Some pages are kept to the jobs that need them:
    reactivate it. With none active, a warning appears and investors cannot pay by bank.
 3. **Returns credit** (Neha): pick an interval (for example every hour) and save. The banner shows the new interval
    and "Last changed … by Neha".
-4. **Withdrawals** (Manish): set the minimum, flat and % charges, TDS, the second-approver threshold and the
+4. **Withdrawals** (Neha): set the minimum, flat and % charges, TDS, the second-approver threshold and the
    processing days shown to investors.
 5. **Referral rates** (Varun): schedule levels 1 to 4 and the online one-time rate, starting now. Schedule a second
    change for next week, then cancel it. The history shows one "In force" and one "Cancelled".
@@ -179,8 +180,8 @@ Some pages are kept to the jobs that need them:
 7. **Terms** (Neha): save a new version of the terms. The version number goes up, and "View page" opens `/terms`.
 8. **Agreement** (Siddharth): edit the investment agreement wording using the placeholders, then download the sample PDF.
 
-**Negative checks:** Rahul (read-only investor relations) cannot see Platform config at all. Amit can view the
-returns interval but not change it.
+**Negative checks:** Rahul (read-only investor relations) cannot see Platform config at all. Amit sees only
+Company accounts there. Manish can generate payouts but not change the withdrawal settings.
 
 ---
 

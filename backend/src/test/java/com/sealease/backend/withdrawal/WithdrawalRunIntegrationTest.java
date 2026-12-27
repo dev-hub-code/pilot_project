@@ -491,9 +491,12 @@ class WithdrawalRunIntegrationTest {
 		investors.enrolInNetwork(investor);
 		credit(investor, "1500", "RENT_BANK");
 		try {
-			// Super admins set it (they generate the runs); admins, finance and support do not.
+			// Super admins set it; finance, which pays withdrawals, only sees it.
 			minimum(api.staff("ADMIN"), "2000").andExpect(status().isForbidden());
 			minimum(api.staff("FINANCE"), "2000").andExpect(status().isForbidden());
+			Account payer = api.staff("HO_FINANCE_EXECUTIVE");
+			minimum(payer, "2000").andExpect(status().isForbidden());
+			mvc.perform(get("/api/v1/admin/settings/withdrawals").header(HttpHeaders.AUTHORIZATION, payer.bearer())).andExpect(status().isOk());
 			minimum(api.staff("SUPPORT"), "2000").andExpect(status().isForbidden());
 			minimum(admin, "0").andExpect(status().isBadRequest());
 			minimum(admin, "12.345").andExpect(status().isBadRequest());

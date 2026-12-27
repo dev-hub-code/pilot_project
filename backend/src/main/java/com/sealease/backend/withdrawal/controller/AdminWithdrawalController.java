@@ -358,9 +358,9 @@ public class AdminWithdrawalController {
 		return settings.get();
 	}
 
-	/** Applies from the next withdrawal run. Set by whoever generates the runs (admins), or system settings. */
+	/** Applies from the next withdrawal run. Whoever pays withdrawals does not set their charges, tax or approval threshold. */
 	@PutMapping("/api/v1/admin/settings/withdrawals")
-	@PreAuthorize("hasAnyAuthority('SYSTEM_SETTINGS_MANAGE', 'WITHDRAWAL_PROCESS')")
+	@PreAuthorize("hasAuthority('SYSTEM_SETTINGS_MANAGE')")
 	public WithdrawalSettingsResponse updateSettings(AuthenticatedUser admin,
 			@Valid @RequestBody WithdrawalSettingsRequest request) {
 		return settings.update(admin.userId(), request);
