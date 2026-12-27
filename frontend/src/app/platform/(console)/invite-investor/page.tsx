@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Clock, KeyRound, MailCheck, Network, Send } from "lucide-react";
+import { deniedUnlessInMenu } from "@/components/layout/page-access";
 import { PageHeader } from "@/components/ui/page-header";
 import { InviteInvestorForm } from "@/features/admin/invite-investor-form";
 import { authFetch } from "@/lib/server/auth/session";
@@ -15,8 +16,10 @@ const STEPS = [
   { icon: Network, title: "They earn on four levels", body: "Network investors earn referral commission every month on four levels." },
 ];
 
-/** Open to every employee: the admin layout already admits only staff, and the API checks again. */
+/** For those who look after investors, leads or investor accounts. */
 export default async function InviteInvestorPage() {
+  const denied = await deniedUnlessInMenu("/platform/invite-investor");
+  if (denied) return denied;
   const branches = await authFetch<Branch[]>("/api/v1/admin/branches");
   return (
     <div className="space-y-6">

@@ -218,7 +218,7 @@ public class BranchIntegrationTest {
 	@Test
 	void anInvitedInvestorJoinsTheBranchChosenByWhoeverInvitedThem() throws Exception {
 		String satara = branch("Satara");
-		Account agent = api.staff("SUPPORT");
+		Account agent = api.staff("HO_OPERATIONS_MANAGER");
 		String email = "client-" + UUID.randomUUID() + "@example.com";
 		send(agent, post("/api/v1/admin/investor-invitations"), """
 				{"email":"%s","firstName":"Ina","lastName":"Vited","signupsJoinNetwork":true,"branchId":"%s"}"""

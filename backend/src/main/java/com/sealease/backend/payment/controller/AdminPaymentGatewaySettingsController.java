@@ -28,7 +28,7 @@ public class AdminPaymentGatewaySettingsController {
 	}
 
 	@GetMapping(PATH)
-	@PreAuthorize("hasAnyAuthority('SYSTEM_SETTINGS_MANAGE', 'FINANCE_VIEW')")
+	@PreAuthorize("hasAuthority('SYSTEM_SETTINGS_MANAGE')")
 	public PaymentGatewaySettingsResponse get() {
 		return settings.view();
 	}

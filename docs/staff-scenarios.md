@@ -28,6 +28,13 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
 | Branch Finance Executive | `BRANCH_FINANCE_EXECUTIVE` | Views their branches' investors and withdrawals | |
 | Branch Relationship Manager | `BRANCH_RELATIONSHIP_MANAGER` | Looks after their branches' investors (overview, notes, follow-ups, maturities) and leads | |
 
+Some pages are kept to the jobs that need them:
+
+- **Invite Investor**: Super Admin, Operations Manager, Branch Manager, Branch Relationship Manager.
+- **Returns credit, Referral rates, Payment gateway**: Super Admin.
+- **Withdrawal files**: Super Admin, Finance Manager, Finance Executive, Accounts Executive, Auditor.
+- **Support Settings**: Super Admin, Operations Manager.
+
 ---
 
 ## 1. The cast

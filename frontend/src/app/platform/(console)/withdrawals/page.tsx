@@ -15,7 +15,7 @@ import { PayoutTasks } from "@/features/admin/payout-tasks";
 import { EARNINGS_BALANCE_LABEL } from "@/features/earnings/labels";
 import { WITHDRAWAL_STATUS_LABEL, WITHDRAWAL_TONE } from "@/features/withdrawals/labels";
 import { MetricCard, STATUS_ICON, age, olderThanDays } from "@/features/withdrawals/ui";
-import { Permission, hasPermission } from "@/lib/permissions";
+import { Permission, WITHDRAWAL_FILE_VIEWERS, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import { myBranches } from "@/lib/server/my-branches";
 import type { PageResponse } from "@/types/api";
@@ -128,7 +128,7 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
             {(can(Permission.REPORT_VIEW) || can(Permission.REPORT_GENERATE)) && <LinkButton href="/platform/reports/withdrawal-register" variant="secondary"><Download className="size-4" aria-hidden="true" /> Export</LinkButton>}
             {headOffice && (can(Permission.WITHDRAWAL_APPROVE) || can(Permission.WITHDRAWAL_PROCESS))
               && <LinkButton href="/platform/withdrawals/runs" variant="secondary"><Users className="size-4" aria-hidden="true" /> Payout runs</LinkButton>}
-            {headOffice && <LinkButton href="/platform/withdrawals/batches" variant="secondary"><FileStack className="size-4" aria-hidden="true" /> Withdrawal files</LinkButton>}
+            {headOffice && WITHDRAWAL_FILE_VIEWERS.some(can) && <LinkButton href="/platform/withdrawals/batches" variant="secondary"><FileStack className="size-4" aria-hidden="true" /> Withdrawal files</LinkButton>}
           </div>
         } />
 

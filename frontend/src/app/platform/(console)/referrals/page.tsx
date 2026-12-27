@@ -45,7 +45,7 @@ export default async function AdminReferralsPage({ searchParams }: PageProps<"/p
     <div className="space-y-6">
       <PageHeader title="Referrals"
         description="How investors earn for the people they bring in, and the commissions paid so far."
-        actions={(
+        actions={can(Permission.REFERRAL_CONFIG_MANAGE) && (
           <LinkButton href="/platform/platform-config/referral-rates" variant="secondary" className="gap-2">
             <Settings2 aria-hidden="true" className="size-4" /> Referral rates
           </LinkButton>

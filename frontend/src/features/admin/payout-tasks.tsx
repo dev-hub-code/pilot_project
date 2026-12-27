@@ -8,7 +8,7 @@ import { ReviewAssignment } from "@/features/admin/review-assignment";
 import { financeTaskAssignmentAction } from "@/features/admin/withdrawal-actions";
 import { FinanceTaskForm } from "@/features/admin/withdrawal-forms";
 import { PAYOUT_METHOD_LABEL, WITHDRAWAL_KIND_LABEL, WITHDRAWAL_STATUS_LABEL, WITHDRAWAL_TONE } from "@/features/withdrawals/labels";
-import { Permission, hasPermission } from "@/lib/permissions";
+import { Permission, WITHDRAWAL_FILE_VIEWERS, hasPermission } from "@/lib/permissions";
 import { authFetch, type requireStaff } from "@/lib/server/auth/session";
 import type { PageResponse } from "@/types/api";
 import type { FinanceTask, WithdrawalKind, WithdrawalPayoutMethod } from "@/types/withdrawal";
@@ -165,7 +165,7 @@ export async function PayoutTasks({ params, session }: {
                         <span className="rounded-full bg-background px-2 py-0.5 text-[11px] font-medium text-muted ring-1 ring-border">{PAYOUT_METHOD_LABEL[t.payoutMethod]}</span>
                       </span>
                       <span className="mt-1 block text-xs text-muted">
-                        {canViewWithdrawals ? (
+                        {WITHDRAWAL_FILE_VIEWERS.some(can) ? (
                           <Link href={`/platform/withdrawals/batches/${t.batchId}`} className="font-mono hover:text-gold-text hover:underline">{t.batchReference}</Link>
                         ) : <span className="font-mono">{t.batchReference}</span>}
                         {" · "}{formatDateTime(t.createdAt)}

@@ -271,7 +271,7 @@ public class AdminWithdrawalController {
 	// ------------------------------------------------------------------------------ batches
 
 	@GetMapping("/api/v1/admin/withdrawal-batches")
-	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
+	@PreAuthorize("hasAnyAuthority('WITHDRAWAL_PROCESS', 'WITHDRAWAL_APPROVE', 'FINANCE_VIEW')")
 	public PageResponse<BatchResponse> batches(AuthenticatedUser viewer, @RequestParam(required = false) BatchStatus status,
 			@PageableDefault(sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
 		access.requireHeadOffice(viewer);
@@ -279,7 +279,7 @@ public class AdminWithdrawalController {
 	}
 
 	@GetMapping("/api/v1/admin/withdrawal-batches/{batchId}")
-	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
+	@PreAuthorize("hasAnyAuthority('WITHDRAWAL_PROCESS', 'WITHDRAWAL_APPROVE', 'FINANCE_VIEW')")
 	public BatchDetail batch(AuthenticatedUser viewer, @PathVariable UUID batchId) {
 		access.requireHeadOffice(viewer);
 		return batches.detail(batchId);
@@ -294,7 +294,7 @@ public class AdminWithdrawalController {
 
 	/** The files kept with a batch: its payment file and the status files uploaded for it. */
 	@GetMapping("/api/v1/admin/withdrawal-batches/{batchId}/files")
-	@PreAuthorize("hasAuthority('WITHDRAWAL_VIEW')")
+	@PreAuthorize("hasAnyAuthority('WITHDRAWAL_PROCESS', 'WITHDRAWAL_APPROVE', 'FINANCE_VIEW')")
 	public List<BatchFileResponse> files(AuthenticatedUser viewer, @PathVariable UUID batchId) {
 		access.requireHeadOffice(viewer);
 		return batches.files(batchId);

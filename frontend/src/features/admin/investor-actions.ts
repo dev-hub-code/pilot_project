@@ -33,7 +33,7 @@ export async function createInvestorAction(_p: CredentialsState, formData: FormD
   }
 }
 
-/** Emails a client a link to open their own network investor account. Open to every employee. */
+/** Emails a client a link to open their own network investor account. For those who look after investors, leads or accounts. */
 export async function inviteInvestorAction(_p: FormState, formData: FormData): Promise<FormState> {
   const input = {
     email: String(formData.get("email") ?? ""),

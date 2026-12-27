@@ -18,7 +18,7 @@ export const investorSchema = z.object({
   branchId,
 }).superRefine(validPhone(true));
 
-/** An invitation any employee sends a client, to open their own network investor account. */
+/** An invitation an employee sends a client, to open their own network investor account. */
 export const inviteInvestorSchema = z.object({
   email: z.email("Enter a valid email address").max(254),
   firstName: z.string().trim().min(1, "Enter their first name").max(100),

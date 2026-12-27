@@ -71,6 +71,9 @@ class RentCreditIntervalIntegrationTest {
 		InvestorFixtures investors = new InvestorFixtures(mvc, jdbc, api);
 		Account investor = investors.approvedInvestor();
 		save(investor, 1440).andExpect(status().isForbidden());
+		save(api.staff("HO_FINANCE_EXECUTIVE"), 1440).andExpect(status().isForbidden());
+		mvc.perform(get("/api/v1/admin/settings/rent-credit").header(HttpHeaders.AUTHORIZATION, api.staff("HO_FINANCE_MANAGER").bearer()))
+			.andExpect(status().isForbidden());
 		save(admin, 7).andExpect(status().isBadRequest());
 
 		// A lease running 50 hours, credited daily: only up to midnight UTC; the rest waits for the next day.

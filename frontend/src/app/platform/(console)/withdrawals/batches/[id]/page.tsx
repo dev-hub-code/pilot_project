@@ -1,3 +1,4 @@
+import { deniedUnlessHeadOffice } from "@/components/layout/page-access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,7 +9,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import {
   BATCH_TONE, PAYOUT_METHOD_LABEL, WITHDRAWAL_KIND_LABEL, WITHDRAWAL_STATUS_LABEL, WITHDRAWAL_TONE, formatPeriod,
 } from "@/features/withdrawals/labels";
-import { Permission, hasPermission } from "@/lib/permissions";
+import { Permission, WITHDRAWAL_FILE_VIEWERS, hasPermission } from "@/lib/permissions";
 import { BackendError } from "@/lib/server/backend-client";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import { isUuid } from "@/lib/server/routes/document-proxy";
@@ -20,6 +21,8 @@ import { formatPhone } from "@/lib/phone";
 export const metadata: Metadata = { title: "Withdrawal file" };
 
 export default async function BatchPage({ params }: PageProps<"/platform/withdrawals/batches/[id]">) {
+  const denied = await deniedUnlessHeadOffice(...WITHDRAWAL_FILE_VIEWERS);
+  if (denied) return denied;
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const session = await requireStaff();

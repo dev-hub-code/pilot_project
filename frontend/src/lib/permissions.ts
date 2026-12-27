@@ -91,3 +91,6 @@ export function isInvestor(permissions: readonly string[]): boolean {
 export function hasPermission(permissions: readonly string[], permission: string): boolean {
   return permissions.includes(permission);
 }
+
+/** Holding any one of these opens the withdrawal files: those who approve, pay or account for withdrawals. */
+export const WITHDRAWAL_FILE_VIEWERS: readonly string[] = [Permission.WITHDRAWAL_PROCESS, Permission.WITHDRAWAL_APPROVE, Permission.FINANCE_VIEW];

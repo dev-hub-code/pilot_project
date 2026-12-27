@@ -48,9 +48,9 @@ public class AdminInvestorController {
 			.body(created.withEmailed(credentialsEmail.sendNewInvestor(created)));
 	}
 
-	/** Any employee (any account that is not an investor) can invite a client to open a network investor account. */
+	/** Whoever looks after investors, leads or investor accounts can invite a client to open a network investor account. */
 	@PostMapping("/api/v1/admin/investor-invitations")
-	@PreAuthorize("isAuthenticated() and !hasAuthority('INVESTOR_PORTAL')")
+	@PreAuthorize("hasAnyAuthority('INVESTOR_CARE', 'LEAD_CREATE', 'INVESTOR_ACCOUNT_CREATE')")
 	public ResponseEntity<InvitationResponse> invite(AuthenticatedUser actor,
 			@Valid @RequestBody InviteInvestorRequest request) {
 		InvestorInvitationService.IssuedInvitation issued = invitations.invite(actor.userId(), request,

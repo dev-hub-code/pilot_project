@@ -12,7 +12,7 @@ import { EARNINGS_BALANCE_LABEL } from "@/features/earnings/labels";
 import { ActionButton } from "@/features/orders/action-button";
 import { CANCELLABLE, WITHDRAWAL_STATUS_LABEL, WITHDRAWAL_TONE } from "@/features/withdrawals/labels";
 import { Breakdown, ProgressStepper, Timeline, age, deduction } from "@/features/withdrawals/ui";
-import { Permission, hasPermission } from "@/lib/permissions";
+import { Permission, WITHDRAWAL_FILE_VIEWERS, hasPermission } from "@/lib/permissions";
 import { BackendError } from "@/lib/server/backend-client";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import { isUuid } from "@/lib/server/routes/document-proxy";
@@ -199,7 +199,9 @@ export default async function AdminWithdrawalPage({ params }: PageProps<"/platfo
               <Item label="Approvals">{`${w.approvals} of ${w.requiredApprovals}`}</Item>
               {w.paymentInitiatedAt && <Item label="Payment initiated">{formatDateTime(w.paymentInitiatedAt)}{w.payoutProvider ? ` · ${w.payoutProvider}` : ""}</Item>}
               {w.batchId && (
-                <Item label="Withdrawal file"><Link href={`/platform/withdrawals/batches/${w.batchId}`} className="text-gold-text hover:underline">{detail.batchReference ?? "Open file"}</Link></Item>
+                <Item label="Withdrawal file">{WITHDRAWAL_FILE_VIEWERS.some(can)
+                  ? <Link href={`/platform/withdrawals/batches/${w.batchId}`} className="text-gold-text hover:underline">{detail.batchReference ?? "Open file"}</Link>
+                  : detail.batchReference ?? "In a file"}</Item>
               )}
               {w.payoutReference && <Item label={cash ? "Cash receipt number" : "Bank reference (UTR)"}><span className="font-mono">{w.payoutReference}</span></Item>}
               {w.rejectionReason && <Item label="Rejected">{w.rejectionReason}</Item>}

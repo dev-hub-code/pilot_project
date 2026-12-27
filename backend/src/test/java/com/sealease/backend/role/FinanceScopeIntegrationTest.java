@@ -71,6 +71,18 @@ class FinanceScopeIntegrationTest {
 	}
 
 	@Test
+	void withdrawalFilesAreForThoseWhoApprovePayOrAccountForWithdrawals() throws Exception {
+		for (String role : new String[] { "HO_FINANCE_MANAGER", "HO_FINANCE_EXECUTIVE", "HO_ACCOUNTS_EXECUTIVE", "HO_AUDITOR" }) {
+			fetch(api.staff(role), "/api/v1/admin/withdrawal-batches").andExpect(status().isOk());
+		}
+		for (String role : new String[] { "HO_WITHDRAWAL_EXECUTIVE", "HO_SUPPORT_EXECUTIVE", "HO_OPERATIONS_MANAGER" }) {
+			Account viewer = api.staff(role);
+			fetch(viewer, "/api/v1/admin/withdrawals").andExpect(status().isOk());
+			fetch(viewer, "/api/v1/admin/withdrawal-batches").andExpect(status().isForbidden());
+		}
+	}
+
+	@Test
 	void financeHandlesOnlyTheTicketsSupportHandsItAfterTakingThem() throws Exception {
 		Account support = api.staff("SUPPORT");
 		Account investor = api.register();
