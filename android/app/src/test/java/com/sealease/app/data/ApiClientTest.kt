@@ -55,6 +55,7 @@ class ApiClientTest {
                     if (request.headers["Authorization"] == "Bearer access-2") json(200, """{"unread":3,"extra":"ignored"}""")
                     else json(401, """{"status":401,"code":"UNAUTHORIZED","message":"Token expired"}""")
                 "/api/v1/orders" -> json(201, ORDER)
+                "/api/v1/orders/unreadable" -> json(200, ORDER.replace("\"2026-12-15T10:00:00Z\"", "null"))
                 "/api/v1/auth/register" -> json(202, """{"emailVerificationRequired":true,"email":"new@example.com"}""")
                 "/api/v1/public/privacy-notice" -> json(200, """{"notice":{"id":"n-1","version":3,"title":"Privacy notice","body":null,"createdAt":"2026-01-01T00:00:00Z"}}""")
                 "/api/v1/support/tickets" -> json(201, """{"ticket":{"id":"t-1","reference":"SR-1","subject":"Help","category":"PAYMENT","status":"NEW","createdAt":"2026-12-15T10:00:00Z"},"messages":[],"events":[]}""")
@@ -91,6 +92,17 @@ class ApiClientTest {
         val request = server.takeRequest()
         assertEquals("key-12345678", request.headers["Idempotency-Key"])
         assertEquals("""{"productId":"p-1","units":10,"acceptTerms":true}""", request.body?.utf8())
+    }
+
+    @Test
+    fun `an answer the app cannot read is a failed call, not a crash`() = runBlocking {
+        val api = SeaLeaseApi(client(MemoryTokenStore(Tokens("access-2", "refresh-2"))).apply { restore() })
+        try {
+            api.order("unreadable")
+            fail("An order without its expiry should not be read")
+        } catch (e: ApiException) {
+            assertEquals("The app couldn't read SeaLease's answer. Update the app, or try again later.", e.message)
+        }
     }
 
     @Test
