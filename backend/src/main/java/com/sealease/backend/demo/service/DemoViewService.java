@@ -17,6 +17,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
+import com.sealease.backend.invoice.service.InvoiceService;
+import com.sealease.backend.invoice.service.InvoiceRequest;
+import com.sealease.backend.invoice.dto.InvoiceResponse;
 import com.sealease.backend.bankaccount.service.BankAccountService;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
 import com.sealease.backend.common.money.Money;
@@ -57,11 +61,14 @@ public class DemoViewService {
 
 	private final DemoAccountService demos;
 	private final BankAccountService bankAccounts;
+	private final InvoiceService invoices;
 	private final DisplayTimeZone zone;
 
-	public DemoViewService(DemoAccountService demos, BankAccountService bankAccounts, DisplayTimeZone zone) {
+	public DemoViewService(DemoAccountService demos, BankAccountService bankAccounts, InvoiceService invoices,
+			DisplayTimeZone zone) {
 		this.demos = demos;
 		this.bankAccounts = bankAccounts;
+		this.invoices = invoices;
 		this.zone = zone;
 	}
 
@@ -144,6 +151,17 @@ public class DemoViewService {
 	public OrderResponse order(UUID userId, UUID orderId) {
 		return demos.book(userId).ownOrders().stream().filter(o -> o.id().equals(orderId)).findFirst()
 			.map(o -> order(userId, o)).orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
+	}
+
+	/** The invoice of a dummy order, issued the day it was placed; marked as a demonstration. */
+	@Transactional(readOnly = true)
+	public InvoiceResponse invoice(UUID userId, UUID orderId) {
+		DemoBook.Order o = demos.book(userId).ownOrders().stream().filter(own -> own.id().equals(orderId)).findFirst()
+			.orElseThrow(() -> new ResourceNotFoundException("Invoice for order", orderId));
+		var line = new InvoiceRequest.Line("%s %s - %d-month investment".formatted(o.planCode(), o.planTitle(),
+				o.tenureMonths()), o.pricePerUnit());
+		return invoices.demonstration("INV-D" + o.number().replace("ORD-", ""),
+				new InvoiceRequest(o.id(), o.number(), userId, null, Collections.nCopies(o.units(), line)), at(o.startsOn()));
 	}
 
 	/** Payouts made so far, latest first: rent on the 1st, commission on the 5th, into the primary bank account. */

@@ -618,7 +618,7 @@ bulk actions to reassign or close several tickets at once.
 1. **Demo accounts**: find "Demo Investor" and make them a demo account with a one-year time frame.
 2. Add two dummy orders of real plans, three dummy downline members on two levels, and one order for a member.
 3. Check the month-by-month figures and the payouts list. Sign in as the demo investor: their pages show the dummy
-   figures.
+   figures, and each order has an invoice (`INV-D…`) that says it is a demonstration.
 4. Change the time frame, remove a member (which also removes everyone below them), then **Stop the demo**. Their
    pages show their real figures again.
 

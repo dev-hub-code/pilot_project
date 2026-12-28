@@ -1,5 +1,7 @@
 package com.sealease.backend.invoice.service;
 
+import java.util.ArrayList;
+import com.sealease.backend.common.money.MoneyResponse;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
@@ -37,6 +39,8 @@ import java.util.stream.Stream;
 public class InvoiceService {
 
 	private static final String ENTITY = "INVOICE";
+
+	private static final String DEMONSTRATION_NOTE = "Demonstration only: this is not a real invoice, and no payment was made.";
 
 	private final InvoiceRepository invoices;
 	private final InvoiceLineRepository lines;
@@ -94,6 +98,25 @@ public class InvoiceService {
 			.filter(i -> ownerId == null || i.getUserId().equals(ownerId))
 			.orElseThrow(() -> new ResourceNotFoundException("Invoice for order", orderId));
 		return InvoiceResponse.from(invoice, orderNumber, lines.findByInvoiceIdOrderByLineNumber(invoice.getId()));
+	}
+
+	/**
+	 * A demo account's invoice for a dummy order: worked out each time and never stored, so it takes no invoice number and
+	 * is in no report. It names the real company, so it always says that it is not a real invoice.
+	 */
+	@Transactional(readOnly = true)
+	public InvoiceResponse demonstration(String number, InvoiceRequest request, Instant issuedAt) {
+		ProfileResponse buyer = profiles.getProfile(request.userId());
+		List<InvoiceResponse.Line> items = new ArrayList<>();
+		for (InvoiceRequest.Line line : request.lines()) {
+			items.add(new InvoiceResponse.Line(items.size() + 1, line.description(), MoneyResponse.from(line.amount())));
+		}
+		return new InvoiceResponse(request.orderId(), number, request.orderId(), request.orderNumber(), issuedAt,
+				new InvoiceResponse.Party(properties.issuerName(), properties.issuerAddress(),
+						blankToNull(properties.issuerTaxId()), null),
+				new InvoiceResponse.Party(buyer.firstName() + " " + buyer.lastName(), address(buyer.address()), null,
+						buyer.email()),
+				items, MoneyResponse.from(request.total()), DEMONSTRATION_NOTE);
 	}
 
 	private static String address(ProfileResponse.Address a) {
