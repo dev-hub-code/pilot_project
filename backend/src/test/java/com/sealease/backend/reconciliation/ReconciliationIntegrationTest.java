@@ -56,6 +56,7 @@ class ReconciliationIntegrationTest {
 	@Test
 	void anOverdueRefundIsListedAndDepositsAreReconciledWithTheLedger() throws Exception {
 		// Money that arrived for an order that had expired: it must go back, and nobody has refunded it for days.
+		api.companyBankAccount();
 		Account investor = investors.approvedInvestor();
 		String orderId = investors.placeOrder(investor, offerings.plan(), 1);
 		String paymentId = JsonPath.read(mvc.perform(post("/api/v1/orders/{id}/payments", orderId)

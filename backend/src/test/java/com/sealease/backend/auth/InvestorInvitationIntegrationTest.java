@@ -51,7 +51,7 @@ class InvestorInvitationIntegrationTest {
 	@Test
 	void anyEmployeeInvitesAndTheClientOpensANetworkAccount() throws Exception {
 		// A support agent holds no investor permissions at all.
-		Account agent = api.staff("SUPPORT");
+		Account agent = api.staff("HO_OPERATIONS_MANAGER");
 		String email = uniqueEmail();
 
 		invite(agent, email).andExpect(status().isCreated())
@@ -84,7 +84,11 @@ class InvestorInvitationIntegrationTest {
 	}
 
 	@Test
-	void investorsCannotInvite() throws Exception {
+	void onlyThoseWhoLookAfterInvestorsInvite() throws Exception {
+		for (String role : new String[] { "HO_FINANCE_MANAGER", "HO_FINANCE_EXECUTIVE", "HO_ACCOUNTS_EXECUTIVE", "HO_PAYMENT_EXECUTIVE",
+				"HO_WITHDRAWAL_EXECUTIVE", "HO_COMPLIANCE_EXECUTIVE", "HO_SUPPORT_EXECUTIVE", "HO_AUDITOR" }) {
+			invite(api.staff(role), uniqueEmail()).andExpect(status().isForbidden());
+		}
 		invite(api.register(), uniqueEmail()).andExpect(status().isForbidden());
 		mvc.perform(post("/api/v1/admin/investor-invitations").contentType(MediaType.APPLICATION_JSON)
 			.content(inviteJson(uniqueEmail()))).andExpect(status().isUnauthorized());
@@ -92,7 +96,7 @@ class InvestorInvitationIntegrationTest {
 
 	@Test
 	void theClientsNameIsRequired() throws Exception {
-		mvc.perform(post("/api/v1/admin/investor-invitations").header(HttpHeaders.AUTHORIZATION, api.staff("SUPPORT").bearer())
+		mvc.perform(post("/api/v1/admin/investor-invitations").header(HttpHeaders.AUTHORIZATION, api.staff("HO_OPERATIONS_MANAGER").bearer())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"%s\",\"firstName\":\" \",\"signupsJoinNetwork\":true}".formatted(uniqueEmail())))
 			.andExpect(status().isBadRequest())
@@ -101,13 +105,13 @@ class InvestorInvitationIntegrationTest {
 
 	@Test
 	void registeredAddressesAreRefused() throws Exception {
-		invite(api.staff("SUPPORT"), api.register().email()).andExpect(status().isConflict())
+		invite(api.staff("HO_OPERATIONS_MANAGER"), api.register().email()).andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("EMAIL_ALREADY_REGISTERED"));
 	}
 
 	@Test
 	void aNewInvitationRetiresTheEarlierLinkAndExpiredLinksFail() throws Exception {
-		Account agent = api.staff("SUPPORT");
+		Account agent = api.staff("HO_OPERATIONS_MANAGER");
 		String email = uniqueEmail();
 		invite(agent, email).andExpect(status().isCreated());
 		String first = tokenIn(SentMail.lastTo(mail, email));

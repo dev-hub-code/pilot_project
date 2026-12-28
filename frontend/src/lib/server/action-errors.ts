@@ -1,5 +1,5 @@
 import "server-only";
-import { BackendError } from "./backend-client";
+import { BackendError, BackendUnavailableError } from "./backend-client";
 import type { FormState } from "@/validators/form-state";
 
 /**
@@ -18,6 +18,10 @@ export function failureState(error: unknown, values?: Record<string, string>): F
     }
     if (api && error.status < 500) return { error: api.message, values };
     return { error: `Something went wrong (reference ${error.correlationId}).`, values };
+  }
+  if (error instanceof BackendUnavailableError) {
+    // Nobody knows whether it was carried out: money may be involved, so never invite a blind retry.
+    return { error: "SeaLease is taking too long to answer, so this may or may not have gone through. Reload the page and check before you try again.", values };
   }
   // Next.js navigation (redirect) is signalled by throwing; never swallow it.
   throw error;

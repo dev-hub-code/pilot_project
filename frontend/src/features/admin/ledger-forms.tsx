@@ -22,7 +22,7 @@ export function AdjustmentForm({ idempotencyKey }: { idempotencyKey: string }) {
     <form action={action} className="space-y-4" noValidate>
       <FormFeedback state={state} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Investor user id" name="userId" autoComplete="off" defaultValue={v("userId")} error={e.userId} />
+        <TextField label="Investor ID or email" name="investor" placeholder="e.g. SL03500" autoComplete="off" defaultValue={v("investor")} error={e.investor} />
         <input type="hidden" name="currency" value={CURRENCY} />
         <SelectField label="Direction" name="direction" defaultValue={v("direction", "CREDIT")}
           options={[{ value: "CREDIT", label: "Credit (pay the investor more)" }, { value: "DEBIT", label: "Debit (recover an over-payment)" }]} />

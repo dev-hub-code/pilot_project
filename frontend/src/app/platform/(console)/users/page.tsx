@@ -15,7 +15,9 @@ import { LinkButton } from "@/components/ui/link-button";
 import { ACCOUNT_STATUSES, ACCOUNT_STATUS_LABEL } from "@/features/admin/account-status";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
+import { myBranches } from "@/lib/server/my-branches";
 import type { PageResponse } from "@/types/api";
+import type { Branch } from "@/types/branch";
 import type { AdminUserSummary } from "@/types/user";
 import { formatDate, humanize } from "@/utils/format";
 import { EmailText } from "@/components/ui/email-text";
@@ -25,6 +27,7 @@ export const metadata: Metadata = { title: "Investors" };
 
 const options = (values: readonly string[]) => values.map((value) => ({ value, label: humanize(value) }));
 const KYC = ["NOT_SUBMITTED", "PENDING", "APPROVED", "REJECTED"] as const;
+const UUID = /^[0-9a-f-]{36}$/i;
 const EMAIL = ["true", "false"] as const;
 
 function pick<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
@@ -44,15 +47,22 @@ export default async function UsersPage({ searchParams }: PageProps<"/platform/u
     status: pick(params.status, ACCOUNT_STATUSES),
     kycStatus: pick(params.kycStatus, KYC),
     emailVerified: pick(params.emailVerified, EMAIL),
+    branch: typeof params.branch === "string" && UUID.test(params.branch) ? params.branch : undefined,
   };
   const page = Math.max(0, Number.parseInt(String(params.page ?? "0"), 10) || 0);
   const query = new URLSearchParams({ page: String(page), size: "25" });
-  for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
-  const users = await authFetch<PageResponse<AdminUserSummary>>(`/api/v1/admin/users?${query}`);
-  const filtered = Boolean(filters.q || filters.status || filters.kycStatus || filters.emailVerified);
-  /** A quick filter: the current search kept, with one status filter. */
+  for (const [key, value] of Object.entries(filters)) if (value) query.set(key === "branch" ? "branchId" : key, value);
+  const [users, branches, mine] = await Promise.all([
+    authFetch<PageResponse<AdminUserSummary>>(`/api/v1/admin/users?${query}`),
+    authFetch<Branch[]>("/api/v1/admin/branches"),
+    myBranches(),
+  ]);
+  const filtered = Boolean(filters.q || filters.status || filters.kycStatus || filters.emailVerified || filters.branch);
+  /** A quick filter: the current search and branch kept, with one status filter. */
   const quick = (extra: Record<string, string>) => {
-    const next = new URLSearchParams(filters.q ? { q: filters.q } : {});
+    const next = new URLSearchParams();
+    if (filters.q) next.set("q", filters.q);
+    if (filters.branch) next.set("branch", filters.branch);
     for (const [key, value] of Object.entries(extra)) next.set(key, value);
     const qs = next.toString();
     return qs ? `/platform/users?${qs}` : "/platform/users";
@@ -69,7 +79,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/platform/u
   return (
     <div className="space-y-6">
       <PageHeader title="Investors"
-        description={`${users.totalElements.toLocaleString("en-IN")} ${users.totalElements === 1 ? "investor" : "investors"}${filtered ? " match these filters" : " on the platform"}.`}
+        description={`${users.totalElements.toLocaleString("en-IN")} ${users.totalElements === 1 ? "investor" : "investors"}${filtered ? " match these filters" : mine.headOffice ? " on the platform" : " at your branches"}.`}
         actions={(
           <div className="flex flex-wrap gap-2">
             {hasPermission(session.permissions, Permission.INVESTOR_ACCOUNT_CREATE)
@@ -89,7 +99,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/platform/u
       </nav>
 
       <form className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5" role="search">
-        <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-7">
           <div className="sm:col-span-2">
             <TextField label="Search" name="q" type="search" placeholder="Email, name or ID (SL03500)" defaultValue={filters.q} />
           </div>
@@ -97,6 +107,8 @@ export default async function UsersPage({ searchParams }: PageProps<"/platform/u
           <SelectField label="KYC" name="kycStatus" options={options(KYC)} placeholder="Any" defaultValue={filters.kycStatus ?? ""} />
           <SelectField label="Email" name="emailVerified" placeholder="Any" defaultValue={filters.emailVerified ?? ""}
             options={[{ value: "true", label: "Verified" }, { value: "false", label: "Not verified" }]} />
+          <SelectField label="Branch" name="branch" placeholder="Any" defaultValue={filters.branch ?? ""}
+            options={branches.map((b) => ({ value: b.id, label: b.active ? b.name : `${b.name} (inactive)` }))} />
           <div className="flex items-center gap-2">
             <Button type="submit" className="flex-1 gap-2"><Filter aria-hidden="true" className="size-4" /> Filter</Button>
             {filtered && (
@@ -112,7 +124,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/platform/u
       {users.content.length === 0 ? (
         <EmptyState title="No investors match these filters" />
       ) : (
-        <DataTable columns={["Investor", "Type", "Status", "KYC", "Joined", "Last sign-in"]}>
+        <DataTable columns={["Investor", "Type", "Branch", "Status", "KYC", "Joined", "Last sign-in"]}>
           {users.content.map((user) => (
             <tr key={user.id} className="group hover:bg-background">
               <Cell className="min-w-[16rem]">
@@ -133,6 +145,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/platform/u
                   <StatusBadge tone="neutral">{humanize(user.investorType)}</StatusBadge>
                 )}
               </Cell>
+              <Cell className="text-muted">{user.branch?.name ?? "—"}</Cell>
               <Cell>
                 <span className="inline-flex flex-wrap gap-1.5">
                   <StatusBadge tone={toneFor(user.status)}>{ACCOUNT_STATUS_LABEL[user.status]}</StatusBadge>

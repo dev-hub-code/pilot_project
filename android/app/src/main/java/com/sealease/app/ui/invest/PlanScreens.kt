@@ -100,7 +100,7 @@ fun PlansScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, open: (String) ->
                 FormSection(Icons.Filled.Route, "How investing works") {
                     PlanStep(1, "Choose your units", "Open a plan and enter how many units to buy to see your exact returns.")
                     PlanStep(2, "Pay for your order", "Pay online, by bank, in cash at our office, or from your balance when reinvesting.")
-                    PlanStep(3, "Accept and earn", "Accept your investment agreement and returns start at the next full hour.")
+                    PlanStep(3, "Accept and earn", "Accept your investment agreement and returns start right away.")
                 }
             }
         }

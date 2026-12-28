@@ -3,6 +3,8 @@ package com.sealease.backend.crm.service;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
+import com.sealease.backend.branch.service.BranchAccess;
+import com.sealease.backend.branch.service.BranchService;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
@@ -62,7 +64,7 @@ import java.util.stream.Stream;
  *
  * <p>Visibility: holders of LEAD_ASSIGN (managers) see and change every lead. Everyone else with
  * LEAD_VIEW sees leads assigned to them and unassigned ones, and may change only their own (they
- * claim an unassigned lead first). Leads outside a viewer's scope answer "not found".
+ * claim an unassigned lead first). Branch employees see only their own branches' leads among those. Leads outside a viewer's scope answer "not found".
  */
 @Service
 public class LeadService {
@@ -70,6 +72,8 @@ public class LeadService {
 	private static final String ENTITY = "LEAD";
 
 	private final LeadRepository leads;
+	private final BranchAccess access;
+	private final BranchService branches;
 	private final LeadActivityRepository activities;
 	private final UserAccountService accounts;
 	private final UserRoleService roles;
@@ -78,7 +82,10 @@ public class LeadService {
 	private final Clock clock;
 
 	public LeadService(LeadRepository leads, LeadActivityRepository activities, UserAccountService accounts,
-			UserRoleService roles, OutboxPublisher outbox, AuditService audit, Clock clock) {
+			UserRoleService roles, OutboxPublisher outbox, AuditService audit, Clock clock, BranchAccess access,
+			BranchService branches) {
+		this.access = access;
+		this.branches = branches;
 		this.leads = leads;
 		this.activities = activities;
 		this.accounts = accounts;
@@ -88,11 +95,15 @@ public class LeadService {
 		this.clock = clock;
 	}
 
-	/** Who is asking: their id and whether they manage (LEAD_ASSIGN) the whole pipeline. */
-	public record Viewer(UUID userId, boolean manager) {
+	/**
+	 * @param manager  whether they manage (LEAD_ASSIGN) the whole pipeline
+	 * @param branches the only branches whose leads they see; null for Head Office, who see all
+	 */
+	public record Viewer(UUID userId, boolean manager, Set<UUID> branches) {
 
 		boolean sees(Lead lead) {
-			return manager || lead.getOwnerId() == null || userId.equals(lead.getOwnerId());
+			return (branches == null || lead.getBranchId() != null && branches.contains(lead.getBranchId()))
+					&& (manager || lead.getOwnerId() == null || userId.equals(lead.getOwnerId()));
 		}
 
 		boolean mayChange(Lead lead) {
@@ -119,7 +130,8 @@ public class LeadService {
 		}
 		Lead lead = new Lead("LD-" + String.format("%06d", leads.nextNumber()), LeadSource.STAFF, contact, null,
 				viewer.userId(), null);
-		lead.assignTo(owner);
+		lead.moveToBranch(branchFor(viewer, request.branchId()));
+		giveTo(lead, owner);
 		lead.scheduleFollowUp(request.nextFollowUpAt());
 		linkExistingAccount(lead);
 		leads.saveAndFlush(lead);
@@ -145,6 +157,20 @@ public class LeadService {
 			});
 		}
 		lead.update(contact);
+		if (viewer.branches() == null) {
+			// A lead already at a branch that has closed since may stay there.
+			UUID branch = Objects.equals(request.branchId(), lead.getBranchId()) ? lead.getBranchId()
+					: branchFor(viewer, request.branchId());
+			if (!Objects.equals(branch, lead.getBranchId())) {
+				lead.moveToBranch(branch);
+				Set<UUID> ownerAt = lead.getOwnerId() == null ? null : access.limitOf(lead.getOwnerId());
+				if (ownerAt != null && (branch == null || !ownerAt.contains(branch))) {
+					throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+							"Its owner does not work at that branch: assign the lead to someone else first");
+				}
+				log(lead, ActivityType.SYSTEM, "Moved to " + branchName(branch), viewer.userId());
+			}
+		}
 		lead.scheduleFollowUp(request.nextFollowUpAt());
 		linkExistingAccount(lead);
 		leads.flush();
@@ -222,7 +248,7 @@ public class LeadService {
 			requireCanWorkLeads(ownerId);
 		}
 		UUID previous = lead.getOwnerId();
-		lead.assignTo(ownerId);
+		giveTo(lead, ownerId);
 		leads.flush();
 		log(lead, ActivityType.ASSIGNMENT, ownerId == null ? "Returned to the unassigned pool"
 				: "Assigned to " + name(ownerId), viewer.userId());
@@ -239,7 +265,9 @@ public class LeadService {
 	public Page<LeadResponse> search(Viewer viewer, LeadSearchCriteria criteria, Pageable pageable) {
 		Page<Lead> page = leads.findAll(matching(viewer, criteria), pageable);
 		Map<UUID, String> owners = names(page.stream().map(Lead::getOwnerId));
-		return page.map(l -> LeadResponse.of(l, owners.get(l.getOwnerId())));
+		Map<UUID, String> branchNames = new HashMap<>();
+		return page.map(l -> LeadResponse.of(l, owners.get(l.getOwnerId()),
+				branchNames.computeIfAbsent(l.getBranchId(), this::branchName)));
 	}
 
 	/** An employee opens a lead: every view is audited. */
@@ -256,7 +284,7 @@ public class LeadService {
 			.orElseThrow(() -> new ResourceNotFoundException("Lead", leadId));
 		List<LeadActivity> history = activities.findByLeadIdOrderByCreatedAtDescIdDesc(leadId, PageRequest.of(0, 100));
 		Map<UUID, String> people = names(Stream.concat(Stream.of(lead.getOwnerId()), history.stream().map(LeadActivity::getActorId)));
-		return new LeadDetail(LeadResponse.of(lead, people.get(lead.getOwnerId())), viewer.mayChange(lead),
+		return new LeadDetail(LeadResponse.of(lead, people.get(lead.getOwnerId()), branchName(lead.getBranchId())), viewer.mayChange(lead),
 				history.stream()
 					.map(a -> new LeadDetail.Activity(a.getId(), a.getType(), a.getBody(), people.get(a.getActorId()),
 							a.getCreatedAt()))
@@ -294,6 +322,33 @@ public class LeadService {
 	}
 
 	// ----------------------------------------------------------------------------- internal
+
+	/** Checked, with Head Office as null. */
+	private UUID branchFor(Viewer viewer, UUID chosen) {
+		UUID branch = access.branchForNew(viewer.branches(), chosen);
+		if (branch == null || branch.equals(branches.headOfficeId())) {
+			return null;
+		}
+		branches.requireActive(branch);
+		return branch;
+	}
+
+	private String branchName(UUID branchId) {
+		return branches.names(List.of(branchId == null ? branches.headOfficeId() : branchId)).getFirst();
+	}
+
+	/** Someone at a branch sees only its leads, so the lead goes to their branch with them. */
+	private void giveTo(Lead lead, UUID ownerId) {
+		Set<UUID> at = ownerId == null ? null : access.limitOf(ownerId);
+		if (at != null && (lead.getBranchId() == null || !at.contains(lead.getBranchId()))) {
+			if (at.size() != 1) {
+				throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, at.isEmpty() ? "That person is not at a branch yet"
+						: "That person works at several branches: choose the lead's branch first");
+			}
+			lead.moveToBranch(at.iterator().next());
+		}
+		lead.assignTo(ownerId);
+	}
 
 	private Lead.Contact contact(LeadRequest r) {
 		String email = r.email() == null || r.email().isBlank() ? null : EmailNormalizer.normalize(r.email());
@@ -402,6 +457,9 @@ public class LeadService {
 		Instant now = clock.instant();
 		return (root, query, cb) -> {
 			List<Predicate> predicates = new ArrayList<>();
+			if (viewer.branches() != null) {
+				predicates.add(viewer.branches().isEmpty() ? cb.disjunction() : root.get("branchId").in(viewer.branches()));
+			}
 			if (!viewer.manager()) {
 				predicates.add(cb.or(cb.isNull(root.get("ownerId")), cb.equal(root.get("ownerId"), viewer.userId())));
 			}

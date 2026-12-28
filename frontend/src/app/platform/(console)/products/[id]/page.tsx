@@ -96,7 +96,7 @@ export default async function ProductPage({ params }: PageProps<"/platform/produ
               </Card>
             )}
             {p.status === "OPEN" && (
-              <Card title="Close to new investors" description="Investments already made keep their term and keep earning returns every hour.">
+              <Card title="Close to new investors" description={`Investments already made keep their term, and their returns keep being credited ${credit}.`}>
                 <ConfirmForm action={closeProductAction.bind(null, p.id)} submitLabel="Close plan"
                   confirm={`Close ${p.code}? Investors can no longer invest in it.`} />
               </Card>

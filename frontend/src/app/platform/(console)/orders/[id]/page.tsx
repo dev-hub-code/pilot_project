@@ -131,7 +131,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/platform/or
                   <Item label="Settled">{formatDateTime(p.settledAt)}</Item>
                   <Item label={p.method === "OFFICE_CASH" ? "Cash receipt number" : "Bank / gateway reference"}>{p.externalReference ?? "—"}</Item>
                   {p.receiptNumber && (
-                    <Item label="Receipt number from investor">
+                    <Item label={p.cashBranch ? `Taken at ${p.cashBranch} by ${p.cashReceivedBy}` : "Receipt number from investor"}>
                       <span className="font-mono">{p.receiptNumber}</span>{` · ${formatDateTime(p.receiptSubmittedAt)}`}
                     </Item>
                   )}
@@ -152,7 +152,10 @@ export default async function AdminOrderPage({ params }: PageProps<"/platform/or
                     <PaymentDecision payment={p} viewerId={session.userId} />
                   </div>
                 )}
-                {p.status === "REFUND_REQUIRED" && can(Permission.FINANCE_ADJUST) && !ownOrder && <RefundForm paymentId={p.id} />}
+                {p.status === "REFUND_REQUIRED" && (p.refundAuthorizedAt
+                  ? <p className="text-sm text-muted">Refund approved {formatDateTime(p.refundAuthorizedAt)}. {p.cashBranch} hands the cash back.</p>
+                  : can(Permission.FINANCE_ADJUST) && !ownOrder && <RefundForm paymentId={p.id}
+                      cash={p.cashBranch && p.receiptNumber ? { branch: p.cashBranch, receipt: p.receiptNumber } : undefined} />)}
               </li>
             ))}
           </ul>

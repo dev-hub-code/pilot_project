@@ -14,6 +14,9 @@ import java.util.UUID;
  * @param deposit      how the investor says they paid a bank payment, once submitted
  * @param officeCash   how to pay, while a payment in cash at the office is pending
  * @param receiptNumber the receipt number the investor gave for cash paid at the office, once submitted
+ * @param cashBranch   the branch that took the cash, when one did
+ * @param cashReceivedBy who took it there; staff views only
+ * @param refundAuthorizedAt when Head Office let the branch hand the cash back
  * @param checkout     how to open the gateway's checkout, while a gateway payment is pending
  * @param virtualAccount where to pay, while a virtual-account payment is pending
  */
@@ -39,25 +42,30 @@ public record PaymentResponse(
 		OfficeCashInstructions officeCash,
 		String receiptNumber,
 		Instant receiptSubmittedAt,
+		String cashBranch,
+		String cashReceivedBy,
+		Instant refundAuthorizedAt,
 		CheckoutInstructions checkout,
 		VirtualAccountInstructions virtualAccount,
 		Assignee assignee) {
 
 	public static PaymentResponse from(Payment p, String orderNumber, BankTransferInstructions bankTransfer,
 			DepositDetails deposit, OfficeCashInstructions officeCash, CheckoutInstructions checkout,
-			VirtualAccountInstructions virtualAccount) {
+			VirtualAccountInstructions virtualAccount, String cashBranch) {
 		return new PaymentResponse(p.getId(), p.getOrderId(), orderNumber, p.getUserId(), p.getMethod(), p.getProvider(),
 				p.getProviderReference(), MoneyResponse.from(p.amount()), p.getStatus(), p.getFailureReason(),
 				p.getExternalReference(), p.getSettledAt(), p.getRefundedAt(), p.getRefundReference(), p.getRefundReason(),
-				p.getCreatedAt(), bankTransfer, deposit, officeCash, p.getReceiptNumber(), p.getReceiptSubmittedAt(), checkout,
+				p.getCreatedAt(), bankTransfer, deposit, officeCash, p.getReceiptNumber(), p.getReceiptSubmittedAt(),
+				cashBranch, null, p.getRefundAuthorizedAt(), checkout,
 				virtualAccount, null);
 	}
 
-	/** Staff views say which finance member is confirming the payment; investors' views do not. */
-	public PaymentResponse withAssignee(Assignee assignee) {
+	/** Staff views say who is confirming the payment, and who took its cash; investors' views do not. */
+	public PaymentResponse forStaff(Assignee assignee, String cashReceivedBy) {
 		return new PaymentResponse(id, orderId, orderNumber, userId, method, provider, providerReference, amount, status,
 				failureReason, externalReference, settledAt, refundedAt, refundReference, refundReason, createdAt,
-				bankTransfer, deposit, officeCash, receiptNumber, receiptSubmittedAt, checkout, virtualAccount, assignee);
+				bankTransfer, deposit, officeCash, receiptNumber, receiptSubmittedAt, cashBranch, cashReceivedBy,
+				refundAuthorizedAt, checkout, virtualAccount, assignee);
 	}
 
 }

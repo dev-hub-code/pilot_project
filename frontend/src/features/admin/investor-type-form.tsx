@@ -6,15 +6,19 @@ import { SelectField } from "@/components/ui/select-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TextArea } from "@/components/ui/text-area";
 import type { FormState } from "@/validators/form-state";
+import type { BranchChoice } from "./branch-choices";
+import { BranchSelect } from "./branch-form";
 import { changeInvestorTypeAction } from "./investor-actions";
 
 type InvestorType = "ONLINE" | "NETWORK";
 
 /** An administrator switches an investor between online and network, with a reason for the audit log. */
-export function InvestorTypeForm({ userId, current, signupsJoinNetwork }: {
+export function InvestorTypeForm({ userId, current, signupsJoinNetwork, branches, currentBranch }: {
   userId: string;
   current: InvestorType;
   signupsJoinNetwork: boolean;
+  branches: BranchChoice[];
+  currentBranch?: string;
 }) {
   const [state, action] = useActionState<FormState, FormData>(changeInvestorTypeAction.bind(null, userId), {});
   const [type, setType] = useState<InvestorType>((state.values?.investorType as InvestorType) ?? current);
@@ -38,6 +42,9 @@ export function InvestorTypeForm({ userId, current, signupsJoinNetwork }: {
             <span className="block text-xs text-muted">Applies to new signups only; their existing downline keeps its type.</span>
           </span>
         </label>
+      )}
+      {type === "NETWORK" && current === "ONLINE" && (
+        <BranchSelect branches={branches} selected={state.values?.branchId ?? currentBranch} error={e.branchId} />
       )}
       <TextArea label="Reason" name="reason" rows={2} defaultValue={state.values?.reason} error={e.reason} />
       <p className="text-xs text-muted">

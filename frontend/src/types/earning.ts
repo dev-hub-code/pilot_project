@@ -48,7 +48,7 @@ export interface EarningsSummary {
   withdrawalInProgress: Money[];
   /** Paid out to the investor over all time. */
   totalWithdrawn: Money[];
-  /** When the next hour of rent ends and is credited (a minute or so after); null with no lease running or starting. */
+  /** When the next credit interval ends and is credited (a minute or so after); null with no lease running or starting. */
   nextCreditAt: string | null;
 }
 
@@ -72,7 +72,12 @@ export type AccountType =
   | "TAX_WITHHELD"
   | "DEPOSITS_RECEIVED"
   | "INVESTOR_PRINCIPAL"
-  | "DEPOSITS_TO_REFUND";
+  | "DEPOSITS_TO_REFUND"
+  | "BRANCH_CASH"
+  | "CASH_IN_TRANSIT"
+  | "BRANCH_EXPENSES"
+  | "CASH_DIFFERENCES"
+  | "CASH_TO_CONFIRM";
 export type Direction = "DEBIT" | "CREDIT";
 
 export interface LedgerAccount {

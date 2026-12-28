@@ -156,11 +156,11 @@ class PaymentGatewaySettingsIntegrationTest {
 	}
 
 	@Test
-	void onlySystemSettingsManagersChangeThemAndFinanceMayLook() throws Exception {
+	void onlySystemSettingsManagersSeeAndChangeThem() throws Exception {
 		Account investor = api.register();
 		Account financeManager = api.staff("FINANCE_MANAGER");
 		mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, investor.bearer())).andExpect(status().isForbidden());
-		mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, financeManager.bearer())).andExpect(status().isOk());
+		mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, financeManager.bearer())).andExpect(status().isForbidden());
 		save(financeManager, true, "500000", 30).andExpect(status().isForbidden());
 		save(api.admin(), true, "-1", 30).andExpect(status().isBadRequest());
 		save(api.admin(), true, "500000", 2).andExpect(status().isBadRequest());

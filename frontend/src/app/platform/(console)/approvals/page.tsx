@@ -4,6 +4,7 @@ import {
   BookOpen, CheckCircle2, Clock, Hash, Hourglass, type LucideIcon, RotateCcw, ShieldCheck, UserCheck, Users, XCircle,
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { ConfirmForm, ReasonForm } from "@/features/admin/decision-forms";
@@ -12,6 +13,7 @@ import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { Approval } from "@/types/admin-portal";
 import type { PageResponse } from "@/types/api";
+import type { WithdrawalRun } from "@/types/withdrawal";
 import { formatDateTime, humanize } from "@/utils/format";
 
 export const metadata: Metadata = { title: "Approvals" };
@@ -47,10 +49,22 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/platfo
   const page = Math.max(0, Number.parseInt(String(params.page ?? "0"), 10) || 0);
   const requests = await authFetch<PageResponse<Approval>>(`/api/v1/admin/approvals?status=${view}&page=${page}&size=25`);
   const canDecide = can(Permission.APPROVAL_DECIDE);
+  // Payout runs are decided on their own page, where every payment is listed.
+  const runsWaiting = can(Permission.WITHDRAWAL_APPROVE) && can(Permission.WITHDRAWAL_VIEW)
+    ? (await authFetch<WithdrawalRun[]>("/api/v1/admin/withdrawal-runs"))
+      .filter((r) => r.status === "PENDING_APPROVAL" && r.triggeredBy !== session.userId).length
+    : 0;
 
   return (
     <div className="space-y-6">
       <PageHeader title="Approvals" description="Sensitive operations need a second person, and run only once approved." />
+
+      {runsWaiting > 0 && (
+        <Notice tone="warning">
+          {runsWaiting} payout run{runsWaiting === 1 ? " is" : "s are"} waiting for approval.{" "}
+          <Link href="/platform/withdrawals/runs" className="font-medium underline">Open payout runs</Link>
+        </Notice>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-4">
@@ -91,13 +105,18 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/platfo
                           {mine && <span className="rounded-full bg-gold/10 px-2 py-0.5 text-[11px] font-medium text-gold-text">Your request</span>}
                         </div>
                         <p className="mt-1 text-sm font-medium break-words">{r.summary}</p>
+                        <p className="mt-1 text-sm text-muted">
+                          For{" "}{can(Permission.USER_VIEW)
+                            ? <Link href={`/platform/users/${r.investor.id}`} className="text-gold-text hover:underline">{r.investor.name}</Link>
+                            : r.investor.name} <span className="font-mono">({r.investor.code})</span> · asked by {r.createdByName}
+                        </p>
                         <p className="mt-2 rounded-xl bg-background/60 px-3 py-2 text-sm break-words text-muted ring-1 ring-border">
                           <span className="font-medium text-foreground">Why: </span>{r.reason}
                         </p>
                         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
                           <li className="inline-flex items-center gap-1"><Clock aria-hidden="true" className="size-3.5" /> Requested {formatDateTime(r.createdAt)}</li>
                           {r.decidedAt && (
-                            <li className="inline-flex items-center gap-1"><UserCheck aria-hidden="true" className="size-3.5" /> Decided {formatDateTime(r.decidedAt)}</li>
+                            <li className="inline-flex items-center gap-1"><UserCheck aria-hidden="true" className="size-3.5" /> Decided {formatDateTime(r.decidedAt)} by {r.decidedByName}</li>
                           )}
                           {r.transactionReference && (
                             <li className="inline-flex items-center gap-1"><Hash aria-hidden="true" className="size-3.5" />

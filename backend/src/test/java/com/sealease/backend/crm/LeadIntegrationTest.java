@@ -1,6 +1,7 @@
 package com.sealease.backend.crm;
 
 import com.jayway.jsonpath.JsonPath;
+import com.sealease.backend.branch.BranchIntegrationTest;
 import com.sealease.backend.support.IntegrationTest;
 import com.sealease.backend.support.InvestorFixtures;
 import com.sealease.backend.support.OfferingFixtures;
@@ -203,6 +204,24 @@ class LeadIntegrationTest {
 		submit(existing.email(), "Interested again", null).andExpect(status().isAccepted());
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM leads WHERE email = ?", Integer.class,
 				existing.email().toLowerCase())).isZero();
+	}
+
+	@Test
+	void aBranchsLeadJoinsThatBranchOnRegistering() throws Exception {
+		String branch = BranchIntegrationTest.createBranch(mvc, api.admin(), "Satara");
+		String email = email();
+		submit(email, "Interested", null).andExpect(status().isAccepted());
+		jdbc.update("UPDATE leads SET branch_id = ?::uuid WHERE email = ?", branch, email);
+		assertThat(api.registerResult(email, null).getResponse().getStatus()).isEqualTo(201);
+		assertThat(jdbc.queryForList("SELECT branch_id::text FROM investor_branches WHERE user_id = ? AND to_at IS NULL", String.class,
+				api.userIdByEmail(email))).containsExactly(branch);
+
+		// Head Office's own leads stay without a branch, as before.
+		String other = email();
+		submit(other, "Interested", null).andExpect(status().isAccepted());
+		api.registerResult(other, null);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM investor_branches WHERE user_id = ?", Integer.class,
+				api.userIdByEmail(other))).isZero();
 	}
 
 	// ----------------------------------------------------------------------------- helpers

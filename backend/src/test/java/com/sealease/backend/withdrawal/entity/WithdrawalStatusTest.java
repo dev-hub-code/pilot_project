@@ -13,6 +13,10 @@ class WithdrawalStatusTest {
 		assertThat(SUBMITTED.canMoveTo(APPROVED)).isFalse();
 		assertThat(SUBMITTED.canMoveTo(PAID)).isFalse();
 		assertThat(UNDER_REVIEW.canMoveTo(PENDING_APPROVAL)).isTrue();
+		assertThat(UNDER_REVIEW.canMoveTo(APPROVED)).isFalse();
+		assertThat(PENDING_APPROVAL.canMoveTo(APPROVED)).isTrue();
+		assertThat(PENDING_APPROVAL.canMoveTo(UNDER_REVIEW)).isTrue();
+		assertThat(ON_HOLD.canMoveTo(PENDING_APPROVAL)).isTrue();
 		assertThat(ON_HOLD.canMoveTo(APPROVED)).isFalse();
 		assertThat(ON_HOLD.canMoveTo(UNDER_REVIEW)).isTrue();
 	}

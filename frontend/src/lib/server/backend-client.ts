@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_rethrow } from "next/navigation";
 import type { ApiError } from "@/types/api";
 import { serverEnv } from "./env";
 
@@ -11,6 +12,26 @@ export class BackendError extends Error {
   ) {
     super(apiError?.message ?? `Backend request failed with status ${status}`);
     this.name = "BackendError";
+  }
+}
+
+/**
+ * No answer from the backend: it took too long or could not be reached. The request may still have been carried out.
+ * Fetch's own timeout error must not leave here: Next.js cannot add to its message and crashes the request on it.
+ */
+export class BackendUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super("The backend did not answer", { cause });
+    this.name = "BackendUnavailableError";
+  }
+}
+
+async function answered<T>(reply: Promise<T>): Promise<T> {
+  try {
+    return await reply;
+  } catch (error) {
+    unstable_rethrow(error); // Next.js's own signals, such as "this page must be rendered per request".
+    throw new BackendUnavailableError(error);
   }
 }
 
@@ -35,7 +56,7 @@ export async function backendFetch<T>(path: string, init: BackendRequestInit = {
     return undefined as T;
   }
   // Some endpoints answer 201/202 with no body (e.g. the public interest form).
-  const body = await response.text();
+  const body = await answered(response.text());
   return (body ? JSON.parse(body) : undefined) as T;
 }
 
@@ -50,13 +71,13 @@ export async function backendRequest(path: string, init: BackendRequestInit = {}
   if (json !== undefined) requestHeaders.set("Content-Type", "application/json");
   if (idempotencyKey) requestHeaders.set("Idempotency-Key", idempotencyKey);
 
-  const response = await fetch(new URL(path, BACKEND_URL), {
+  const response = await answered(fetch(new URL(path, BACKEND_URL), {
     ...rest,
     headers: requestHeaders,
     body: formData ?? (json === undefined ? undefined : JSON.stringify(json)),
     cache: "no-store",
     signal: rest.signal ?? AbortSignal.timeout(BACKEND_TIMEOUT_MS),
-  });
+  }));
 
   if (!response.ok) {
     const responseCorrelationId = response.headers.get("X-Correlation-Id") ?? correlationId;

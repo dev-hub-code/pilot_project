@@ -8,7 +8,8 @@ import { loadCatalog } from "@/features/analytics/catalog";
 import { ReportsShell } from "@/features/analytics/reports-shell";
 import { PeriodForm } from "@/features/reports/period-form";
 import { thisMonth } from "@/features/reports/report-preview";
-import { authFetch } from "@/lib/server/auth/session";
+import { Permission } from "@/lib/permissions";
+import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { Kpi, Overview } from "@/types/analytics";
 import { formatDate, formatDateTime } from "@/utils/format";
 import { formatMoney } from "@/utils/money";
@@ -76,6 +77,8 @@ function KpiCard({ kpi, currency, href }: { kpi: Kpi; currency: string; href: st
 export default async function ReportsOverviewPage({ searchParams }: PageProps<"/platform/reports">) {
   const denied = await deniedUnlessInMenu("/platform/reports");
   if (denied) return denied;
+  const { permissions } = await requireStaff();
+  if (!permissions.includes(Permission.REPORT_VIEW) && !permissions.includes(Permission.REPORT_GENERATE)) return <BranchReportList />;
   const params = await searchParams;
   const preset = thisMonth();
   const from = typeof params.from === "string" && DATE.test(params.from) ? params.from : preset.from;
@@ -140,6 +143,26 @@ export default async function ReportsOverviewPage({ searchParams }: PageProps<"/
         <ChevronRight aria-hidden="true" className="size-3.5" />
         Figures as of {formatDateTime(overview.generatedAt)}. Select a figure to open the rows behind it.
       </p>
+    </ReportsShell>
+  );
+}
+
+/** What branch employees get instead of the company's figures: the reports of their own branches. */
+async function BranchReportList() {
+  const reports = (await loadCatalog()).flatMap((c) => c.reports);
+  return (
+    <ReportsShell active="overview">
+      <PageHeader title="Branch reports" description="Your own branches only." />
+      <ul className="grid gap-4 sm:grid-cols-2">
+        {reports.map((r) => (
+          <li key={r.key}>
+            <Link href={`/platform/reports/${r.key}`} className="block h-full rounded-2xl border border-border bg-surface p-5 shadow-sm transition-colors hover:border-gold">
+              <span className="font-medium">{r.title}</span>
+              <span className="mt-1 block text-sm text-muted">{r.description}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </ReportsShell>
   );
 }

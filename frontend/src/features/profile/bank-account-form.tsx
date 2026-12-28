@@ -85,7 +85,9 @@ export function BankAccountForm({ holderName, finishSetup = false }: {
             placeholder={ifsc === "checking" ? "Checking the IFSC code…" : "Filled in from the IFSC code"} />
           {looked && !looked.bank && (
             <p aria-live="polite" className="text-xs text-muted">
-              We could not find the bank for this code. You can still add the account; our team checks it.
+              {looked.status === "UNAVAILABLE"
+                ? "We can't look up the bank right now. You can still add the account; our team checks it."
+                : "We could not find the bank for this code. Check it, or add the account anyway; our team checks it."}
             </p>
           )}
         </div>

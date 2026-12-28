@@ -22,6 +22,10 @@ export interface Role {
   description: string;
   system: boolean;
   protectedRole: boolean;
+  /** Its holders see only the branches they work at. */
+  branchRole: boolean;
+  /** Replaced by a newer role: kept by those who have it, given to nobody new. */
+  retired: boolean;
   departmentId: string | null;
   employees: number;
   permissions: string[];

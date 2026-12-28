@@ -189,6 +189,10 @@ public class EarlyExitService {
 		if (actorId.equals(exit.getUserId())) {
 			throw new BusinessException(ErrorCode.FORBIDDEN, "You cannot settle your own early exit");
 		}
+		if (amount.stripTrailingZeros().scale() > 0) {
+			// It may be paid in cash, and nobody hands over paise.
+			throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Offer a whole number of rupees");
+		}
 		Money settlement = Money.of(amount, money.defaultCurrency());
 		String said = note == null || note.isBlank() ? null : note.strip();
 		boolean revised = exit.getStatus() == EarlyExitStatus.OFFERED;

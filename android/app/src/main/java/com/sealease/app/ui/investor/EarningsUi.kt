@@ -108,7 +108,7 @@ internal fun LeaseRow(lease: LeaseRent) {
                 Text(formatMoney(lease.rentCredited), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary)
                 // Earning is the usual state: only a finished one is named.
-                if (lease.status == "COMPLETED") StatusChip("Completed", Tone.NEUTRAL) else Hint("received so far")
+                if (lease.status == "COMPLETED") StatusChip(if (exitedEarly(lease)) "Exited early" else "Completed", Tone.NEUTRAL) else Hint("received so far")
             }
         }
         LinearProgressIndicator(progress = { (percent / 100).toFloat() }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),

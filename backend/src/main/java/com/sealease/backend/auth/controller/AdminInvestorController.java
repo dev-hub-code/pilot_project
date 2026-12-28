@@ -1,5 +1,6 @@
 package com.sealease.backend.auth.controller;
 
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.auth.dto.CreateInvestorRequest;
 import com.sealease.backend.auth.dto.InvitationResponse;
 import com.sealease.backend.auth.dto.InviteInvestorRequest;
@@ -26,9 +27,11 @@ public class AdminInvestorController {
 	private final CredentialsEmailSender credentialsEmail;
 	private final InvestorInvitationService invitations;
 	private final InvitationEmailSender invitationEmail;
+	private final BranchAccess access;
 
 	public AdminInvestorController(NetworkInvestorService investors, CredentialsEmailSender credentialsEmail,
-			InvestorInvitationService invitations, InvitationEmailSender invitationEmail) {
+			InvestorInvitationService invitations, InvitationEmailSender invitationEmail, BranchAccess access) {
+		this.access = access;
 		this.investors = investors;
 		this.credentialsEmail = credentialsEmail;
 		this.invitations = invitations;
@@ -45,12 +48,13 @@ public class AdminInvestorController {
 			.body(created.withEmailed(credentialsEmail.sendNewInvestor(created)));
 	}
 
-	/** Any employee (any account that is not an investor) can invite a client to open a network investor account. */
+	/** Whoever looks after investors, leads or investor accounts can invite a client to open a network investor account. */
 	@PostMapping("/api/v1/admin/investor-invitations")
-	@PreAuthorize("isAuthenticated() and !hasAuthority('INVESTOR_PORTAL')")
+	@PreAuthorize("hasAnyAuthority('INVESTOR_CARE', 'LEAD_CREATE', 'INVESTOR_ACCOUNT_CREATE')")
 	public ResponseEntity<InvitationResponse> invite(AuthenticatedUser actor,
 			@Valid @RequestBody InviteInvestorRequest request) {
-		InvestorInvitationService.IssuedInvitation issued = invitations.invite(actor.userId(), request);
+		InvestorInvitationService.IssuedInvitation issued = invitations.invite(actor.userId(), request,
+				access.branchForNewInvestor(actor, request.branchId()));
 		// Sent after the service's transaction committed, so no link goes out for an invitation that was rolled back.
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.body(new InvitationResponse(issued.id(), issued.email(), issued.expiresAt(), invitationEmail.send(issued)));

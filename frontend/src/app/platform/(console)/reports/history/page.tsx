@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { deniedUnlessInMenu } from "@/components/layout/page-access";
+import { Permission } from "@/lib/permissions";
+import { deniedUnless } from "@/components/layout/page-access";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -24,7 +25,7 @@ function describe(filters: string): string {
 }
 
 export default async function ReportHistoryPage({ searchParams }: PageProps<"/platform/reports/history">) {
-  const denied = await deniedUnlessInMenu("/platform/reports");
+  const denied = await deniedUnless(Permission.REPORT_VIEW, Permission.REPORT_GENERATE);
   if (denied) return denied;
   const params = await searchParams;
   const page = Math.max(0, Number.parseInt(typeof params.page === "string" ? params.page : "0", 10) || 0);

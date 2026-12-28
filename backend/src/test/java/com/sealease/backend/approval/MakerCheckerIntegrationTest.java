@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -99,6 +100,12 @@ class MakerCheckerIntegrationTest {
 	void aSecondPersonApprovesAndTheOperationRuns() throws Exception {
 		String id = request(maker);
 		assertThat(adjustments()).isZero();
+		// Whoever decides reads who the money is for and who asked, not internal IDs.
+		String code = jdbc.queryForObject("SELECT 'SL' || lpad(user_number::text, 5, '0') FROM users WHERE id = ?", String.class, investor.id());
+		mvc.perform(get("/api/v1/admin/approvals/{id}", id).header(HttpHeaders.AUTHORIZATION, checker.bearer()))
+			.andExpect(jsonPath("$.summary").value("Add ₹500.00 to Test Investor's (" + code + ") returns wallet"))
+			.andExpect(jsonPath("$.investor.code").value(code))
+			.andExpect(jsonPath("$.createdByName").isNotEmpty());
 
 		send(checker, post("/api/v1/admin/approvals/{id}/approve", id), "{}")
 			.andExpect(status().isOk())
@@ -109,6 +116,38 @@ class MakerCheckerIntegrationTest {
 		assertThat(api.auditCount("APPROVAL_REQUESTED", id)).isEqualTo(1);
 		assertThat(api.auditCount("APPROVAL_APPROVED", id)).isEqualTo(1);
 	}
+
+	@Test
+	void anInvestorIsFoundByTheIdPeopleUse() throws Exception {
+		String code = jdbc.queryForObject("SELECT 'SL' || lpad(user_number::text, 5, '0') FROM users WHERE id = ?", String.class, investor.id());
+		mvc.perform(get("/api/v1/admin/ledger/investors").param("q", code.toLowerCase()).header(HttpHeaders.AUTHORIZATION, maker.bearer()))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.id").value(investor.id().toString()));
+		// Not employees, and not for those who adjust nothing.
+		mvc.perform(get("/api/v1/admin/ledger/investors").param("q", maker.email()).header(HttpHeaders.AUTHORIZATION, maker.bearer()))
+			.andExpect(status().isNotFound());
+		mvc.perform(get("/api/v1/admin/ledger/investors").param("q", code).header(HttpHeaders.AUTHORIZATION, investor.bearer()))
+			.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void theAccountsExecutiveOpensTheOrderAndAsksForItsRefund() throws Exception {
+		String payment = paymentAwaitingRefund();
+		String order = jdbc.queryForObject("SELECT order_id::text FROM payments WHERE id = ?::uuid", String.class, payment);
+		Account accounts = api.staff("HO_ACCOUNTS_EXECUTIVE");
+		Account manager = api.staff("HO_FINANCE_MANAGER");
+		for (Account who : List.of(accounts, manager)) {
+			for (String url : List.of("/api/v1/admin/orders/" + order, "/api/v1/admin/orders/" + order + "/payments")) {
+				mvc.perform(get(url).header(HttpHeaders.AUTHORIZATION, who.bearer())).andExpect(status().isOk());
+			}
+		}
+		String id = JsonPath.read(send(accounts, post("/api/v1/admin/approvals"), """
+				{"type":"PAYMENT_REFUND","reason":"Order expired","paymentId":"%s",
+				 "refund":{"reference":"OUT-3","reason":"Order expired"}}""".formatted(payment))
+			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+		send(manager, post("/api/v1/admin/approvals/{id}/approve", id), "{}").andExpect(status().isOk());
+		assertThat(paymentStatus(payment)).isEqualTo("REFUNDED");
+	}
+
 
 	@Test
 	void nobodyDecidesTheirOwnRequest() throws Exception {
@@ -187,7 +226,7 @@ class MakerCheckerIntegrationTest {
 		Account finance = api.staff("ADMIN", "FINANCE");
 		api.takePayment(payment, finance);
 		send(finance, post("/api/v1/admin/payments/{id}/confirm", payment), """
-				{"externalReference":"BANK-REF-1","amountReceived":"50000"}""")
+				{"externalReference":"BANK-%s","amountReceived":"50000"}""".formatted(UUID.randomUUID()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REFUND_REQUIRED"));
 		return payment;
 	}
@@ -217,9 +256,9 @@ class MakerCheckerIntegrationTest {
 	void theSummaryDescribesWhatWillRunNotWhatElseWasSent() throws Exception {
 		String body = send(maker, post("/api/v1/admin/approvals"), """
 				{"type":"PAYMENT_REFUND","reason":"Mixed","paymentId":"%s","adjustment":%s,
-				 "refund":{"reference":"OUT-2","reason":"Mixed"}}""".formatted(UUID.randomUUID(), adjustment()))
+				 "refund":{"reference":"OUT-2","reason":"Mixed"}}""".formatted(paymentAwaitingRefund(), adjustment()))
 			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-		assertThat(JsonPath.<String>read(body, "$.summary")).startsWith("Refund of payment");
+		assertThat(JsonPath.<String>read(body, "$.summary")).startsWith("Refund ₹");
 	}
 
 	@Test

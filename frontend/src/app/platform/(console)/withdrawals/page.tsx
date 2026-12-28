@@ -2,7 +2,7 @@ import { deniedUnlessInMenu } from "@/components/layout/page-access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  AlertTriangle, ArrowRight, BadgeCheck, CircleCheck, Download, FileStack, FileSearch, Hourglass, Inbox, Search, SlidersHorizontal, Timer, X,
+  AlertTriangle, ArrowRight, BadgeCheck, CircleCheck, Download, FileStack, FileSearch, Hourglass, Inbox, Search, ShieldCheck, SlidersHorizontal, Timer, Users, X,
 } from "lucide-react";
 import { Cell, DataTable } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,11 +11,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { BULK_PAY_FORM, BulkPayBar } from "@/features/admin/withdrawal-bulk-pay";
+import { PayoutTasks } from "@/features/admin/payout-tasks";
 import { EARNINGS_BALANCE_LABEL } from "@/features/earnings/labels";
 import { WITHDRAWAL_STATUS_LABEL, WITHDRAWAL_TONE } from "@/features/withdrawals/labels";
 import { MetricCard, STATUS_ICON, age, olderThanDays } from "@/features/withdrawals/ui";
-import { Permission, hasPermission } from "@/lib/permissions";
+import { Permission, WITHDRAWAL_FILE_VIEWERS, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
+import { myBranches } from "@/lib/server/my-branches";
 import type { PageResponse } from "@/types/api";
 import type { Withdrawal, WithdrawalDashboard, WithdrawalFigure, WithdrawalStatus } from "@/types/withdrawal";
 import { formatDateTime } from "@/utils/format";
@@ -23,10 +25,18 @@ import { formatMoney } from "@/utils/money";
 
 export const metadata: Metadata = { title: "Withdrawals" };
 
-const STATUSES: readonly WithdrawalStatus[] = [
-  "SUBMITTED", "UNDER_REVIEW", "ON_HOLD", "PENDING_APPROVAL", "APPROVED", "BATCHED", "PROCESSING", "FAILED",
-  "PAID", "RETURNED", "REJECTED", "CANCELLED",
+type Stage = "new" | "attention" | "ready" | "processing" | "history";
+
+/** Where a withdrawal is, in the order it moves; every status belongs to one stage. */
+const STAGES: readonly { key: Stage; label: string; statuses: readonly WithdrawalStatus[]; empty: string }[] = [
+  { key: "new", label: "New", statuses: ["SUBMITTED", "UNDER_REVIEW", "PENDING_APPROVAL"], empty: "Requests to review and to approve appear here." },
+  { key: "attention", label: "Needs attention", statuses: ["ON_HOLD", "FAILED"],
+    empty: "Withdrawals on hold and failed payments appear here." },
+  { key: "ready", label: "Ready to pay", statuses: ["APPROVED"], empty: "Approved withdrawals appear here." },
+  { key: "processing", label: "Processing", statuses: ["BATCHED", "PROCESSING"], empty: "Withdrawals being paid appear here." },
+  { key: "history", label: "History", statuses: ["PAID", "RETURNED", "REJECTED", "CANCELLED"], empty: "Finished withdrawals appear here." },
 ];
+const STATUSES = STAGES.flatMap((s) => s.statuses);
 const SORTS = {
   "createdAt,asc": "Oldest first",
   "createdAt,desc": "Newest first",
@@ -47,8 +57,22 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
   if (denied) return denied;
   const session = await requireStaff();
   const params = await searchParams;
-  // The review queue first: new requests wait on finance.
-  const status = one(params.status) === "ALL" ? "" : (STATUSES.find((s) => s === params.status) ?? (one(params.status) ? "" : "SUBMITTED"));
+  const can = (p: string) => hasPermission(session.permissions, p);
+  const paysOut = can(Permission.WITHDRAWAL_PROCESS) || can(Permission.FINANCE_TASK_PROCESS);
+  // Who only pays withdrawals out sees that stage and nothing else.
+  if (!can(Permission.WITHDRAWAL_VIEW)) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Withdrawals to pay" description={PAYING} />
+        <PayoutTasks params={params} session={session} />
+      </div>
+    );
+  }
+  // Who approves but does not review starts with what is waiting for them.
+  const approvesOnly = can(Permission.WITHDRAWAL_APPROVE) && !can(Permission.WITHDRAWAL_REVIEW);
+  const status = STATUSES.find((s) => s === params.status)
+    ?? (approvesOnly && Object.keys(params).length === 0 ? "PENDING_APPROVAL" : "");
+  const all = params.status === "ALL";
   const q = one(params.q);
   const from = DATE.test(one(params.from)) ? one(params.from) : "";
   const to = DATE.test(one(params.to)) ? one(params.to) : "";
@@ -56,51 +80,64 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
   const maxAmount = AMOUNT.test(one(params.maxAmount)) ? one(params.maxAmount) : "";
   const mine = one(params.mine) === "true";
   const sort = (Object.keys(SORTS) as (keyof typeof SORTS)[]).find((s) => s === params.sort) ?? "createdAt,asc";
+  // A status names its stage; a search without a stage looks through every one; otherwise new requests come first.
+  const stage = STAGES.find((s) => status ? s.statuses.includes(status) : s.key === (params.stage ?? (q || all ? undefined : params.within))) ?? (q || all ? undefined : STAGES[0]);
   const page = Math.max(0, Number.parseInt(String(params.page ?? "0"), 10) || 0);
-  const advanced = Boolean(from || to || minAmount || maxAmount || mine || sort !== "createdAt,asc");
+  // Statuses shown as queues under the tabs are not a filter somebody has to notice.
+  const queues = stage && ["new", "attention"].includes(stage.key) ? stage.statuses : [];
+  const advanced = Boolean((status && queues.length === 0) || from || to || minAmount || maxAmount || mine || sort !== "createdAt,asc");
 
   const filters: Record<string, string> = Object.fromEntries(Object.entries({
-    status: status || "ALL", q, from, to, minAmount, maxAmount, mine: mine ? "true" : "", sort,
+    stage: stage?.key ?? "", status: status || (stage ? "" : "ALL"), q, from, to, minAmount, maxAmount, mine: mine ? "true" : "", sort,
   }).filter(([, v]) => v));
   const query = new URLSearchParams({
-    ...Object.fromEntries(Object.entries(filters).filter(([k]) => k !== "status")),
-    ...(status ? { status } : {}), page: String(page), size: "25",
+    ...Object.fromEntries(Object.entries(filters).filter(([k]) => k !== "status" && k !== "stage")),
+    ...(status ? { status } : stage ? { status: stage.statuses.join(",") } : {}), page: String(page), size: "25",
   });
+  const paying = stage?.key === "processing" && paysOut;
   const [withdrawals, dashboard] = await Promise.all([
-    authFetch<PageResponse<Withdrawal>>(`/api/v1/admin/withdrawals?${query}`),
+    paying ? null : authFetch<PageResponse<Withdrawal>>(`/api/v1/admin/withdrawals?${query}`),
     authFetch<WithdrawalDashboard>("/api/v1/admin/withdrawals/dashboard"),
   ]);
-  const canPay = hasPermission(session.permissions, Permission.WITHDRAWAL_PROCESS);
-  const payable = canPay && status === "APPROVED"
-    ? withdrawals.content.filter((w) => w.origin === "REQUESTED" && w.userId !== session.userId) : [];
+  const { headOffice } = await myBranches();
+  const canPay = can(Permission.WITHDRAWAL_PROCESS) && stage?.key === "ready";
+  const payable = canPay && withdrawals
+    ? withdrawals.content.filter((w) => w.origin === "REQUESTED" && w.userId !== session.userId
+      // Whoever approved it does not pay it.
+      && ![w.firstApprovedBy, w.secondApprovedBy].includes(session.userId)) : [];
 
-  const tabs: { status: WithdrawalStatus | "ALL"; label: string; figure?: WithdrawalFigure }[] = [
-    { status: "SUBMITTED", label: "New", figure: dashboard.submitted },
-    { status: "UNDER_REVIEW", label: "In review", figure: dashboard.underReview },
-    { status: "ON_HOLD", label: "On hold", figure: dashboard.onHold },
-    { status: "PENDING_APPROVAL", label: "2nd approval", figure: dashboard.pendingSecondApproval },
-    { status: "APPROVED", label: "To pay", figure: dashboard.approved },
-    { status: "PROCESSING", label: "With bank", figure: dashboard.inPayment },
-    { status: "FAILED", label: "Failed", figure: dashboard.failed },
-    { status: "PAID", label: "Paid" },
-    { status: "ALL", label: "All" },
-  ];
-  const awaitingDecision = dashboard.submitted.count + dashboard.underReview.count + dashboard.pendingSecondApproval.count;
+  const counts: Partial<Record<Stage, number>> = {
+    new: dashboard.submitted.count + dashboard.underReview.count + dashboard.awaitingApproval.count,
+    attention: dashboard.onHold.count + dashboard.failed.count,
+    ready: dashboard.approved.count,
+    processing: dashboard.inPayment.count,
+  };
+  const queueCounts: Partial<Record<WithdrawalStatus, number>> = {
+    SUBMITTED: dashboard.submitted.count, UNDER_REVIEW: dashboard.underReview.count,
+    PENDING_APPROVAL: dashboard.awaitingApproval.count, ON_HOLD: dashboard.onHold.count, FAILED: dashboard.failed.count,
+  };
+  const toReview = dashboard.submitted.count + dashboard.underReview.count;
 
   return (
     <div className="space-y-6">
       <PageHeader title="Withdrawal management"
-        description="Review, approve and pay investors' withdrawal requests. Withdrawal runs pay network investors."
+        description={headOffice ? "Review, approve and pay investors' withdrawal requests. Withdrawal runs pay network investors."
+          : "Your branch's withdrawal requests. Head Office approves and pays them."}
         actions={
           <div className="flex flex-wrap gap-2">
-            <LinkButton href="/platform/reports/withdrawal-register" variant="secondary"><Download className="size-4" aria-hidden="true" /> Export</LinkButton>
-            <LinkButton href="/platform/withdrawals/batches" variant="secondary"><FileStack className="size-4" aria-hidden="true" /> Withdrawal files</LinkButton>
+            {(can(Permission.REPORT_VIEW) || can(Permission.REPORT_GENERATE)) && <LinkButton href="/platform/reports/withdrawal-register" variant="secondary"><Download className="size-4" aria-hidden="true" /> Export</LinkButton>}
+            {headOffice && (can(Permission.WITHDRAWAL_APPROVE) || can(Permission.WITHDRAWAL_PROCESS))
+              && <LinkButton href="/platform/withdrawals/runs" variant="secondary"><Users className="size-4" aria-hidden="true" /> Payout runs</LinkButton>}
+            {headOffice && WITHDRAWAL_FILE_VIEWERS.some(can) && <LinkButton href="/platform/withdrawals/batches" variant="secondary"><FileStack className="size-4" aria-hidden="true" /> Withdrawal files</LinkButton>}
           </div>
         } />
 
-      <section aria-label="At a glance" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard icon={Inbox} label="Awaiting decision" value={awaitingDecision}
-          note={`${formatMoney(sum(dashboard.submitted, dashboard.underReview, dashboard.pendingSecondApproval))} requested`}
+      <section aria-label="At a glance" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+        <MetricCard icon={Inbox} label="To review" value={toReview}
+          note={formatMoney(sum(dashboard.submitted, dashboard.underReview))}
+          accent="text-amber-700 bg-amber-500/10 dark:text-amber-400" />
+        <MetricCard icon={ShieldCheck} label="To approve" value={dashboard.awaitingApproval.count}
+          note={formatMoney(dashboard.awaitingApproval.amount)}
           accent="text-amber-700 bg-amber-500/10 dark:text-amber-400" />
         <MetricCard icon={BadgeCheck} label="Approved, to pay" value={dashboard.approved.count}
           note={formatMoney(dashboard.approved.amount)} />
@@ -148,19 +185,20 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
         {/* Pipeline tabs: one row, scrolling sideways on narrow screens. */}
         <nav aria-label="Queue"
           className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-border bg-surface p-1 text-sm shadow-sm [scrollbar-width:none]">
-          {tabs.map((t) => {
-            const selected = (status || "ALL") === t.status;
+          {STAGES.map((t) => {
+            const selected = t === stage;
+            const count = counts[t.key] ?? 0;
             return (
-              <Link key={t.status} href={`/platform/withdrawals?status=${t.status}`} aria-current={selected ? "page" : undefined}
+              <Link key={t.key} href={`/platform/withdrawals?stage=${t.key}`} aria-current={selected ? "page" : undefined}
                 className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 font-medium whitespace-nowrap transition-colors duration-200 ${selected
                   ? "bg-ink text-on-ink shadow-sm dark:bg-gold dark:text-on-gold"
                   : "text-muted hover:bg-background hover:text-foreground"}`}>
                 {t.label}
-                {t.figure && t.figure.count > 0 && (
+                {count > 0 && (
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                    t.status === "FAILED" ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                      : selected ? "bg-on-ink/15 text-on-ink dark:bg-on-gold/15 dark:text-on-gold" : "bg-background text-muted ring-1 ring-border"}`}>
-                    {t.figure.count.toLocaleString("en-IN")}
+                    selected ? "bg-on-ink/15 text-on-ink dark:bg-on-gold/15 dark:text-on-gold"
+                      : t.key === "attention" ? "bg-rose-500/15 text-rose-700 dark:text-rose-300" : "bg-background text-muted ring-1 ring-border"}`}>
+                    {count.toLocaleString("en-IN")}
                   </span>
                 )}
               </Link>
@@ -168,9 +206,24 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
           })}
         </nav>
 
+        {/* The queues inside this tab. */}
+        {stage && queues.length > 0 && (
+          <nav aria-label={`${stage.label}: queues`} className="flex flex-wrap gap-2 text-xs">
+            {(["", ...queues] as const).map((s) => (
+              <Link key={s || "all"} href={`/platform/withdrawals?${s ? `status=${s}` : `stage=${stage.key}`}`} aria-current={s === status ? "true" : undefined}
+                className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 font-medium transition-colors ${s === status
+                  ? "border-gold bg-gold/10 text-gold-text" : "border-border bg-surface text-muted hover:border-gold hover:text-foreground"}`}>
+                {s ? WITHDRAWAL_STATUS_LABEL[s] : "All"}
+                <span className="tabular-nums">{(s ? queueCounts[s] ?? 0 : counts[stage.key] ?? 0).toLocaleString("en-IN")}</span>
+              </Link>
+            ))}
+          </nav>
+        )}
+
         {/* Filters */}
-        <form action="/platform/withdrawals" role="search" className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-sm">
-          <input type="hidden" name="status" value={status || "ALL"} />
+        {!paying && <form action="/platform/withdrawals" role="search" className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-sm">
+          {/* Used when only filters are applied; a search looks through every stage. */}
+          {stage && !q && <input type="hidden" name="within" value={stage.key} />}
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-xl border border-border bg-background/60 p-1 focus-within:border-gold">
               <Search aria-hidden="true" className="ml-2.5 size-4 shrink-0 text-muted" />
@@ -184,7 +237,14 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
               <SlidersHorizontal className="size-3.5" aria-hidden="true" /> More filters
               {advanced && <span className="rounded-full bg-gold px-1.5 text-[10px] font-semibold text-on-gold">Active</span>}
             </summary>
-            <div className="mt-3 grid gap-3 border-t border-border pt-3 sm:grid-cols-2 lg:grid-cols-6">
+            <div className="mt-3 grid gap-3 border-t border-border pt-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label="Status">
+                <select name="status" defaultValue={status || (stage ? "" : "ALL")} className={INPUT}>
+                  {stage && <option value="">All in {stage.label}</option>}
+                  <option value="ALL">Every status</option>
+                  {STATUSES.map((v) => <option key={v} value={v}>{WITHDRAWAL_STATUS_LABEL[v]}</option>)}
+                </select>
+              </Field>
               <Field label="Requested from"><input type="date" name="from" defaultValue={from} className={INPUT} /></Field>
               <Field label="Requested to"><input type="date" name="to" defaultValue={to} className={INPUT} /></Field>
               <Field label="Amount from (₹)"><input name="minAmount" inputMode="decimal" defaultValue={minAmount} className={INPUT} /></Field>
@@ -201,21 +261,21 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button type="submit" className="h-9 rounded-lg bg-ink px-4 text-sm font-medium text-on-ink transition-opacity hover:opacity-90 dark:bg-gold dark:text-on-gold">Apply filters</button>
               {advanced && (
-                <Link href={`/platform/withdrawals?status=${status || "ALL"}`}
+                <Link href={stage ? `/platform/withdrawals?stage=${stage.key}` : "/platform/withdrawals?status=ALL"}
                   className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm text-muted transition-colors hover:border-gold hover:text-gold-text">
                   <X aria-hidden="true" className="size-3.5" /> Clear filters
                 </Link>
               )}
             </div>
           </details>
-        </form>
+        </form>}
       </div>
 
-      {payable.length > 0 && <BulkPayBar count={payable.length} />}
+      {canPay && <BulkPayBar count={payable.length} />}
 
-      {withdrawals.content.length === 0 ? (
-        <EmptyState title={status === "SUBMITTED" ? "No new requests" : "No withdrawals found"}
-          description={status === "SUBMITTED" ? "New requests from investors appear here." : "Nothing matches these filters."} />
+      {!withdrawals ? <PayoutTasks params={params} session={session} /> : withdrawals.content.length === 0 ? (
+        <EmptyState title="Nothing here" description={q || advanced || !stage ? "Nothing matches these filters."
+          : status ? `No withdrawals are in “${WITHDRAWAL_STATUS_LABEL[status]}”.` : stage.empty} />
       ) : (
         <DataTable columns={[...(payable.length > 0 ? ["Pay"] : []), "Withdrawal", "Investor", "Amount", "Pays to", "Status", "Waiting"]}>
           {withdrawals.content.map((w) => {
@@ -283,10 +343,13 @@ export default async function AdminWithdrawalsPage({ searchParams }: PageProps<"
           })}
         </DataTable>
       )}
-      <Pagination page={withdrawals} basePath="/platform/withdrawals" params={filters} />
+      {withdrawals && <Pagination page={withdrawals} basePath="/platform/withdrawals" params={filters} />}
     </div>
   );
 }
+
+/** What whoever pays withdrawals out does there. */
+const PAYING = "Take a withdrawal, pay it by bank or in cash at the office, then record it as paid, or as failed with the reason.";
 
 function sum(...figures: WithdrawalFigure[]): { amount: string; currency: string } {
   const currency = figures[0]?.amount.currency ?? "INR";

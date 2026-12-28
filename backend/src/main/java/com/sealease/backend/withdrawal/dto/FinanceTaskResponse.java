@@ -17,11 +17,12 @@ import java.util.UUID;
  * @param phone         cash tasks only: to call the investor in to collect
  * @param status        PROCESSING while open; then PAID, FAILED (held, with a ticket) or RETURNED (back in the wallet)
  * @param payoutReference the bank reference or cash receipt it was marked paid with
+ * @param paidAtBranch    open cash tasks: the branch that pays it at its own cash desk; null when finance does
  * @param assignee        the finance member who took the task; only they may mark it
  */
 public record FinanceTaskResponse(UUID id, String reference, WithdrawalKind kind, WithdrawalPayoutMethod payoutMethod,
 		UUID batchId, String batchReference, UUID userId, String userCode, String name, String phone, String bankName,
 		String accountHolder, String accountNumber, String ifsc, MoneyResponse amount, WithdrawalStatus status,
 		String payoutReference, String failureReason, UUID ticketId, Instant createdAt, Instant closedAt,
-		Assignee assignee) {
+		String paidAtBranch, Assignee assignee) {
 }
