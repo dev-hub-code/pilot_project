@@ -950,7 +950,8 @@ private fun AddBankAccountForm(
                 ifsc.length == 11 && !IFSC.matches(ifsc) -> "Check this code: 4 letters, then the number 0 (not the letter O), then 6 letters or digits"
                 checking -> "Checking the IFSC code…"
                 lookup?.bank != null -> lookup!!.bank!!
-                lookup != null -> "We could not find the bank for this code. You can still add the account; our team checks it."
+                lookup?.status == "UNAVAILABLE" -> "We can't look up the bank right now. You can still add the account; our team checks it."
+                lookup != null -> "We could not find the bank for this code. Check it, or add the account anyway; our team checks it."
                 else -> "The bank's name is filled in from the code"
             })
         },
