@@ -635,7 +635,7 @@ fun InvoiceScreen(api: SeaLeaseApi, orderId: String, snackbar: SnackbarHostState
                 }
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Total paid", fontWeight = FontWeight.Medium)
+                    Text(if (invoice.demonstration) "Total" else "Total paid", fontWeight = FontWeight.Medium)
                     Text(formatMoney(invoice.total), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 }
                 invoice.notes?.let { Hint(it) }
