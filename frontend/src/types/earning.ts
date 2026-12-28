@@ -48,7 +48,7 @@ export interface EarningsSummary {
   withdrawalInProgress: Money[];
   /** Paid out to the investor over all time. */
   totalWithdrawn: Money[];
-  /** When the next hour of rent ends and is credited (a minute or so after); null with no lease running or starting. */
+  /** When the next credit interval ends and is credited (a minute or so after); null with no lease running or starting. */
   nextCreditAt: string | null;
 }
 

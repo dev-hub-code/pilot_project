@@ -59,7 +59,7 @@ The Company and the Investor are hereinafter individually referred to as a "Part
 
 3.3 The Agreement shall become binding upon the Investor's valid electronic acceptance through their registered SeaLease account, subject to applicable law.
 
-3.4 Notwithstanding the scheduled dates displayed above, the contractual commencement of the Investment Tenure shall be the first full hour immediately following successful electronic acceptance of this Agreement ("Commencement Time").
+3.4 Notwithstanding the scheduled dates displayed above, the contractual commencement of the Investment Tenure shall be the minute in which this Agreement is successfully accepted electronically ("Commencement Time").
 
 3.5 Returns shall accrue only from the Commencement Time. No return, interest or other financial benefit shall be payable for any period preceding such time.
 

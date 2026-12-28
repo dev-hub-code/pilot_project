@@ -16,12 +16,12 @@ import java.util.Currency;
 import java.util.UUID;
 
 /**
- * The rent of one holding's lease, credited to the investor hour by hour from its start to its end.
+ * The rent of one holding's lease, credited to the investor step by step from its start to its end.
  * <p>
- * The lease runs from {@code startsAt} (on the hour) for the tenure in whole months. What is owed up to an instant is
- * the monthly rent × the lease months elapsed by then, the current lease month counted by its hours (a lease month
- * runs from the start's day and hour in one month to the same in the next). Each credit is what is owed up to its end
- * less what has been credited, so the hours add up to exactly rent × tenure at the lease end, with no rounding drift.
+ * The lease runs from {@code startsAt} (on a whole minute) for the tenure in whole months. What is owed up to an instant is
+ * the monthly rent × the lease months elapsed by then, the current lease month counted by its seconds (a lease month
+ * runs from the start's day and time in one month to the same in the next). Each credit is what is owed up to its end
+ * less what has been credited, so the credits add up to exactly rent × tenure at the lease end, with no rounding drift.
  * Holdings sold before capital returns ended also get their capital back the same way, spread over the tenure.
  */
 @Entity
@@ -58,7 +58,7 @@ public class RentAccrual extends BaseEntity {
 	@Column(name = "ends_at", nullable = false, updatable = false)
 	private Instant endsAt;
 
-	/** Credited up to this instant (on the hour); {@code endsAt} once the whole lease has been. */
+	/** Credited up to this instant; {@code endsAt} once the whole lease has been. */
 	@Column(name = "credited_until", nullable = false)
 	private Instant creditedUntil;
 
@@ -75,7 +75,7 @@ public class RentAccrual extends BaseEntity {
 	}
 
 	/**
-	 * @param startsAt     the lease's first hour; must be on the hour
+	 * @param startsAt     when the lease starts; must be on a whole minute
 	 * @param capitalTotal returned over the tenure: the price under terms sold before capital returns ended, else zero
 	 */
 	public RentAccrual(UUID holdingId, UUID userId, UUID productId, Instant startsAt, int tenureMonths, Money monthlyRent,
@@ -107,7 +107,7 @@ public class RentAccrual extends BaseEntity {
 	}
 
 	/**
-	 * Lease months elapsed by {@code at}: whole lease months plus the hours of the current one ÷ its hours. 0 before
+	 * Lease months elapsed by {@code at}: whole lease months plus the part of the current one that has passed. 0 before
 	 * the lease starts, the tenure from its end.
 	 */
 	public BigDecimal monthsAt(Instant at) {

@@ -17,6 +17,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.sql.Timestamp;
+import java.time.ZoneOffset;
+import java.math.RoundingMode;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -107,16 +110,40 @@ class RentCreditIntervalIntegrationTest {
 		assertThat(payouts.creditDue()).as("nothing credited twice").isZero();
 	}
 
-	/** The agreement promises the first full hour, however often rent is credited. (Tests run in UTC.) */
+	/** Whatever the interval, returns run from the minute the agreement was accepted, not from the next hour or step. */
 	@Test
-	void termsStartOnTheHourWhateverTheInterval() throws Exception {
-		Instant accepted = Instant.parse("2026-12-26T12:33:18Z");
-		Instant hour = Instant.parse("2026-12-26T13:00:00Z");
+	void termsStartWhenTheAgreementIsAccepted() throws Exception {
+		Instant minute = Instant.parse("2026-12-26T12:33:00Z");
 		for (int minutes : new int[] { 5, 60, 1440 }) {
 			save(admin, minutes).andExpect(status().isOk());
-			assertThat(payouts.leaseStartAfter(accepted)).isEqualTo(hour);
-			assertThat(payouts.leaseStartAfter(hour)).isEqualTo(hour);
+			assertThat(payouts.leaseStart(Instant.parse("2026-12-26T12:33:18Z"))).isEqualTo(minute);
+			assertThat(payouts.leaseStart(minute)).isEqualTo(minute);
 		}
+	}
+
+	/** A term starting between two credits is first credited at the next one, for exactly the time it has run. */
+	@Test
+	void theFirstCreditCoversThePartOfTheIntervalSinceTheStart() throws Exception {
+		InvestorFixtures investors = new InvestorFixtures(mvc, jdbc, api);
+		Account investor = investors.approvedInvestor();
+		save(admin, 60).andExpect(status().isOk());
+		String orderId = investors.invest(investor, new OfferingFixtures(mvc, admin).plan(), 1);
+		UUID holding = jdbc.queryForObject("SELECT id FROM holdings WHERE order_id = ?::uuid", UUID.class, orderId);
+		Instant hour = Instant.now().truncatedTo(ChronoUnit.HOURS);
+		Instant start = hour.minus(23, ChronoUnit.MINUTES);
+		jdbc.update("""
+				UPDATE rent_accruals SET starts_at = ?, credited_until = ?,
+				    ends_at = (? AT TIME ZONE 'UTC' + make_interval(months => tenure_months)) AT TIME ZONE 'UTC'
+				WHERE holding_id = ?""", Timestamp.from(start), Timestamp.from(start), Timestamp.from(start), holding);
+
+		assertThat(payouts.creditDue()).as("a part of a step counts as a credit").isPositive();
+		assertThat(creditedUntil(holding)).isEqualTo(hour);
+		// 23 minutes of a month's returns, to the paisa.
+		long month = ChronoUnit.SECONDS.between(start, start.atZone(ZoneOffset.UTC).plusMonths(1).toInstant());
+		BigDecimal expected = jdbc.queryForObject("SELECT monthly_rent FROM rent_accruals WHERE holding_id = ?", BigDecimal.class, holding)
+			.multiply(BigDecimal.valueOf(23 * 60)).divide(BigDecimal.valueOf(month), 2, RoundingMode.HALF_UP);
+		assertThat(jdbc.queryForObject("SELECT sum(rent_amount) FROM rent_credits WHERE holding_id = ?", BigDecimal.class, holding))
+			.isEqualByComparingTo(expected);
 	}
 
 	private Instant creditedUntil(UUID holding) {

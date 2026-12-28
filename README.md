@@ -359,7 +359,7 @@ from a secret manager; keep `COOKIE_SECURE` on.
   units, price, return and tenure are fixed on the order. The investment is not paid back: returns are the monthly payments
   over the tenure. Holdings from before keep their terms.
 - **After payment.** Confirming the order makes one holding per plan, `AWAITING_ACCEPTANCE`, and issues its investment
-  agreement. Nothing is assigned to the investor. Accepting the agreement starts the term at the next full hour.
+  agreement. Nothing is assigned to the investor. Accepting the agreement starts the term at once.
 - **Internal names.** Code, API fields and database tables keep the older words `rent` and `lease`
   (`monthlyRentPercent`, `lease_agreements`); only text people read says returns, term and investment.
 - **Quote.** For a number of units: amount = units × unit price; monthly returns = amount × annual return % ÷ 12 (rounded half-up to
@@ -432,8 +432,8 @@ units of a plan ──▶ order PENDING_PAYMENT ──payment succeeded──▶
   append-only). Payment confirmation issues the holding's agreement in the same transaction: the wording in force, stored
   word for word (`lease_agreements`, append-only), so later changes never alter it. The shipped wording is a draft for legal review.
 - **Acceptance starts earning.** The investor reads the agreement (*Portfolio → Review and accept*) and accepts it
-  (`POST /api/v1/agreements/{holdingId}/accept`); in one transaction, under the holding's row lock, the term starts at the
-  next full hour, the returns schedule is created and the acceptance is stored append-only.
+  (`POST /api/v1/agreements/{holdingId}/accept`); in one transaction, under the holding's row lock, the term starts at
+  once (on that minute), the returns schedule is created and the acceptance is stored append-only.
 
 ### Orders & payments API
 
@@ -482,7 +482,7 @@ last installment PAID ──▶ holding MATURED
   `SYSTEM_SETTINGS_MANAGE`; audited as `RENT_CREDIT_INTERVAL_CHANGED`) to 5 min – 1 day, any whole minutes dividing a
   day. Intervals are counted in UTC from the epoch, so daily credits land at midnight UTC. Crediting is cumulative
   (owed up to the boundary less already credited), so a change applies from the next run and loses or repeats
-  nothing. Leases always start at the full hour (display time zone) after acceptance, whatever the interval. The
+  nothing. Leases start on the minute the agreement is accepted, whatever the interval; the first credit covers the part since. The
   website and portal read the wording ("every hour", "every day") from `GET /api/v1/public/rent-credit`.
 - **Ledger.** Every payout, commission and adjustment is one transaction of debit/credit entries. A deferred
   constraint trigger rejects any transaction that does not balance or mixes currencies, and accounts,

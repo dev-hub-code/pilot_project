@@ -5,7 +5,6 @@ import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
 import com.sealease.backend.common.money.Money;
 import com.sealease.backend.common.money.MoneyResponse;
-import com.sealease.backend.common.time.DisplayTimeZone;
 import com.sealease.backend.earning.dto.DuePayouts;
 import com.sealease.backend.earning.dto.EarningsSummary;
 import com.sealease.backend.earning.dto.LeaseRentResponse;
@@ -50,6 +49,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -91,12 +91,11 @@ public class PayoutService {
 	private final RentCreditSettingsService credits;
 	private final Clock clock;
 	private final EarlyExitRepository earlyExits;
-	private final DisplayTimeZone display;
 
 	public PayoutService(RentAccrualRepository accruals, HoldingService holdings, LedgerService ledger,
 			ReferralEarningService referralEarnings, ApplicationEventPublisher events, TransactionTemplate transactions,
 			JdbcTemplate jdbc, WithdrawalService withdrawals, RentCreditSettingsService credits, Clock clock,
-			EarlyExitRepository earlyExits, DisplayTimeZone display) {
+			EarlyExitRepository earlyExits) {
 		this.accruals = accruals;
 		this.holdings = holdings;
 		this.ledger = ledger;
@@ -108,15 +107,14 @@ public class PayoutService {
 		this.credits = credits;
 		this.clock = clock;
 		this.earlyExits = earlyExits;
-		this.display = display;
 	}
 
 	/**
-	 * When a lease taken at {@code now} starts: the next full hour (or now, if exactly on one), as the agreement says.
-	 * The hour is the display time zone's, which investors read. The credit interval does not matter; the rent from the start is credited at the next boundary of the interval in force.
+	 * When a lease accepted at {@code now} starts: at once, on the minute it was accepted in (leases run in whole
+	 * minutes). The credit interval does not matter; the rent from the start is credited at the next boundary of it.
 	 */
-	public Instant leaseStartAfter(Instant now) {
-		return display.fullHourFrom(now);
+	public Instant leaseStart(Instant now) {
+		return now.truncatedTo(ChronoUnit.MINUTES);
 	}
 
 	/** How often rent is credited now, e.g. "every hour". */
@@ -207,7 +205,8 @@ public class PayoutService {
 		if (accrual.isCompleted()) {
 			holdings.mature(accrual.getHoldingId(), now);
 		}
-		return (int) (Duration.between(before, accrual.getCreditedUntil()).toSeconds() / interval.length().toSeconds());
+		// A lease's first credit covers only part of a step, and counts as one.
+		return (int) Math.ceilDiv(Duration.between(before, accrual.getCreditedUntil()).toSeconds(), interval.length().toSeconds());
 	}
 
 	/** Credits the hours from {@code from} to {@code to} in one ledger transaction, and the commission on them. */

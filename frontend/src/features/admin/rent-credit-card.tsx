@@ -10,7 +10,7 @@ const POINTS = [
   { icon: TrendingUp, text: "Returns build up all the time; they reach investors' wallets when each interval ends." },
   { icon: Globe, text: "Intervals are counted in UTC, so a daily credit lands at midnight UTC." },
   { icon: RefreshCw, text: "Changing it loses or repeats nothing: everything built up since the last credit goes at the next boundary of the new interval." },
-  { icon: Timer, text: "Terms still start at the full hour after acceptance." },
+  { icon: Timer, text: "Terms start when the investor accepts the agreement, whatever the interval." },
 ];
 
 /** How often rent is credited: for those who manage system settings. */

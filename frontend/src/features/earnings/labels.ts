@@ -21,7 +21,7 @@ export function leasePercent(lease: LeaseRent): number {
 }
 
 /**
- * Where a lease's rent stands: starting (at the full hour after the agreement was accepted), waiting for its first
+ * Where a lease's rent stands: starting (a term from before starts were immediate), waiting for its first
  * credit, credited up to a time, or ended (on the day of an early exit, if there was one).
  */
 export function leaseNote(lease: LeaseRent): string {

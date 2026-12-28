@@ -17,7 +17,7 @@ export function HowItWorks({ credit }: { credit: string }) {
     {
       icon: FileSignature,
       title: "Accept your agreement",
-      body: `Your investment agreement is ready once your payment is confirmed. Accept it and your term starts at the next full hour, with returns credited to your wallet ${credit}.`,
+      body: `Your investment agreement is ready once your payment is confirmed. Accept it and your term starts right away, with returns credited to your wallet ${credit}.`,
     },
     {
       icon: Landmark,

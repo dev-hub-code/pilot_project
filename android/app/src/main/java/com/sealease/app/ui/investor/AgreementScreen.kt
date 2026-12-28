@@ -142,7 +142,7 @@ fun AgreementScreen(api: SeaLeaseApi, holdingId: String, snackbar: SnackbarHostS
                     ) {
                         Checkbox(checked = agree, onCheckedChange = null)
                         Text(
-                            "I have read investment agreement ${a.agreementNumber} and accept it. I understand my term and returns start at the next full hour after I accept.",
+                            "I have read investment agreement ${a.agreementNumber} and accept it. I understand my term and returns start when I accept.",
                             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(start = 12.dp),
                         )
                     }

@@ -65,7 +65,7 @@ npm run dev
 
 - **"Confirm"** in a step means: a small window asks "Please confirm", and you press its right-hand button.
 - An order must have a payment method chosen within 30 minutes, or it expires.
-- An investment's term starts at the **next full hour** after the agreement is accepted, so returns are not instant.
+- An investment's term starts as soon as the agreement is accepted. The first returns come when the current credit interval ends.
 - Investor IDs look like `SL03504`. Yours will differ. Write them in the table in Part 3.
 
 ---
@@ -220,7 +220,7 @@ Sign in as **Pooja** (Payments). Press **Review** on a payment before deciding i
 - [ ] **7.1** As each investor: **Portfolio** → open the agreement → press **Accept and start my term** without ticking the box. **Expect:** refused. Tick it and accept. **Expect:** an agreement number `AGR-…`.
 - [ ] **7.2** As Kabir, open the order's invoice → **Download PDF**. **Expect:** the PDF has his name and ₹5,000.00.
 - [ ] **7.3** As Zoya, open **Referrals**. **Expect:** ₹100.00 commission (2% of Kabir's ₹5,000), one person invited.
-- [ ] **7.4** After the next full hour plus 5 minutes, open **Earnings** as Zoya. **Expect:** small returns have started to appear.
+- [ ] **7.4** About 10 minutes after accepting, with returns credited every 5 minutes, open **Earnings** as Zoya. **Expect:** small returns have started to appear.
 - [ ] **7.5** As Suresh, open **Referrals**. **Expect:** Asha is in his network. He starts earning commission on her returns or investment once her term runs.
 
 ---

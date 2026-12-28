@@ -84,7 +84,7 @@ export function HoldingCard({ holding: h, lease, agreement, exit }: {
           </div>
         ) : awaiting && (
           <p className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-            Accept your investment agreement to start the term. Returns begin at the next full hour after you accept.
+            Accept your investment agreement to start the term. Returns begin as soon as you accept.
           </p>
         )}
 

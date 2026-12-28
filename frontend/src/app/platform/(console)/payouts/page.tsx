@@ -47,7 +47,7 @@ export default async function PayoutsPage({ searchParams }: PageProps<"/platform
   return (
     <div className="space-y-6">
       <PageHeader title="Returns"
-        description={`Every investment's returns are credited to its investor's wallet ${credit} throughout its term, from the full hour after the investor accepts its agreement: the monthly returns × the term months elapsed, so the whole term pays exactly monthly returns × tenure. Referral commission on it is credited with it. Investments made before plans became returns-only also get part of the amount back, the same way.`} />
+        description={`Every investment's returns are credited to its investor's wallet ${credit} throughout its term, from when the investor accepts its agreement: the monthly returns × the term months elapsed, so the whole term pays exactly monthly returns × tenure. Referral commission on it is credited with it. Investments made before plans became returns-only also get part of the amount back, the same way.`} />
 
       <section aria-labelledby="due-title"
         className={`flex flex-wrap items-center gap-4 rounded-2xl border p-5 shadow-sm ${dueCount === 0

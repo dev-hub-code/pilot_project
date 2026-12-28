@@ -292,7 +292,7 @@ app:
     # The time zone dates and times are shown in (pages, statements, reports). Data is kept in UTC.
     time-zone: ${APP_DISPLAY_TIME_ZONE:Asia/Kolkata}
   payouts:
-    # Rent is credited in steps of this length, each once it has ended; leases start on a step boundary.
+    # Rent is credited in steps of this length, each once it has ended; a lease starts when its agreement is accepted.
     # An hour in production. Set it shorter (e.g. 5m) only to test crediting quickly.
     credit-interval: ${APP_PAYOUT_CREDIT_INTERVAL:1h}
     # How often the crediting job looks for steps that have ended.

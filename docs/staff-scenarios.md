@@ -280,7 +280,7 @@ Repeat S2.1 and S2.2 for Suresh, Asha, Ravi and Kabir so that every investor can
 1. Zoya opens **Invest**, picks the plan and a quantity, and pays through Razorpay checkout.
 2. The order goes from **Pending payment** to **Confirmed** when the payment succeeds, and an invoice is issued.
 3. The investment agreement is issued. Zoya reads and **accepts** it, and the holding goes from **Awaiting acceptance**
-   to **Active**. The term starts at the full hour after she accepts.
+   to **Active**. The term starts when she accepts.
 
 ### S3.1b Bank transfer into a virtual account (Zoya, Neha)
 

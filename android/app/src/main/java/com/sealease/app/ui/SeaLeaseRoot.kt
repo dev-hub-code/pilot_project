@@ -380,7 +380,7 @@ private fun SignedInApp(session: Session, api: SeaLeaseApi, user: CurrentUser) {
                     accepted = { number ->
                         nav.popBackStack()
                         scope.launch {
-                            snackbar.showSnackbar("Agreement $number accepted. Your term starts at the next full hour.")
+                            snackbar.showSnackbar("Agreement $number accepted. Your term has started.")
                         }
                     },
                 )

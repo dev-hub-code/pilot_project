@@ -149,7 +149,7 @@ fun PortfolioScreen(
             }
         }
         item {
-            Hint("Once your payment is confirmed, your investment agreement is issued. When you accept the agreement, the term starts at the next full hour and returns are credited to your wallet from then on.")
+            Hint("Once your payment is confirmed, your investment agreement is issued. When you accept the agreement, the term starts at once and returns are credited to your wallet from then on.")
         }
     }
 }

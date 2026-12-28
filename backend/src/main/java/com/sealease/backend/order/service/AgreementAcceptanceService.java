@@ -14,7 +14,7 @@ import java.time.Clock;
 import java.util.UUID;
 
 /**
- * The investor accepts the agreement of a paid investment. Accepting starts the term at the next full hour and, with
+ * The investor accepts the agreement of a paid investment. Accepting starts the term at once and, with
  * it, the returns; nothing is earned before. The holding row is locked first, so a double submission starts one term.
  */
 @Service
@@ -37,14 +37,14 @@ public class AgreementAcceptanceService {
 
 	@Transactional
 	public LeaseAgreementResponse accept(UUID userId, UUID holdingId) {
-		PayoutTerms terms = holdings.startLease(userId, holdingId, payouts.leaseStartAfter(clock.instant()));
+		PayoutTerms terms = holdings.startLease(userId, holdingId, payouts.leaseStart(clock.instant()));
 		payouts.schedule(terms);
 		HoldingResponse leased = holdings.get(holdingId);
 		LeaseAgreementResponse accepted = agreements.accept(userId, holdingId, leased.leaseStartsOn(), leased.leaseEndsOn());
 		notifications.notify(userId, "LEASE_STARTED", "Your investment has started",
 				terms.productCode() + ": you accepted agreement " + accepted.agreementNumber()
-						+ ". Your term starts at the next full hour; returns are credited to your wallet "
-						+ payouts.creditInterval().label() + " from then on.", "/portfolio");
+						+ ". Your term has started; returns are credited to your wallet "
+						+ payouts.creditInterval().label() + " from now on.", "/portfolio");
 		return accepted;
 	}
 
