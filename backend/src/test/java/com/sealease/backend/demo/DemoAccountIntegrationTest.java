@@ -127,6 +127,23 @@ class DemoAccountIntegrationTest {
 			// The Android app cannot read an order without it.
 			.andExpect(jsonPath("$.content[0].expiresAt").isNotEmpty())
 			.andExpect(jsonPath("$.content[0].items[0].productId").value(plan.toString()));
+		// Its invoice says it is a demonstration, on screen and as a PDF, and is never stored.
+		String orderId = JsonPath.read(added, "$.orders[0].id");
+		page(investor, "/api/v1/orders/" + orderId + "/invoice")
+			.andExpect(jsonPath("$.invoiceNumber").value(startsWith("INV-D9")))
+			.andExpect(jsonPath("$.orderNumber").value(startsWith("ORD-9")))
+			.andExpect(jsonPath("$.buyer.email").value(investor.email()))
+			.andExpect(jsonPath("$.lines[0].amount.amount").value("100000.00"))
+			.andExpect(jsonPath("$.total.amount").value("100000.00"))
+			.andExpect(jsonPath("$.notes").value(containsString("not a real invoice")));
+		page(investor, "/api/v1/reports/invoices/" + orderId + "?format=json")
+			.andExpect(jsonPath("$.footnote").value(containsString("not a real invoice")));
+		byte[] pdf = page(investor, "/api/v1/reports/invoices/" + orderId).andReturn().getResponse().getContentAsByteArray();
+		assertThat(new String(pdf, 0, 4, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("%PDF");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM invoices WHERE user_id = ?", Integer.class, investor.id())).isZero();
+		// Another person's demo order, or none at all.
+		mvc.perform(get("/api/v1/orders/" + UUID.randomUUID() + "/invoice").header(HttpHeaders.AUTHORIZATION, investor.bearer()))
+			.andExpect(status().isNotFound());
 		// Rent for each of the four past months on the 1st; commission on the 5th, this month's once the 5th has come.
 		int referralPayouts = today.getDayOfMonth() >= 5 ? 4 : 3;
 		page(investor, "/api/v1/withdrawals?size=50")
