@@ -32,6 +32,14 @@ public class Role extends BaseEntity {
 	@Column(name = "protected_role", nullable = false, updatable = false)
 	private boolean protectedRole;
 
+	/** Its holders see only the branches they work at, and it holds only {@code PermissionCode.isAllowedAtBranch}. */
+	@Column(name = "branch_role", nullable = false, updatable = false)
+	private boolean branchRole;
+
+	/** Replaced by a newer role: whoever has it keeps it, nobody new is given it. */
+	@Column(name = "retired", nullable = false, updatable = false)
+	private boolean retired;
+
 	@ManyToMany
 	@JoinTable(name = "role_permissions",
 			joinColumns = @JoinColumn(name = "role_id"),
@@ -54,6 +62,14 @@ public class Role extends BaseEntity {
 
 	public void setDepartmentId(java.util.UUID value) {
 		this.departmentId = value;
+	}
+
+	public boolean isBranchRole() {
+		return branchRole;
+	}
+
+	public boolean isRetired() {
+		return retired;
 	}
 
 	public boolean isProtectedRole() {

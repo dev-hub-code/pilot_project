@@ -1,5 +1,6 @@
 package com.sealease.backend.order.service;
 
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
@@ -179,6 +180,12 @@ public class OrderService {
 		}
 		close(order, OrderStatus.CANCELLED, "Cancelled by the investor", userId, AuditAction.ORDER_CANCELLED);
 		return view(order);
+	}
+
+	/** Called by the payment module, in the transaction that records the refund: the order's money went back. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void cancelRefunded(UUID orderId, UUID actorId) {
+		close(lock(orderId), OrderStatus.CANCELLED, "Payment refunded", actorId, AuditAction.ORDER_CANCELLED);
 	}
 
 	/**
@@ -372,6 +379,9 @@ public class OrderService {
 	private static Specification<InvestmentOrder> matching(OrderSearchCriteria c) {
 		return (root, query, cb) -> {
 			List<Predicate> predicates = new ArrayList<>();
+			if (c.branches() != null) {
+				predicates.add(BranchAccess.investorAt(root.get("userId"), c.branches(), query, cb));
+			}
 			if (c.exact()) {
 				// Without browsing: only a whole order number, or the orders of the investor the search names.
 				if (c.q() == null || c.q().isBlank()) {

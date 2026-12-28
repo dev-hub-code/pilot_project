@@ -1,5 +1,6 @@
 package com.sealease.backend.withdrawal.service;
 
+import com.sealease.backend.branch.service.InvestorCashBranches;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
@@ -66,13 +67,15 @@ public class WithdrawalRequestService {
 	private final AuditService audit;
 	private final MoneyProperties money;
 	private final TransactionTemplate transactions;
+	private final InvestorCashBranches cashBranches;
 	private final Clock clock;
 
 	public WithdrawalRequestService(WithdrawalRepository withdrawals, WithdrawalService withdrawalService,
 			WithdrawalRunService runs, WithdrawalSettingsService settings, WithdrawalHistory history,
 			ReferralPayoutModeService payoutModes, ReferralSchemeService schemes, BankAccountService bankAccounts,
 			UserAccountService accounts, LedgerService ledger, AuditService audit, MoneyProperties money,
-			TransactionTemplate transactions, Clock clock) {
+			TransactionTemplate transactions, InvestorCashBranches cashBranches, Clock clock) {
+		this.cashBranches = cashBranches;
 		this.withdrawals = withdrawals;
 		this.withdrawalService = withdrawalService;
 		this.runs = runs;
@@ -116,7 +119,7 @@ public class WithdrawalRequestService {
 	public WithdrawalResponse submit(UUID userId, WithdrawalRequest request, String idempotencyKey) {
 		Optional<Withdrawal> earlier = withdrawals.findByUserIdAndIdempotencyKey(userId, idempotencyKey);
 		if (earlier.isPresent()) {
-			return WithdrawalResponse.forInvestor(earlier.get());
+			return withdrawalService.forInvestor(earlier.get());
 		}
 		if (schemes.schemeOf(userId) != ReferralScheme.ONLINE) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
@@ -138,7 +141,7 @@ public class WithdrawalRequestService {
 		Money available = WithdrawalRunService.whole(ledger.lockInvestorBalance(userId, currency, balance));
 		Optional<Withdrawal> earlier = withdrawals.findByUserIdAndIdempotencyKey(userId, idempotencyKey);
 		if (earlier.isPresent()) {
-			return WithdrawalResponse.forInvestor(earlier.get());
+			return withdrawalService.forInvestor(earlier.get());
 		}
 		String reason = runs.ineligible(userId, method, account, currency);
 		if (reason != null) {
@@ -162,7 +165,7 @@ public class WithdrawalRequestService {
 						account.orElseThrow().id(), account.get().holderName(), account.get().bankName(),
 						account.get().last4(), requiredApprovals, now)
 				: Withdrawal.requestedCash(reference, userId, amount, quote.fee(), quote.tax(), idempotencyKey, balance,
-						requiredApprovals, now));
+						requiredApprovals, now).paidAt(cashBranch(userId)));
 		ledger.post(TransactionType.WITHDRAWAL_RESERVE, withdrawal.getId().toString(),
 				(balance == EarningsBalance.REFERRAL ? "Referral" : "Returns") + " withdrawal " + reference
 						+ " requested by the investor",
@@ -174,7 +177,7 @@ public class WithdrawalRequestService {
 					"payoutMethod", method, "requiredApprovals", requiredApprovals)));
 		history.record(withdrawal, null, userId, null, true, WithdrawalHistory.Notice.SUBMITTED);
 		withdrawalService.publish(KafkaTopics.WITHDRAWAL_REQUESTED, "WithdrawalRequested", withdrawal, Map.of());
-		return WithdrawalResponse.forInvestor(withdrawal);
+		return withdrawalService.forInvestor(withdrawal);
 	}
 
 	/** The investor withdraws their request while it is still being reviewed; the amount goes back to the wallet. */
@@ -186,6 +189,7 @@ public class WithdrawalRequestService {
 			throw new BusinessException(ErrorCode.CONFLICT,
 					"This withdrawal pays your early exit settlement and cannot be cancelled");
 		}
+		withdrawal.requireNotAwaitingRun();
 		if (!WithdrawalStatus.IN_REVIEW.contains(withdrawal.getStatus())) {
 			throw new BusinessException(ErrorCode.CONFLICT,
 					"Only a withdrawal still being reviewed can be cancelled; this one is " + withdrawal.getStatus());
@@ -197,7 +201,7 @@ public class WithdrawalRequestService {
 		audit.record(AuditRecord.of(userId, AuditAction.WITHDRAWAL_CANCELLED, WithdrawalService.ENTITY, withdrawalId)
 			.withOldValue(Map.of("status", before)).withNewValue(Map.of("status", withdrawal.getStatus())));
 		history.record(withdrawal, before, userId, "Cancelled by you", true, WithdrawalHistory.Notice.CANCELLED);
-		return WithdrawalResponse.forInvestor(withdrawal);
+		return withdrawalService.forInvestor(withdrawal);
 	}
 
 	/** The investor answers a request for more information: the withdrawal goes back to its reviewer. */
@@ -213,7 +217,7 @@ public class WithdrawalRequestService {
 		audit.record(AuditRecord.of(userId, AuditAction.WITHDRAWAL_INFO_PROVIDED, WithdrawalService.ENTITY, withdrawalId)
 			.withNewValue(Map.of("message", text)));
 		history.record(withdrawal, before, userId, "Your reply: " + text, true, null);
-		return WithdrawalResponse.forInvestor(withdrawal);
+		return withdrawalService.forInvestor(withdrawal);
 	}
 
 	/** One of the investor's own withdrawals, locked. Someone else's is "not found", not "forbidden". */
@@ -257,7 +261,7 @@ public class WithdrawalRequestService {
 		Withdrawal withdrawal = withdrawals.saveAndFlush(Withdrawal.earlyExitSettlement(reference, userId, amount,
 				"early-exit:" + earlyExitId, balance, account.map(PayoutAccount::id).orElse(null),
 				account.map(PayoutAccount::holderName).orElse(null), account.map(PayoutAccount::bankName).orElse(null),
-				account.map(PayoutAccount::last4).orElse(null), requiredApprovals, earlyExitId, now));
+				account.map(PayoutAccount::last4).orElse(null), requiredApprovals, earlyExitId, now).paidAt(cashBranch(userId)));
 		ledger.post(TransactionType.WITHDRAWAL_RESERVE, withdrawal.getId().toString(),
 				"Early exit settlement " + reference, userId, List.of(Posting.debit(balance.account(), userId, amount),
 						Posting.credit(AccountType.WITHDRAWALS_IN_TRANSIT, null, amount)));
@@ -280,6 +284,11 @@ public class WithdrawalRequestService {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "This bank account is not verified yet");
 		}
 		return Optional.of(account);
+	}
+
+	/** Who hands over a new cash withdrawal; null when Head Office does, at the office. */
+	private UUID cashBranch(UUID userId) {
+		return cashBranches.paying(userId).map(InvestorCashBranches.CashBranch::id).orElse(null);
 	}
 
 }

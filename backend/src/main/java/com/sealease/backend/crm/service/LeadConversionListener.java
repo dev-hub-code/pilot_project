@@ -3,6 +3,7 @@ package com.sealease.backend.crm.service;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
+import com.sealease.backend.branch.service.InvestorBranchService;
 import com.sealease.backend.crm.entity.ActivityType;
 import com.sealease.backend.crm.entity.Lead;
 import com.sealease.backend.crm.repository.LeadRepository;
@@ -22,7 +23,7 @@ import java.util.Map;
 
 /**
  * Follows leads into the platform: registering with a lead's email links the lead to the account,
- * and the account's first confirmed investment wins it.
+ * (and puts the investor at the lead's branch), and the account's first confirmed investment wins it.
  *
  * <p>Both run <em>after</em> the registration or payment has committed, in their own transaction,
  * and swallow their own failures: the CRM can never undo or fail a sign-up or a payment.
@@ -34,14 +35,16 @@ public class LeadConversionListener {
 
 	private final LeadRepository leads;
 	private final LeadService leadService;
+	private final InvestorBranchService investorBranches;
 	private final AuditService audit;
 	private final TransactionTemplate newTransaction;
 	private final Clock clock;
 
-	public LeadConversionListener(LeadRepository leads, LeadService leadService, AuditService audit,
+	public LeadConversionListener(LeadRepository leads, LeadService leadService, InvestorBranchService investorBranches, AuditService audit,
 			PlatformTransactionManager transactionManager, Clock clock) {
 		this.leads = leads;
 		this.leadService = leadService;
+		this.investorBranches = investorBranches;
 		this.audit = audit;
 		this.newTransaction = new TransactionTemplate(transactionManager);
 		this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -55,6 +58,10 @@ public class LeadConversionListener {
 			.ifPresent(lead -> {
 				lead.linkAccount(event.userId());
 				leadService.log(lead, ActivityType.SYSTEM, "Registered an investor account", null);
+				// The branch that found them looks after them, unless they joined through another branch's investor.
+				if (lead.getBranchId() != null && investorBranches.of(event.userId()) == null) {
+					investorBranches.put(null, event.userId(), lead.getBranchId(), "Was a lead of this branch");
+				}
 				leadService.publish(KafkaTopics.LEAD_UPDATED, "LeadRegistered", lead);
 			}));
 	}

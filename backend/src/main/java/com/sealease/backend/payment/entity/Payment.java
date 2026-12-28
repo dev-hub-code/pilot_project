@@ -91,6 +91,27 @@ public class Payment extends BaseEntity {
 	@Column(name = "receipt_submitted_at")
 	private Instant receiptSubmittedAt;
 
+	/**
+	 * The branch the investor brings the cash to, fixed when they choose cash; null for the office's own procedure. Changed
+	 * only by {@code CashDeskService.move}.
+	 */
+	@Column(name = "collect_branch_id", updatable = false)
+	private UUID collectBranchId;
+
+	/** The branch that took this payment's cash, and who took it; null for any other payment. */
+	@Column(name = "cash_branch_id")
+	private UUID cashBranchId;
+
+	@Column(name = "cash_received_by")
+	private UUID cashReceivedBy;
+
+	/** Head Office's leave for the branch to hand the cash back. */
+	@Column(name = "refund_authorized_by")
+	private UUID refundAuthorizedBy;
+
+	@Column(name = "refund_authorized_at")
+	private Instant refundAuthorizedAt;
+
 	/** The finance member who took the task of confirming or rejecting this payment; only they may decide it. */
 	@Column(name = "task_assignee_id")
 	private UUID taskAssigneeId;
@@ -189,6 +210,51 @@ public class Payment extends BaseEntity {
 		}
 		this.receiptNumber = receiptNumber;
 		this.receiptSubmittedAt = now;
+	}
+
+	/** A branch took the cash. It is in that branch's book; Head Office still confirms the payment. */
+	public void takeCash(UUID branchId, UUID receivedBy, String receiptNumber, Instant now) {
+		submitReceipt(receiptNumber, now);
+		this.cashBranchId = branchId;
+		this.cashReceivedBy = receivedBy;
+	}
+
+	/** Sets where the cash is brought, before it is first saved. */
+	public void collectAt(UUID branchId) {
+		this.collectBranchId = branchId;
+	}
+
+	public UUID getCollectBranchId() {
+		return collectBranchId;
+	}
+
+	/** Whether a branch holds this payment's cash. */
+	public boolean isCashAtBranch() {
+		return cashBranchId != null;
+	}
+
+	/** Head Office lets the branch hand the cash back; it is refunded once handed over. */
+	public void authorizeRefund(UUID actorId, String reason, Instant now) {
+		requireStatus(PaymentStatus.REFUND_REQUIRED);
+		this.refundAuthorizedBy = actorId;
+		this.refundAuthorizedAt = now;
+		this.refundReason = reason;
+	}
+
+	public UUID getCashBranchId() {
+		return cashBranchId;
+	}
+
+	public UUID getCashReceivedBy() {
+		return cashReceivedBy;
+	}
+
+	public UUID getRefundAuthorizedBy() {
+		return refundAuthorizedBy;
+	}
+
+	public Instant getRefundAuthorizedAt() {
+		return refundAuthorizedAt;
 	}
 
 	public boolean hasDepositDetails() {

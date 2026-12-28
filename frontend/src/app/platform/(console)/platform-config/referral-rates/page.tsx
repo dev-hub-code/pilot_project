@@ -18,8 +18,8 @@ export const metadata: Metadata = { title: "Referral rates" };
 export default async function ReferralRatesPage() {
   const session = await requireStaff();
   const can = (p: string) => hasPermission(session.permissions, p);
-  if (!can(Permission.FINANCE_VIEW) && !can(Permission.REFERRAL_CONFIG_MANAGE)) {
-    return <EmptyState title="Not available" description="Referral rates are for finance and admins." />;
+  if (!can(Permission.REFERRAL_CONFIG_MANAGE)) {
+    return <EmptyState title="Not available" description="Referral rates are for admins." />;
   }
   const versions = await authFetch<RateVersion[]>("/api/v1/admin/referral-rates");
   const current = versions.find((v) => v.state === "IN_FORCE");

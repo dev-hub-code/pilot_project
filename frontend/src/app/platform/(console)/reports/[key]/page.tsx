@@ -17,6 +17,7 @@ import { CURRENCY } from "@/lib/currency";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { BackendError } from "@/lib/server/backend-client";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
+import type { Branch } from "@/types/branch";
 import type { CatalogEntry, ReportColumn, ReportResult } from "@/types/analytics";
 import { formatDate, formatDateTime, humanize } from "@/utils/format";
 import { DownloadLink, PagerLinks, pill } from "@/features/analytics/report-ui";
@@ -49,6 +50,9 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/p
   const canDownload = hasPermission(session.permissions, Permission.REPORT_GENERATE)
     || hasPermission(session.permissions, Permission.REPORT_EXPORT);
   const state = readState(report, await searchParams);
+
+  // The branches the viewer sees; with one there is nothing to choose.
+  const branches = report.byBranch ? await authFetch<Branch[]>("/api/v1/admin/branches") : [];
 
   let result: ReportResult | null = null;
   let problem: string | null = null;
@@ -92,11 +96,11 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/p
         <span className="inline-flex items-center gap-1.5 rounded-full bg-background px-2.5 py-1 font-medium ring-1 ring-border">
           <FolderOpen aria-hidden="true" className="size-3.5 text-gold-text" /> {category.label}
         </span>
-        {!canDownload && <span>Downloading needs the REPORT_GENERATE or REPORT_EXPORT permission.</span>}
+        {!canDownload && <span>Your role can view reports, not download them.</span>}
       </p>
 
-      <Filters report={report} state={state} base={base} />
-      <Chips report={report} state={state} href={href} />
+      <Filters report={report} state={state} base={base} branches={branches} />
+      <Chips report={report} state={state} href={href} branches={branches} />
 
       {problem && <Notice tone="warning">{problem}</Notice>}
       {result && (
@@ -196,7 +200,7 @@ function Value({ column, value, target, currency }: {
   }
   const text = formatCell(column.type, value, currency);
   if (column.type === "STATUS" && value !== null) {
-    const tone = /FAIL|BREACH|MISMATCH|REJECT|UNBALANCED|DISCREPANCY|MISSING|DUPLICATE|NOT_IN_LEDGER|LOST|CANCEL/.test(String(value)) ? "danger"
+    const tone = /FAIL|BREACH|SHORT|MISMATCH|REJECT|UNBALANCED|DISCREPANCY|MISSING|DUPLICATE|NOT_IN_LEDGER|LOST|CANCEL/.test(String(value)) ? "danger"
       : /PENDING|AWAITING|PROCESSING|REFUND_REQUIRED|OPEN|PARTLY|NO_INVOICE|MAINTENANCE/.test(String(value)) ? "warning"
       : /PAID|SUCCEEDED|ACTIVE|APPROVED|MATCHED|MET|CREDITED|WON|FULFILLED|ACCEPTED|ON_LEASE|COMPLETED|CONFIRMED/.test(String(value)) ? "success"
       : "neutral";
@@ -212,7 +216,7 @@ function Value({ column, value, target, currency }: {
   return <>{text}</>;
 }
 
-function Filters({ report, state, base }: { report: CatalogEntry; state: ReportState; base: string }) {
+function Filters({ report, state, base, branches }: { report: CatalogEntry; state: ReportState; base: string; branches: Branch[] }) {
   const presetQuery = (from: string, to: string) => toQuery(state, { from, to, page: 0 }).toString();
   return (
     <section aria-label="Filters" className="space-y-4 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5">
@@ -238,6 +242,15 @@ function Filters({ report, state, base }: { report: CatalogEntry; state: ReportS
             <div className="w-40"><TextField label={`${report.dateLabel ?? "Date"} from`} name="from" type="date" defaultValue={state.from} /></div>
             <div className="w-40"><TextField label="to" name="to" type="date" defaultValue={state.to} /></div>
           </>
+        )}
+        {branches.length > 1 && (
+          <label className="text-sm">
+            <span className="block font-medium">Branch</span>
+            <select name="branch" defaultValue={state.branch ?? ""} className="mt-1 h-11 max-w-56 rounded-lg border border-border bg-surface px-2 outline-none focus:border-gold">
+              <option value="">All</option>
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </label>
         )}
         {report.searchable && (
           <div className="w-56"><TextField label="Search" name="search" defaultValue={state.search} maxLength={100} placeholder="ID, name, reference…" /></div>
@@ -282,7 +295,9 @@ function Filters({ report, state, base }: { report: CatalogEntry; state: ReportS
   );
 }
 
-function Chips({ report, state, href }: { report: CatalogEntry; state: ReportState; href: (o: Partial<ReportState>) => string }) {
+function Chips({ report, state, href, branches }: {
+  report: CatalogEntry; state: ReportState; href: (o: Partial<ReportState>) => string; branches: Branch[];
+}) {
   const chips: { label: string; remove: string }[] = [];
   for (const choice of report.choices) {
     for (const v of state.choices[choice.key] ?? []) {
@@ -290,6 +305,7 @@ function Chips({ report, state, href }: { report: CatalogEntry; state: ReportSta
       chips.push({ label: `${choice.label}: ${humanize(v)}`, remove: href({ choices: rest, page: 0 }) });
     }
   }
+  if (state.branch) chips.push({ label: `Branch: ${branches.find((b) => b.id === state.branch)?.name ?? "unknown"}`, remove: href({ branch: undefined, page: 0 }) });
   if (state.search) chips.push({ label: `Search: ${state.search}`, remove: href({ search: undefined, page: 0 }) });
   if (state.min) chips.push({ label: `From ₹${state.min}`, remove: href({ min: undefined, page: 0 }) });
   if (state.max) chips.push({ label: `Up to ₹${state.max}`, remove: href({ max: undefined, page: 0 }) });

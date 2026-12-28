@@ -1,4 +1,5 @@
 /** Mirrors of the backend's Phase 3 DTOs (user, kyc and bankaccount modules). */
+import type { BranchRef } from "./branch";
 
 export type UserStatus = "ACTIVE" | "SUSPENDED" | "DISABLED";
 export type KycStatus = "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
@@ -152,6 +153,8 @@ export interface AdminUserSummary {
   lastLoginAt: string | null;
   /** Network (made by an administrator) or online (self-registered); null for employees. */
   investorType: "NETWORK" | "ONLINE" | null;
+  /** The network investor's branch; null for everyone else, or when they have none yet. */
+  branch: BranchRef | null;
 }
 
 export interface AdminUserDetail {

@@ -8,6 +8,34 @@ and later migrations). Admins can change them on **Roles**, so if a step is refu
 
 Every person and email below is made up. Use your own test addresses (Mailpit locally) when you create the accounts.
 
+> **Current jobs.** New employees are given one of the jobs in the table below. The older roles used by the cast in
+> section 1 are retired: whoever has one keeps it until an admin gives them a new job, and nobody new can be given it.
+> To run these scenarios with new accounts, give each person the job named in the last column.
+
+| Job | Role | What they can do | Stands in for |
+|---|---|---|---|
+| Super Admin | `SUPER_ADMIN` | Everything, including staff, products, agreements, referral rates and settings | Arjun, Neha, Vikram, Meera, Rohan, Siddharth, Kavita, Varun |
+| Operations Manager | `HO_OPERATIONS_MANAGER` | Branches, investors, leads, support | Priya, Sneha, Karan, Imran, Aditya, Gaurav |
+| Finance Manager | `HO_FINANCE_MANAGER` | Approves withdrawals and corrections | Amit, Sunita |
+| Payment Executive | `HO_PAYMENT_EXECUTIVE` | Checks and confirms payments | Pooja |
+| Withdrawal Executive | `HO_WITHDRAWAL_EXECUTIVE` | Reviews withdrawal requests and forwards them for approval | Leela |
+| Finance Executive | `HO_FINANCE_EXECUTIVE` | Pays approved withdrawals and payouts | Manish, Divya |
+| Accounts Executive | `HO_ACCOUNTS_EXECUTIVE` | Keeps the ledger, prepares corrections | Rajesh |
+| Compliance Executive | `HO_COMPLIANCE_EXECUTIVE` | Verifies identities and bank accounts | Farhan, Lakshmi, Deepak |
+| Support Executive | `HO_SUPPORT_EXECUTIVE` | Answers tickets | Tanvi, Nikhil |
+| Auditor | `HO_AUDITOR` | Views records | Ritu |
+| Branch Manager | `BRANCH_MANAGER` | Views their branches' investors, orders, withdrawals and employees | |
+| Branch Finance Executive | `BRANCH_FINANCE_EXECUTIVE` | Views their branches' investors and withdrawals | |
+| Branch Relationship Manager | `BRANCH_RELATIONSHIP_MANAGER` | Looks after their branches' investors (overview, notes, follow-ups, maturities) and leads | |
+
+Some pages are kept to the jobs that need them:
+
+- **Invite Investor**: Super Admin, Operations Manager, Branch Manager, Branch Relationship Manager.
+- **Returns credit, Referral rates, Payment gateway**: Super Admin.
+- **Withdrawals** settings: only the Super Admin changes them. The Finance Executive sees them and generates payouts.
+- **Withdrawal files**: Super Admin, Finance Manager, Finance Executive, Accounts Executive, Auditor.
+- **Support Settings**: Super Admin, Operations Manager.
+
 ---
 
 ## 1. The cast
@@ -47,7 +75,8 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
 | **Pooja Singh** | `PAYMENT_EXECUTIVE` | Find payments by exact search, confirm or reject bank transfers, view company bank accounts |
 | **Rajesh Kumar** | `ACCOUNTS_EXECUTIVE` | Ledger, post adjustments (each one needs a second person) |
 | **Divya Pillai** | `PAYOUT_EXECUTIVE` | See and pay investor payouts that have fallen due |
-| **Manish Agarwal** | `WITHDRAWAL_EXECUTIVE` | Withdrawals, generate payout runs, finance tasks (mark paid or failed) |
+| **Manish Agarwal** | `WITHDRAWAL_EXECUTIVE` | Withdrawals, generate payout runs, Processing (mark paid or failed) |
+| **Leela Fernandes** | `WITHDRAWAL_OFFICER` | Review, approve or reject withdrawals (never review and approve the same one); cannot pay them or adjust the ledger |
 | **Sunita Bose** | `FINANCE_APPROVER` | Ledger, adjustments, approvals queue (decide), approve or reject withdrawals |
 
 ### Compliance
@@ -114,8 +143,8 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
    role `FIELD_AGENT` (Sales & CRM: `LEAD_VIEW`, `LEAD_UPDATE`) and confirm it shows the "Custom" badge.
    Try to edit `SUPER_ADMIN`: it is protected and must refuse.
 4. **Permissions**: filter by Sensitive and by Reserved, search "withdraw", and jump between categories.
-5. **Staff Management → New employee**: create every employee in section 1. For each one, pick the role from its
-   department tab. Copy or email the temporary password shown on the credentials card.
+5. **Staff Management → New employee**: create every employee in section 1. Choose **Head Office** or
+   **Branch** (and which branches), then their job, and check what it can and cannot do. Copy or email the temporary password shown on the credentials card.
 6. Sign in once as each employee. Each one must change the temporary password, and the menu shows only their pages.
 
    Staff can give roles to, reset the password of, or suspend only staff whose permissions they hold all of. With
@@ -129,7 +158,7 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
    - **Assign an employee** to the department, then check they appear under its employees.
    - Assign **Sunita** to Finance first (only a member can be head), then set her as **Department head**.
    - Edit the department's **Details**, then check the change in the department's history.
-   - Check the department's roles list shows the six finance roles.
+   - Check the department's roles list shows the seven finance roles.
 
 **Check:** a role chip and a department chip appear on each staff row. **Audit log → Access control** shows one
 "Staff account created" and one "Roles changed" entry per employee.
@@ -142,7 +171,7 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
    reactivate it. With none active, a warning appears and investors cannot pay by bank.
 3. **Returns credit** (Neha): pick an interval (for example every hour) and save. The banner shows the new interval
    and "Last changed … by Neha".
-4. **Withdrawals** (Manish): set the minimum, flat and % charges, TDS, the second-approver threshold and the
+4. **Withdrawals** (Neha): set the minimum, flat and % charges, TDS, the second-approver threshold and the
    processing days shown to investors.
 5. **Referral rates** (Varun): schedule levels 1 to 4 and the online one-time rate, starting now. Schedule a second
    change for next week, then cancel it. The history shows one "In force" and one "Cancelled".
@@ -151,8 +180,8 @@ Every person and email below is made up. Use your own test addresses (Mailpit lo
 7. **Terms** (Neha): save a new version of the terms. The version number goes up, and "View page" opens `/terms`.
 8. **Agreement** (Siddharth): edit the investment agreement wording using the placeholders, then download the sample PDF.
 
-**Negative checks:** Rahul (read-only investor relations) cannot see Platform config at all. Amit can view the
-returns interval but not change it.
+**Negative checks:** Rahul (read-only investor relations) cannot see Platform config at all. Amit sees only
+Company accounts there. Manish can generate payouts but not change the withdrawal settings.
 
 ---
 
@@ -251,7 +280,7 @@ Repeat S2.1 and S2.2 for Suresh, Asha, Ravi and Kabir so that every investor can
 1. Zoya opens **Invest**, picks the plan and a quantity, and pays through Razorpay checkout.
 2. The order goes from **Pending payment** to **Confirmed** when the payment succeeds, and an invoice is issued.
 3. The investment agreement is issued. Zoya reads and **accepts** it, and the holding goes from **Awaiting acceptance**
-   to **Active**. The term starts at the full hour after she accepts.
+   to **Active**. The term starts when she accepts.
 
 ### S3.1b Bank transfer into a virtual account (Zoya, Neha)
 
@@ -366,19 +395,23 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
 
 ## 7. Withdrawals (Day 30)
 
-### S5.1 Online withdrawal request (Zoya, Manish, Sunita)
+### S5.1 Online withdrawal request (Zoya, Leela, Sunita, Manish)
 
 1. Zoya requests a withdrawal of her returns. Charges and TDS are shown before she confirms.
    - Try an amount below the minimum: it is refused.
    - Only one withdrawal per wallet can be open at a time: a second request waits until the first is settled.
-2. Sunita (`WITHDRAWAL_APPROVE`) opens **Withdrawals → Submitted**, starts a review (**Under review**), puts it
+2. Leela (`WITHDRAWAL_REVIEW`) opens **Withdrawals → New**, presses **Review** (**Under review**), puts it
    **On hold**, and asks Zoya for information. Manish (`WITHDRAWAL_PROCESS`) cannot review.
 3. Zoya provides the information, and the withdrawal goes back to review by itself. (**Resume** is for a hold made
    without asking the investor anything.)
-4. Sunita **approves** it. If the amount is above the second-approver threshold, it waits as **Pending approval**
-   until a second, different approver (another finance approver, or the super admin) also approves.
-5. Manish **initiates the payment**. It is batched and goes straight to **Processing**, and appears on **Finance
-   Tasks**. Sunita cannot initiate payments.
+4. Leela presses **Forward for approval**, with an optional note, and can no longer approve this one.
+   Sunita finds it under **New → Awaiting approval**, reads the note, and **approves** it, or **sends it back** to be
+   reviewed again. If the amount is above the second-approver threshold, it stays **Awaiting approval** until a second,
+   different approver (another finance approver, or the super admin) also approves.
+5. Manish opens **Withdrawals → Ready to pay**, ticks the withdrawal, presses **Check and total** (it shows the
+   totals, and anything that cannot be paid and why), then **initiates the payment**. It is batched and goes straight to **Processing**, under
+   **Withdrawals → Processing**. Sunita cannot initiate payments. Nobody can pay a
+   withdrawal they approved, not even the super admin.
 6. Manish takes the task and marks it **Paid** with the bank reference. A second test withdrawal is marked
    **Failed** with a reason; Manish then resolves it as **Returned**, and the money is back in Zoya's wallet.
 7. Zoya sees each status change and downloads her receipt.
@@ -407,14 +440,18 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
 ### S5.2 Network payout run (Manish, Amit)
 
 1. Manish opens **Platform config → Withdrawals** and clicks **Generate returns payout**. Every eligible network
-   investor's returns move into withdrawal in progress. Bank payees go on a bank sheet, and cash payees go on a cash
-   batch handed over at the office.
+   investor's returns move into withdrawal in progress, and the run waits for approval. Cash is in whole rupees; the
+   paise stay in the wallet.
 2. He runs **Generate referral payout** separately.
-3. The run appears in **Runs**, with the bank sheet, the cash batch and "N left out" (for example an investor
-   without a verified bank account), each with a reason.
-4. Under **Withdrawals → Withdrawal files**, Amit downloads the Excel bank sheet to pay from.
-5. Manish works **Finance Tasks**: Open → mark each one paid, or failed with the reason. Done shows the outcomes,
-   and **All** shows both.
+3. The runs appear in **Runs** as "Waiting for approval", with "N left out" (for example an investor without a verified
+   bank account), each with a reason. Manish cannot approve his own runs, and there is nothing to pay yet.
+4. Amit (a Finance Manager) opens **Withdrawals → Payout runs**, checks who each run pays, and approves it. Bank payees
+   then go on a bank sheet, and cash payees on a cash batch. Rejecting it, with a reason, puts the money back in the wallets.
+5. Under **Withdrawals → Withdrawal files**, Manish opens the batch and downloads the Excel bank sheet to pay from.
+6. He fills in Status (PAID or FAILED), UTR and Remarks in that sheet and uploads it on the same page. **Check the sheet**
+   shows what will be paid and failed, and any row to correct; **Record results** then records the whole batch at once.
+7. Or, one by one, Manish works **Withdrawals → Processing**: To do → mark each one paid, or failed with the reason. **Done** shows the outcomes,
+   and **All** shows both. Whoever approved a run cannot pay it.
 
 ---
 
@@ -431,6 +468,78 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
 
 1. Amit opens **Reconciliation**. Sections with no issues are compact, and sections with issues have an amber edge
    and action links. He follows each link and clears the issue.
+
+### S6.3 Branch cash (a Branch Manager, a second branch's manager, Head Office finance)
+
+1. The Finance Manager opens **Branch Cash**, chooses a branch and saves the **Most cash it may hold** under **Settings**. Before that, nobody can ask
+   for or send cash there.
+2. The Branch Manager opens **Branch Cash** and asks for cash. The Finance Manager approves it under **Cash
+   Movements**, a Finance Executive marks it as sent, from the bank with the cheque number or from Head Office's cash,
+   and the Branch Manager counts it. Only then is it in the branch's book.
+3. The Branch Manager asks to pay an expense. Once it is approved, the amount is **Reserved** and no longer **Free**.
+   They pay it and enter the bill number.
+4. They record a bank deposit with its slip number. It leaves the book at once, and an Accounts Executive confirms it.
+5. They send cash to the second branch, whose manager counts less than was sent and says why. It shows **Count
+   differs** until the Finance Manager settles it.
+6. **Reconciliation → Branch cash** agrees.
+
+**Negative checks:** asking for more than is free, using a slip number twice, approving one's own request, counting
+cash one sent, and opening another branch's book are all refused.
+
+### S6.4 Investors' cash at a branch (a Branch Finance Executive, Head Office finance, a network investor)
+
+1. The Finance Manager opens the branch under **Branch Cash**, sets both limits and ticks **Takes its investors' cash**
+   and **Pays its investors in cash**.
+2. An investor of that branch chooses **Pay in cash** on an order. The page shows the branch's address and asks for no
+   receipt number.
+3. The Branch Finance Executive opens **Cash Desk**, finds the investor under **To receive**, enters the cash counted and
+   prints the `CR-` receipt. The amount is in the cash book at once; the order is still not confirmed.
+4. A Payment Executive opens **Payments → Cash expected**, sees the branch, the receipt and who took the cash, and
+   confirms it. The order is confirmed.
+5. For another order they reject the payment instead. The cash stays in the book under **Owed to investors**. Finance asks
+   for the refund on the order, a second person approves it, and only then can the desk hand the cash back.
+6. An approved cash withdrawal appears under **To pay**. The Branch Finance Executive checks identity, pays it and prints
+   the `CP-` receipt.
+7. While another cash order and an approved cash withdrawal wait, move the investor to a second branch. Both stay on the
+   first branch's desk and still count under **Owed to investors**; only what the investor starts after that goes to the second.
+8. The Finance Manager switches off **Pays its investors in cash**. The withdrawal stays on the desk, blocked, and the Finance
+   Manager's **Today** and the branch's page warn about it. On **Cash Desk** they choose **Move to another branch…** with a
+   reason, and the second branch can pay it. The audit log shows who moved it, from where to where, and why.
+9. **Reconciliation → Branch cash** agrees.
+
+**Negative checks:** moving cash without a reason, moving it to a branch that does not handle it, moving it as a branch
+employee, moving it after it was paid, deactivating a branch that has any unfinished cash withdrawal, even one not approved yet, or an unpaid refund, taking a different amount, going over the investor's daily limit, paying more than the branch has,
+confirming cash one took, handing back cash before the refund is approved, marking a branch's payout paid from Head
+Office, and serving another branch's investor are all refused.
+
+### S6.5 Daily closing (a Branch Manager, Head Office accounts and finance)
+
+1. The Branch Manager opens **Daily Closing** and presses **Close the day**. They enter how many of each note they have.
+   The page shows the total and any difference while they type.
+2. When it agrees they close the day. From then on nobody can record cash at the branch that day.
+3. An Accounts Executive opens **Daily Closing** and accepts it.
+4. On another day the count is ₹500 short. The branch must say why. The book does not change, and the difference shows on
+   the branch's page until the Finance Manager chooses **Settle difference**, which records a correction. Until then the
+   missing ₹500 is taken off **Free to use**, and nobody can spend, send or pay it out.
+5. The Finance Manager can reopen the latest closing while no cash has moved since. The branch then counts again.
+
+6. A day without cash is closed too, holidays included: the next morning the branch counts and closes each missed day in turn.
+7. When the Branch Manager is away, the Branch Finance Executive closes the day. The closing shows who counted.
+
+**Negative checks:** recording cash after closing, recording cash while an earlier day is open, accepting a closing that
+has a difference, deciding on one's own closing, and closing another branch's day are all refused.
+
+### S6.6 Overview and reports (a Branch Manager, a Relationship Manager, Head Office)
+
+1. The Branch Manager signs in. **Today** shows their own branch's cash in and out, what waits for Head Office and what is
+   to be handed over. A Finance Manager sees the same figures added up over all branches, and the bank's.
+2. A Finance Manager opens **Branches by Day** and chooses yesterday: each branch's cash and whether it closed the day.
+3. They open **Reports → Branch reports → Cash received, by date approved**, choose a branch and download it.
+4. The Branch Manager opens **Reports** and finds only branch reports, with their own branch's rows and no download.
+5. The Relationship Manager finds the reports on investors, investments, payments and withdrawals, not the cash book.
+
+**Negative checks:** a branch employee opening a company-wide report, or putting another branch's id in the address, sees
+nothing of it.
 
 ---
 
@@ -716,8 +825,7 @@ the defaults.
 | Orders & Agreements | S3.1 to S3.7, S4.3b |
 | Payments, Unmatched Receipts | S3.1b, S3.1c, S3.2, S3.3, S3.5, S3.6 |
 | Investor Payouts | S4.3, S4.3b |
-| Withdrawals, Withdrawal files | S5.1, S5.1b, S5.1c, S5.2 |
-| Finance Tasks | S5.1, S5.2 |
+| Withdrawals (including Processing, the former Finance Tasks), Withdrawal files | S5.1, S5.1b, S5.1c, S5.2 |
 | Financial Ledger | S6.1 |
 | Reconciliation | S6.2 |
 | KYC & Bank Verification | S2.1, S2.2 |

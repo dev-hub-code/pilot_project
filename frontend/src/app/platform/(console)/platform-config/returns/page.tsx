@@ -9,8 +9,8 @@ export const metadata: Metadata = { title: "Returns credit" };
 export default async function ReturnsConfigPage() {
   const session = await requireStaff();
   const can = (p: string) => hasPermission(session.permissions, p);
-  if (!can(Permission.PAYOUT_PROCESS) && !can(Permission.SYSTEM_SETTINGS_MANAGE) && !can(Permission.FINANCE_VIEW)) {
-    return <EmptyState title="Not available" description="This setting is for finance and admins." />;
+  if (!can(Permission.SYSTEM_SETTINGS_MANAGE)) {
+    return <EmptyState title="Not available" description="This setting is for admins." />;
   }
   return <RentCreditCard permissions={session.permissions} />;
 }

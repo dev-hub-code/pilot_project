@@ -28,6 +28,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -91,6 +92,10 @@ class AnalyticsIntegrationTest {
 					report.amountSql() == null ? null : BigDecimal.ONE, report.amountSql() == null ? null : BigDecimal.TEN,
 					null, null, 1, 5), p -> true);
 			engine.all(report, period, p -> true);
+			if (report.byBranch()) {
+				engine.page(report, period, Set.of(UUID.randomUUID()), p -> true);
+				assertThat(engine.page(report, all, Set.of(), p -> true).totalRows()).as(report.key()).isZero();
+			}
 		}
 	}
 

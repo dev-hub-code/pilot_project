@@ -1,3 +1,4 @@
+import type { Money } from "@/types/plan";
 export interface DepartmentSummary {
   id: string;
   code: string;
@@ -25,6 +26,10 @@ export interface StaffMember {
   status: string;
   roles: string[];
   departments: { id: string; code: string; name: string; primary: boolean }[];
+  /** The branches a branch employee works at; none at Head Office. */
+  branches: { id: string; name: string; active: boolean }[];
+  /** Who they report to. */
+  manager: { id: string; name: string } | null;
 }
 
 export interface PermissionEntry {
@@ -56,10 +61,25 @@ export interface Approval {
   decisionReason: string | null;
   transactionReference: string | null;
   createdAt: string;
+  /** Whose money it is. */
+  investor: { id: string; code: string; name: string };
+  createdByName: string;
+  decidedByName: string | null;
+}
+
+/** Work waiting that the viewer may do; {@code mine} of the count are already theirs. */
+export interface DashboardTask {
+  key: string;
+  label: string;
+  count: number;
+  mine: number;
+  urgent: boolean;
+  href: string;
 }
 
 export interface DashboardSection {
   key: string;
   title: string;
-  metrics: { label: string; value: number; href: string }[];
+  /** A count, or an amount of money when `amount` is given. */
+  metrics: { label: string; value: number; href: string; amount: Money | null }[];
 }

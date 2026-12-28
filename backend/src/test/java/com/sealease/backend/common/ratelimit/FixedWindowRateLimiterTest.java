@@ -45,6 +45,18 @@ class FixedWindowRateLimiterTest {
 	}
 
 	@Test
+	void onlyAttemptsNotTakenBackCount() {
+		for (int i = 0; i < 10; i++) {
+			limiter.acquire("office");
+			limiter.refund("office");
+		}
+		for (int i = 0; i < 3; i++) {
+			limiter.acquire("office");
+		}
+		assertThatThrownBy(() -> limiter.acquire("office")).isInstanceOf(RateLimitExceededException.class);
+	}
+
+	@Test
 	void resetForgetsKey() {
 		for (int i = 0; i < 3; i++) {
 			limiter.acquire("a");

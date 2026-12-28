@@ -27,6 +27,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Reports &amp; analytics: the catalogue, the overview, any catalogue report as a page of rows or a file, and the
@@ -37,6 +38,9 @@ import java.util.Map;
 @RestController
 @PreAuthorize("hasAnyAuthority('REPORT_VIEW', 'REPORT_GENERATE')")
 public class AdminAnalyticsController {
+
+	/** Branch employees too: the service gives them the reports by branch, limited to theirs. */
+	private static final String OR_BY_BRANCH = "hasAnyAuthority('REPORT_VIEW', 'REPORT_GENERATE', 'BRANCH_REPORT_VIEW')";
 
 	private final ReportingService reporting;
 	private final ReportOverviewService overview;
@@ -52,6 +56,7 @@ public class AdminAnalyticsController {
 	}
 
 	@GetMapping("/api/v1/admin/analytics/catalog")
+	@PreAuthorize(OR_BY_BRANCH)
 	public List<ReportingService.CatalogCategory> catalog(AuthenticatedUser viewer) {
 		return reporting.catalog(viewer);
 	}
@@ -67,16 +72,17 @@ public class AdminAnalyticsController {
 	}
 
 	@GetMapping("/api/v1/admin/analytics/reports/{key}")
+	@PreAuthorize(OR_BY_BRANCH)
 	public ResponseEntity<ReportResult> report(AuthenticatedUser viewer, @PathVariable String key,
 			@RequestParam MultiValueMap<String, String> params) {
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reporting.run(viewer, key, query(params, true)));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reporting.run(viewer, key, branch(params), query(params, true)));
 	}
 
 	@GetMapping("/api/v1/admin/analytics/reports/{key}/export")
 	public ResponseEntity<byte[]> export(AuthenticatedUser viewer, @PathVariable String key,
 			@RequestParam MultiValueMap<String, String> params) {
 		ExportFormat format = ExportFormat.parse(params.getFirst("format"));
-		ReportingService.Export file = reporting.export(viewer, key, query(params, false), format);
+		ReportingService.Export file = reporting.export(viewer, key, branch(params), query(params, false), format);
 		return ResponseEntity.ok()
 			.contentType(format.mediaType())
 			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.filename()).build().toString())
@@ -110,6 +116,16 @@ public class AdminAnalyticsController {
 
 	private static String blankToNull(String value) {
 		return value == null || value.isBlank() ? null : value.strip();
+	}
+
+	private static UUID branch(MultiValueMap<String, String> params) {
+		String id = blankToNull(params.getFirst("branch"));
+		try {
+			return id == null ? null : UUID.fromString(id);
+		}
+		catch (IllegalArgumentException ex) {
+			throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Choose a branch from the list");
+		}
 	}
 
 	private static LocalDate date(String value) {

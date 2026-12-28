@@ -238,7 +238,9 @@ public class ReportService {
 		List<Row> parties = new ArrayList<>();
 		parties.add(Row.of("From", issuer.name(), issuer.taxId() == null ? "" : "Tax ID " + issuer.taxId(), ""));
 		parties.add(Row.of("", issuer.address(), "", ""));
-		parties.add(Row.of("Bill to", buyer.name(), buyer.email(), ""));
+		parties.add(Row.of("Bill to", buyer.name(), "", ""));
+		// On its own line in the wide column: the narrow one breaks an ordinary email in the middle.
+		parties.add(Row.of("", buyer.email(), "", ""));
 		if (buyer.address() != null) {
 			parties.add(Row.of("", buyer.address(), "", ""));
 		}

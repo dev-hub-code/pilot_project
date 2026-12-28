@@ -57,6 +57,9 @@ export interface Withdrawal {
   /** Who is reviewing it (staff views only). */
   reviewerId: string | null;
   reviewStartedAt: string | null;
+  /** Who forwarded it for approval, and so cannot approve it (staff views only). */
+  reviewedBy: string | null;
+  reviewedAt: string | null;
   /** Why it is on hold; infoRequested when the investor is asked for more information. */
   holdReason: string | null;
   infoRequested: boolean;
@@ -69,6 +72,19 @@ export interface Withdrawal {
   investorName: string | null;
   /** Set when it pays an early exit's settlement, which cannot be cancelled. */
   earlyExitId?: string | null;
+  /** Where its cash is collected; null for a bank payment, and on staff lists. */
+  cashPoint?: CashPoint | null;
+}
+
+export interface CashPoint {
+  name: string;
+  /** Null once the withdrawal is finished. */
+  address: string | null;
+  hours: string;
+  /** Approved, and handed over there now. */
+  ready: boolean;
+  /** Approved, but the branch does not have enough cash for it yet. */
+  awaitingCash: boolean;
 }
 
 /** One step of a withdrawal's timeline. Investors see only their steps, without staff names. */
@@ -94,6 +110,8 @@ export interface WithdrawalAdminDetail {
   withdrawal: Withdrawal;
   investor: { userCode: string | null; name: string; email: string; kycStatus: string };
   walletNow: Money;
+  /** Whether the bank account it pays into is verified now; null for cash at the office. */
+  bankVerified: boolean | null;
   batchReference: string | null;
   timeline: WithdrawalEvent[];
   notes: WithdrawalNote[];
@@ -108,7 +126,8 @@ export interface WithdrawalDashboard {
   submitted: WithdrawalFigure;
   underReview: WithdrawalFigure;
   onHold: WithdrawalFigure;
-  pendingSecondApproval: WithdrawalFigure;
+  /** Reviewed, and waiting for its first or second approval. */
+  awaitingApproval: WithdrawalFigure;
   approved: WithdrawalFigure;
   inPayment: WithdrawalFigure;
   failed: WithdrawalFigure;
@@ -116,6 +135,17 @@ export interface WithdrawalDashboard {
   paidThisMonth: WithdrawalFigure;
   rejectedThisMonth: WithdrawalFigure;
   avgHoursToPay: number | null;
+}
+
+/** What initiating payment of a selection would do. {@code gross} less {@code deductions} is {@code net}, for the eligible. */
+export interface InitiatePaymentPreview {
+  eligible: string[];
+  gross: Money;
+  deductions: Money;
+  net: Money;
+  blocked: { id: string; reference: string; reason: string }[];
+  /** Can be paid, but should be checked first. */
+  warnings: { id: string; reference: string; reason: string }[];
 }
 
 /** What withdrawing an amount would pay, worked out by the backend. */
@@ -238,6 +268,20 @@ export interface PayoutBatchDetail {
   investors: { userId: string; userCode: string | null; name: string | null; phone: string | null }[];
 }
 
+/** What a bank sheet uploaded back does to its batch: the preview, and then the result. Problems mean nothing is recorded. */
+export interface BatchResults {
+  paid: number;
+  paidTotal: Money;
+  failed: number;
+  failedTotal: Money;
+  /** Rows without a status, or already recorded with the same result. */
+  unchanged: number;
+  /** `detail` is the bank reference of a paid row, or why a failed one was not paid. */
+  rows: { withdrawalId: string; reference: string; name: string | null; amount: Money; paid: boolean; detail: string }[];
+  /** `row` is the row number in Excel. */
+  problems: { row: number; reference: string | null; message: string }[];
+}
+
 /** A file kept with a batch: its bank file, or a reconciliation file uploaded back. */
 export interface BatchFile {
   id: string;
@@ -277,6 +321,8 @@ export interface FinanceTask {
   ticketId: string | null;
   createdAt: string;
   closedAt: string | null;
+  /** Open cash tasks: the branch that pays it at its own cash desk; null when finance does. */
+  paidAtBranch: string | null;
   /** The finance member who took the task; only they may mark it paid or failed. */
   assignee: Assignee | null;
 }
@@ -302,4 +348,18 @@ export interface WithdrawalRun {
   cashTotal: Money;
   /** Investors with money to withdraw who were left out, how they would have been paid, and why. */
   skipped: { userId: string; userCode: string | null; payoutMethod: WithdrawalPayoutMethod; reason: string }[];
+  /** Paid only once someone other than who made it approves it; no batches before that. Null like {@link id}. */
+  status: WithdrawalRunStatus | null;
+  triggeredByName: string | null;
+  decidedBy: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionReason: string | null;
+}
+
+export type WithdrawalRunStatus = "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+
+export interface WithdrawalRunDetail {
+  run: WithdrawalRun;
+  withdrawals: Withdrawal[];
 }

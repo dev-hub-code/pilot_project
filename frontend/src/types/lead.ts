@@ -25,6 +25,9 @@ export interface Lead {
   lostReason: string | null;
   ownerId: string | null;
   ownerName: string | null;
+  /** The branch working on it; null is Head Office. */
+  branchId: string | null;
+  branchName: string;
   /** The investor account this lead became, if any. */
   userId: string | null;
   won: Money | null;

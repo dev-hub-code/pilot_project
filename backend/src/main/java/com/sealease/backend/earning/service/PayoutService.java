@@ -49,6 +49,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -109,13 +110,11 @@ public class PayoutService {
 	}
 
 	/**
-	 * When a lease taken at {@code now} starts: the next full hour (or now, if exactly on one). With a credit interval
-	 * shorter than an hour, the next step of it instead. Leases start on the hour whatever the interval, so changing it
-	 * never delays a lease; the rent from the start is credited at the next boundary of the interval in force.
+	 * When a lease accepted at {@code now} starts: at once, on the minute it was accepted in (leases run in whole
+	 * minutes). The credit interval does not matter; the rent from the start is credited at the next boundary of it.
 	 */
-	public Instant leaseStartAfter(Instant now) {
-		CreditInterval interval = credits.current();
-		return (interval.minutes() < 60 ? interval : CreditInterval.ofMinutes(60)).nextStepFrom(now);
+	public Instant leaseStart(Instant now) {
+		return now.truncatedTo(ChronoUnit.MINUTES);
 	}
 
 	/** How often rent is credited now, e.g. "every hour". */
@@ -206,7 +205,8 @@ public class PayoutService {
 		if (accrual.isCompleted()) {
 			holdings.mature(accrual.getHoldingId(), now);
 		}
-		return (int) (Duration.between(before, accrual.getCreditedUntil()).toSeconds() / interval.length().toSeconds());
+		// A lease's first credit covers only part of a step, and counts as one.
+		return (int) Math.ceilDiv(Duration.between(before, accrual.getCreditedUntil()).toSeconds(), interval.length().toSeconds());
 	}
 
 	/** Credits the hours from {@code from} to {@code to} in one ledger transaction, and the commission on them. */

@@ -154,7 +154,7 @@ fun OrdersScreen(api: SeaLeaseApi, snackbar: SnackbarHostState, open: (String) -
     }
 }
 
-private data class OrderView(val order: Order, val payments: List<Payment>, val methods: PaymentMethods)
+private data class OrderView(val order: Order, val payments: List<Payment>, val methods: PaymentMethods, val every: String)
 
 /**
  * One order: what it buys, where it is, and how to pay it, as the web's /orders/[id]. Online investors pay through the
@@ -167,7 +167,8 @@ fun OrderScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostState, openI
             val order = async { api.order(id) }
             val payments = async { api.orderPayments(id) }
             val methods = async { api.paymentMethods() }
-            OrderView(order.await(), payments.await(), methods.await())
+            val credit = async { api.rentCredit() }
+            OrderView(order.await(), payments.await(), methods.await(), credit.await()?.label ?: "regularly")
         }
     }
     RefreshOnResume(loader)
@@ -217,7 +218,7 @@ fun OrderScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostState, openI
                 if (order.payable) {
                     Notice(Tone.WARNING, when {
                         awaitingVerification -> "Reserved until ${formatDateTime(order.expiresAt)}"
-                        pending?.officeCash != null -> "Pay at our office by ${formatDateTime(order.expiresAt)}"
+                        pending?.officeCash != null -> "Pay at ${pending.officeCash.branch ?: "our office"} by ${formatDateTime(order.expiresAt)}"
                         else -> "Pay by ${formatDateTime(order.expiresAt)}"
                     })
                 }
@@ -272,7 +273,7 @@ fun OrderScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostState, openI
             }
         }
 
-        item { InvestmentSummary(order) }
+        item { InvestmentSummary(order, view.every) }
 
         if (payments.isNotEmpty()) {
             item { Text("Payment history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
@@ -308,7 +309,7 @@ fun OrderScreen(api: SeaLeaseApi, id: String, snackbar: SnackbarHostState, openI
 
 /** What the order buys and what it pays. */
 @Composable
-private fun InvestmentSummary(order: Order) {
+private fun InvestmentSummary(order: Order, every: String) {
     val monthly = sum(order.items.map { it.monthlyPayout }, order.total.currency)
     val overTerm = sum(order.items.map { it.monthlyPayout * it.tenureMonths }, order.total.currency)
     SectionCard("Your investment") {
@@ -328,7 +329,7 @@ private fun InvestmentSummary(order: Order) {
         Field("You invest", formatMoney(order.total))
         Field("You receive monthly", formatMoney(monthly))
         Field("Paid to you over the term", formatMoney(overTerm))
-        Hint("Fixed for the whole term and paid to your wallet every month, under an agreement in your name.")
+        Hint("Fixed for the whole term and credited to your wallet $every, under an agreement in your name.")
     }
 }
 
@@ -411,12 +412,19 @@ private fun PaySection(
                 Text("Pay in cash", fontWeight = FontWeight.SemiBold)
                 BigFigure("Amount", formatMoney(cash.amount))
                 CopyField("Quote this reference", cash.reference)
-                Text("Office", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(cash.branch ?: "Office", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(cash.address, style = MaterialTheme.typography.bodyMedium)
-                Field("Hours", cash.hours)
+                if (cash.branch == null) Field("Hours", cash.hours)
                 Field("Pay by", formatDateTime(cash.payBy))
-                Hint("Bring the amount in cash and quote the reference. You get a receipt: enter its number below, and your order is confirmed once our finance team records it.")
-                ReceiptForm(api, loader, pending)
+                when (cashStage(pending)) {
+                    CashStage.RECEIVED_AT_BRANCH -> Notice(Tone.SUCCESS, "${pending.cashBranch} received your cash on ${formatDateTime(pending.receiptSubmittedAt)}. " +
+                        "Receipt ${pending.receiptNumber}. Your order is confirmed once Head Office checks it.")
+                    CashStage.BRING_TO_BRANCH -> Hint("Bring exactly this amount in cash and quote the reference. Your branch gives you a receipt, and your order is confirmed once Head Office checks it.")
+                    CashStage.OFFICE -> {
+                        Hint("Bring the amount in cash and quote the reference. You get a receipt: enter its number below, and your order is confirmed once our finance team records it.")
+                        ReceiptForm(api, loader, pending)
+                    }
+                }
             }
             // Once cash at the office is chosen it stays the way to pay (or the order is cancelled).
             if (pending == null) {
@@ -562,6 +570,16 @@ private fun BankAccountOption(a: CompanyBankAccount, selected: Boolean, onSelect
         CopyField("IFSC", a.ifscCode)
         CopyField("UPI ID", a.upiId)
     }
+}
+
+/** Who records an investor's cash: their branch does it itself, the office's receipt number is entered by the investor. */
+internal enum class CashStage { BRING_TO_BRANCH, RECEIVED_AT_BRANCH, OFFICE }
+
+internal fun cashStage(payment: Payment): CashStage = when {
+    payment.cashBranch != null -> CashStage.RECEIVED_AT_BRANCH
+    // Someone who gave the office's receipt number before their branch took over has paid already: never ask for the cash again.
+    payment.officeCash?.branch != null && payment.receiptNumber == null -> CashStage.BRING_TO_BRANCH
+    else -> CashStage.OFFICE
 }
 
 /** Cash at the office: the receipt number the office handed the investor, for finance to confirm. */

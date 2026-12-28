@@ -29,14 +29,14 @@ public class RentCreditSettingsController {
 	}
 
 	@GetMapping("/api/v1/admin/settings/rent-credit")
-	@PreAuthorize("hasAnyAuthority('SYSTEM_SETTINGS_MANAGE', 'PAYOUT_PROCESS', 'FINANCE_VIEW')")
+	@PreAuthorize("hasAuthority('SYSTEM_SETTINGS_MANAGE')")
 	public RentCreditSettingsResponse get() {
 		return settings.get();
 	}
 
 	/** Applies from the next crediting run. */
 	@PutMapping("/api/v1/admin/settings/rent-credit")
-	@PreAuthorize("hasAnyAuthority('SYSTEM_SETTINGS_MANAGE', 'PAYOUT_PROCESS')")
+	@PreAuthorize("hasAuthority('SYSTEM_SETTINGS_MANAGE')")
 	public RentCreditSettingsResponse update(AuthenticatedUser admin, @Valid @RequestBody RentCreditSettingsRequest request) {
 		return settings.update(admin.userId(), request.intervalMinutes());
 	}

@@ -147,6 +147,12 @@
 			<artifactId>jasperreports-fonts</artifactId>
 			<version>${jasperreports.version}</version>
 		</dependency>
+		<!-- Compiles the report templates at run time. Without it JasperReports runs javac, which the production image (a JRE) lacks. -->
+		<dependency>
+			<groupId>net.sf.jasperreports</groupId>
+			<artifactId>jasperreports-jdt</artifactId>
+			<version>${jasperreports.version}</version>
+		</dependency>
 
 		<!-- Observability -->
 		<!-- Phone numbers: per-country validation (mobile or not) and E.164 formatting; the frontend uses libphonenumber-js. -->

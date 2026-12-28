@@ -131,12 +131,19 @@ public class Withdrawal extends BaseEntity {
 	@Column(name = "net_amount", nullable = false, updatable = false, precision = 19, scale = 4)
 	private BigDecimal netAmount;
 
-	/** The reviewer who took the request; only they may make the first decision on it. */
+	/** The reviewer who took the request; only they may forward it for approval. */
 	@Column(name = "review_assignee_id")
 	private UUID reviewAssigneeId;
 
 	@Column(name = "review_assigned_at")
 	private Instant reviewAssignedAt;
+
+	/** Who checked it and forwarded it for approval; they never approve it. */
+	@Column(name = "reviewed_by")
+	private UUID reviewedBy;
+
+	@Column(name = "reviewed_at")
+	private Instant reviewedAt;
 
 	/** Why it is on hold (shown to the investor when {@link #infoRequested}). */
 	@Column(name = "hold_reason", length = 500)
@@ -163,7 +170,28 @@ public class Withdrawal extends BaseEntity {
 	@Column(name = "early_exit_id", updatable = false)
 	private UUID earlyExitId;
 
+	/** The payout run that made it; null for any other withdrawal (and for runs before they needed approval). */
+	@Column(name = "run_id", updatable = false)
+	private UUID runId;
+
+	/**
+	 * The branch that hands over its cash, fixed when it is made; null when Head Office pays it at the office. Changed only
+	 * by {@code CashDeskService.move}.
+	 */
+	@Column(name = "payout_branch_id", updatable = false)
+	private UUID payoutBranchId;
+
 	protected Withdrawal() {
+	}
+
+	/** Sets who hands over the cash, before it is first saved. */
+	public Withdrawal paidAt(UUID branchId) {
+		this.payoutBranchId = isOfficeCash() ? branchId : null;
+		return this;
+	}
+
+	public UUID getPayoutBranchId() {
+		return payoutBranchId;
 	}
 
 	public Withdrawal(String reference, UUID userId, Money amount, String idempotencyKey, EarningsBalance balance,
@@ -216,13 +244,13 @@ public class Withdrawal extends BaseEntity {
 		return w;
 	}
 
-	/** A withdrawal to a bank account made by a withdrawal run: approved by the run, so it goes straight to a batch. */
-	public static Withdrawal scheduled(String reference, UUID userId, Money amount, String idempotencyKey,
+	/** A withdrawal to a bank account made by a withdrawal run: it waits for the run to be approved, with all the others. */
+	public static Withdrawal scheduled(UUID runId, String reference, UUID userId, Money amount, String idempotencyKey,
 			EarningsBalance balance, UUID bankAccountId, String bankHolderName, String bankName, String bankAccountLast4) {
 		Withdrawal w = new Withdrawal(reference, userId, amount, idempotencyKey, balance, bankAccountId,
 				bankHolderName, bankName, bankAccountLast4, 1);
 		w.origin = WithdrawalOrigin.SCHEDULED;
-		w.status = WithdrawalStatus.APPROVED;
+		w.runId = runId;
 		return w;
 	}
 
@@ -309,13 +337,25 @@ public class Withdrawal extends BaseEntity {
 		return before;
 	}
 
-	/** A withdrawal in cash at the office made by a withdrawal run: goes straight to the run's cash batch. */
-	public static Withdrawal scheduledCash(String reference, UUID userId, Money amount, String idempotencyKey,
+	/** A withdrawal in cash at the office made by a withdrawal run: it waits for the run to be approved. */
+	public static Withdrawal scheduledCash(UUID runId, String reference, UUID userId, Money amount, String idempotencyKey,
 			EarningsBalance balance) {
 		Withdrawal w = officeCash(reference, userId, amount, idempotencyKey, balance, 1);
 		w.origin = WithdrawalOrigin.SCHEDULED;
-		w.status = WithdrawalStatus.APPROVED;
+		w.runId = runId;
 		return w;
+	}
+
+	public UUID getRunId() {
+		return runId;
+	}
+
+	/** Decided with its whole payout run, never on its own: refuses anything else while the run waits for approval. */
+	public void requireNotAwaitingRun() {
+		if (origin == WithdrawalOrigin.SCHEDULED && status == WithdrawalStatus.PENDING_APPROVAL) {
+			throw new BusinessException(ErrorCode.CONFLICT, reference + " is part of a payout run: the run is approved or "
+					+ "rejected as a whole");
+		}
 	}
 
 	/** A reviewer takes a submitted (or resumed) request: SUBMITTED → UNDER_REVIEW. */
@@ -326,9 +366,38 @@ public class Withdrawal extends BaseEntity {
 		return before;
 	}
 
-	/** Back from hold to the reviewer who holds it: ON_HOLD → UNDER_REVIEW. */
-	public WithdrawalStatus resume(Instant now) {
+	/** The review is done: UNDER_REVIEW → PENDING_APPROVAL, for someone else to approve. */
+	public WithdrawalStatus forward(UUID reviewerId, Instant now) {
+		WithdrawalStatus before = moveTo(WithdrawalStatus.PENDING_APPROVAL, now);
+		reviewedBy = reviewerId;
+		reviewedAt = now;
+		releaseReview();
+		return before;
+	}
+
+	/** An approver wants it checked again: back to the review queue, where the review and any approval start over. */
+	public WithdrawalStatus sendBack(Instant now) {
+		if (status != WithdrawalStatus.PENDING_APPROVAL) {
+			throw new BusinessException(ErrorCode.CONFLICT, "Only a withdrawal waiting for approval can be sent back; "
+					+ reference + " is " + status);
+		}
 		WithdrawalStatus before = moveTo(WithdrawalStatus.UNDER_REVIEW, now);
+		reviewedBy = null;
+		reviewedAt = null;
+		firstApprovedBy = null;
+		firstApprovedAt = null;
+		return before;
+	}
+
+	/** Whether the review is over, so it is the approvers' to decide, hold or resume. */
+	public boolean isWithApprovers() {
+		return status == WithdrawalStatus.PENDING_APPROVAL || reviewedBy != null || firstApprovedBy != null;
+	}
+
+	/** Back from hold to where it was held: UNDER_REVIEW, or PENDING_APPROVAL once reviewed. */
+	public WithdrawalStatus resume(Instant now) {
+		WithdrawalStatus before = moveTo(isWithApprovers() ? WithdrawalStatus.PENDING_APPROVAL
+				: WithdrawalStatus.UNDER_REVIEW, now);
 		holdReason = null;
 		infoRequested = false;
 		return before;
@@ -343,18 +412,29 @@ public class Withdrawal extends BaseEntity {
 	}
 
 	/**
-	 * Records an approval: APPROVED when it was the last one needed, otherwise PENDING_APPROVAL for a second, different
-	 * approver.
+	 * Records an approval: APPROVED when it was the last one needed, otherwise it stays PENDING_APPROVAL for a second,
+	 * different approver. Never by whoever reviewed it.
 	 *
 	 * @return the status it was in
 	 */
 	public WithdrawalStatus approve(UUID approverId, Instant now) {
+		if (approverId.equals(reviewedBy)) {
+			throw new BusinessException(ErrorCode.FORBIDDEN, "You reviewed " + reference + ": someone else must approve it");
+		}
 		if (wasApprovedBy(approverId)) {
 			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "A second approval must come from someone else");
 		}
-		WithdrawalStatus next = approvals() + 1 >= requiredApprovals ? WithdrawalStatus.APPROVED
-				: WithdrawalStatus.PENDING_APPROVAL;
-		WithdrawalStatus before = moveTo(next, now);
+		if (status != WithdrawalStatus.PENDING_APPROVAL) {
+			throw new BusinessException(ErrorCode.CONFLICT, "Withdrawal " + reference + " is " + status
+					+ " and cannot be approved");
+		}
+		WithdrawalStatus before = status;
+		if (approvals() + 1 >= requiredApprovals) {
+			moveTo(WithdrawalStatus.APPROVED, now);
+		}
+		else {
+			statusChangedAt = now;
+		}
 		if (firstApprovedBy == null) {
 			firstApprovedBy = approverId;
 			firstApprovedAt = now;
@@ -451,6 +531,13 @@ public class Withdrawal extends BaseEntity {
 		return userId.equals(firstApprovedBy) || userId.equals(secondApprovedBy);
 	}
 
+	/** Whoever approved a withdrawal never pays it too: two people see every payment out. */
+	public void requirePayableBy(UUID staffId) {
+		if (wasApprovedBy(staffId)) {
+			throw new BusinessException(ErrorCode.FORBIDDEN, "You approved " + reference + ": someone else must pay it");
+		}
+	}
+
 	/** What is taken from the wallet. */
 	public Money amount() {
 		return Money.of(amount, Currency.getInstance(currency));
@@ -475,6 +562,14 @@ public class Withdrawal extends BaseEntity {
 
 	public Instant getReviewAssignedAt() {
 		return reviewAssignedAt;
+	}
+
+	public UUID getReviewedBy() {
+		return reviewedBy;
+	}
+
+	public Instant getReviewedAt() {
+		return reviewedAt;
 	}
 
 	public String getHoldReason() {

@@ -1,3 +1,4 @@
+import { deniedUnlessHeadOffice } from "@/components/layout/page-access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -5,10 +6,11 @@ import { Card } from "@/components/ui/card";
 import { Cell, DataTable } from "@/components/ui/data-table";
 import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { BatchResultsForm } from "@/features/admin/batch-results-form";
 import {
   BATCH_TONE, PAYOUT_METHOD_LABEL, WITHDRAWAL_KIND_LABEL, WITHDRAWAL_STATUS_LABEL, WITHDRAWAL_TONE, formatPeriod,
 } from "@/features/withdrawals/labels";
-import { Permission, hasPermission } from "@/lib/permissions";
+import { Permission, WITHDRAWAL_FILE_VIEWERS, hasPermission } from "@/lib/permissions";
 import { BackendError } from "@/lib/server/backend-client";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import { isUuid } from "@/lib/server/routes/document-proxy";
@@ -20,6 +22,8 @@ import { formatPhone } from "@/lib/phone";
 export const metadata: Metadata = { title: "Withdrawal file" };
 
 export default async function BatchPage({ params }: PageProps<"/platform/withdrawals/batches/[id]">) {
+  const denied = await deniedUnlessHeadOffice(...WITHDRAWAL_FILE_VIEWERS);
+  if (denied) return denied;
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const session = await requireStaff();
@@ -60,7 +64,7 @@ export default async function BatchPage({ params }: PageProps<"/platform/withdra
         <Card title={cash ? "Hand over at the office" : "Pay from the bank"}
           description={cash
             ? "There is no sheet for cash. When an investor comes to collect, check their ID against the user code, hand over the cash and mark the task collected."
-            : "Pay each row from the bank, then mark each withdrawal paid (or failed) on Finance tasks."}>
+            : "Pay each row from the bank, then upload the sheet with its results below, or mark withdrawals one by one."}>
           <div className="flex flex-wrap items-center gap-4 text-sm">
             {!cash && canProcess && downloadable && (
               <a href={`/platform/withdrawals/batches/${b.id}/file`} className="font-medium text-gold-text hover:underline" download>
@@ -68,11 +72,16 @@ export default async function BatchPage({ params }: PageProps<"/platform/withdra
               </a>
             )}
             {canProcess && (
-              <Link href={`/platform/finance-tasks?view=OPEN&method=${b.payoutMethod}`} className="font-medium text-gold-text hover:underline">
-                Update on Finance tasks →
+              <Link href={`/platform/withdrawals?stage=processing&view=OPEN&method=${b.payoutMethod}`} className="font-medium text-gold-text hover:underline">
+                Mark one by one →
               </Link>
             )}
           </div>
+        </Card>
+      )}
+      {b.status === "SENT" && !cash && !b.period && canProcess && (
+        <Card title="Upload the bank's results" description="Marks the whole batch paid or failed from one sheet.">
+          <BatchResultsForm batchId={b.id} />
         </Card>
       )}
       {b.status === "CLOSED" && (
@@ -90,7 +99,7 @@ export default async function BatchPage({ params }: PageProps<"/platform/withdra
               <tr key={f.id}>
                 <Cell className="text-muted">{formatDateTime(f.createdAt)}</Cell>
                 <Cell className="font-mono text-xs">{f.filename}</Cell>
-                <Cell>{f.kind === "PAYMENT" ? "Bank sheet" : "Uploaded after paying (before uploads were removed)"}</Cell>
+                <Cell>{f.kind === "PAYMENT" ? "Bank sheet" : "Results uploaded"}</Cell>
                 <Cell className="tabular-nums">{f.kind === "PAYMENT" ? "—" : `${f.paidCount ?? 0} / ${f.failedCount ?? 0}`}</Cell>
                 <Cell>
                   {canProcess && (

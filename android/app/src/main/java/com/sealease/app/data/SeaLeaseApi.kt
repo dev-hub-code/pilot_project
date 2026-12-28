@@ -280,7 +280,7 @@ class SeaLeaseApi(private val client: ApiClient) {
 
     suspend fun agreement(holdingId: String): LeaseAgreementDocument = client.get("/api/v1/agreements/${seg(holdingId)}")
 
-    /** Starts the term: returns are credited from the next full hour. */
+    /** Starts the term: returns are credited from then on. */
     suspend fun acceptAgreement(holdingId: String): LeaseAgreement = client.post("/api/v1/agreements/${seg(holdingId)}/accept")
 
     suspend fun agreementPdf(holdingId: String): Pair<String, ByteArray> = client.download("/api/v1/agreements/${seg(holdingId)}/pdf")

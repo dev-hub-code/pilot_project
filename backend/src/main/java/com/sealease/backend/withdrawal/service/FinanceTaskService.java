@@ -1,6 +1,7 @@
 package com.sealease.backend.withdrawal.service;
 
 import com.sealease.backend.audit.AuditAction;
+import com.sealease.backend.branch.service.InvestorCashBranches;
 import com.sealease.backend.common.api.Assignee;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
@@ -79,11 +80,13 @@ public class FinanceTaskService {
 	private final UserAccountService accounts;
 	private final UserProfileService profiles;
 	private final AuditService audit;
+	private final InvestorCashBranches cashBranches;
 	private final Clock clock;
 
 	public FinanceTaskService(WithdrawalRepository withdrawals, WithdrawalBatchRepository batches,
 			PayoutBatchService payouts, BankAccountService bankAccounts, UserAccountService accounts,
-			UserProfileService profiles, AuditService audit, Clock clock) {
+			UserProfileService profiles, AuditService audit, InvestorCashBranches cashBranches, Clock clock) {
+		this.cashBranches = cashBranches;
 		this.withdrawals = withdrawals;
 		this.batches = batches;
 		this.payouts = payouts;
@@ -129,6 +132,7 @@ public class FinanceTaskService {
 			if (withdrawal.getTaskAssigneeId() != null) {
 				throw new BusinessException(ErrorCode.CONFLICT, "Another finance member is already paying this withdrawal");
 			}
+			withdrawal.requirePayableBy(actorId);
 			withdrawal.takeTask(actorId, clock.instant());
 			withdrawals.flush();
 			audit.record(AuditRecord.of(actorId, AuditAction.FINANCE_TASK_ASSIGNED, ENTITY, withdrawalId));
@@ -215,6 +219,7 @@ public class FinanceTaskService {
 					w.isOfficeCash() ? phone.apply(w.getUserId()) : null, w.getBankName(), w.getBankHolderName(),
 					accountNumber, payee == null ? null : payee.routingCode(), MoneyResponse.from(w.net()), w.getStatus(),
 					w.getPayoutReference(), w.getFailureReason(), w.getTicketId(), w.getCreatedAt(), w.getClosedAt(),
+					open && w.getPayoutBranchId() != null ? cashBranches.name(w.getPayoutBranchId()) : null,
 					assignee == null ? null : new Assignee(assignee.id(),
 							(assignee.firstName() + " " + assignee.lastName()).strip(), w.getTaskAssignedAt())));
 		}

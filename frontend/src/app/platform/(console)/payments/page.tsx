@@ -76,8 +76,8 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/platfor
       <PageHeader title="Payments" description={searchOnly
         ? "Find an investor's payments by a whole order number, payment reference, or the investor's ID or email."
         : confirmOnly
-        ? "Check bank payments against the statement and record cash received at the office. Assign a payment to yourself before confirming or rejecting it."
-        : "Check bank payments against the statement, record cash received at the office, and settle refunds. Assign a payment to yourself before confirming or rejecting it."} />
+        ? "Check bank payments against the statement and record cash received at the office. Press Review on a payment to confirm or reject it."
+        : "Check bank payments against the statement, record cash received at the office, and settle refunds. Press Review on a payment to confirm or reject it."} />
       <div className="space-y-3">
         {!searchOnly && (
           // One row: on narrow screens it scrolls sideways rather than wrapping.
@@ -140,7 +140,9 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/platfor
                   <>Investor paid by {DEPOSIT_MODE_LABEL[p.deposit.mode]} · <span className="font-mono">{p.deposit.reference}</span>{" "}
                     into {p.deposit.bankName} {p.deposit.accountNumber}</>
                 ) : p.method === "BANK_TRANSFER" ? "The investor has not sent the transfer details yet."
+                  : p.cashBranch ? <>{p.cashBranch} took the cash · receipt <span className="font-mono">{p.receiptNumber}</span> · by {p.cashReceivedBy}, {formatDateTime(p.receiptSubmittedAt)}</>
                   : p.receiptNumber ? <>Investor paid at the office · receipt <span className="font-mono">{p.receiptNumber}</span></>
+                  : p.officeCash?.branch ? `To pay at ${p.officeCash.branch}. You can confirm it once the branch records the cash.`
                   : "To pay at the office."}
                 </span>
               </p>

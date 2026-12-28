@@ -1,4 +1,4 @@
-import { deniedUnless } from "@/components/layout/page-access";
+import { deniedUnlessHeadOffice } from "@/components/layout/page-access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Cell, DataTable } from "@/components/ui/data-table";
@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { BATCH_TONE, PAYOUT_METHOD_LABEL, WITHDRAWAL_KIND_LABEL, formatPeriod } from "@/features/withdrawals/labels";
-import { Permission, hasPermission } from "@/lib/permissions";
+import { Permission, WITHDRAWAL_FILE_VIEWERS, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { PageResponse } from "@/types/api";
 import type { PayoutBatch } from "@/types/withdrawal";
@@ -18,7 +18,7 @@ import { formatMoney } from "@/utils/money";
 export const metadata: Metadata = { title: "Withdrawal files" };
 
 export default async function BatchesPage({ searchParams }: PageProps<"/platform/withdrawals/batches">) {
-  const denied = await deniedUnless(Permission.WITHDRAWAL_VIEW);
+  const denied = await deniedUnlessHeadOffice(...WITHDRAWAL_FILE_VIEWERS);
   if (denied) return denied;
   const session = await requireStaff();
   const page = Math.max(0, Number.parseInt(String((await searchParams).page ?? "0"), 10) || 0);

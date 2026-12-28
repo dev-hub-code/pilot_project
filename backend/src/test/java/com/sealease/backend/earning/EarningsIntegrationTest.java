@@ -72,12 +72,12 @@ class EarningsIntegrationTest {
 		String orderId = investors.invest(investor, offerings.plan(), 1);
 		UUID holding = jdbc.queryForObject("SELECT id FROM holdings WHERE order_id = ?::uuid", UUID.class, orderId);
 
-		// One rent accrual for the whole lease, starting at the next full hour: nothing is credited until an hour passes.
+		// One rent accrual for the whole lease, starting at once, on the minute: nothing is credited until the hour ends.
 		Map<String, Object> lease = jdbc.queryForMap(
 				"SELECT starts_at, ends_at, monthly_rent, tenure_months FROM rent_accruals WHERE holding_id = ?", holding);
 		Instant start = ((Timestamp) lease.get("starts_at")).toInstant();
-		assertThat(start.getEpochSecond() % 3600).isZero();
-		assertThat(start).isAfterOrEqualTo(Instant.now().truncatedTo(ChronoUnit.HOURS));
+		assertThat(start.getEpochSecond() % 60).isZero();
+		assertThat(start).isBetween(Instant.now().minus(2, ChronoUnit.MINUTES), Instant.now());
 		assertThat(((Timestamp) lease.get("ends_at")).toInstant()).isEqualTo(start.atZone(ZoneOffset.UTC).plusMonths(12).toInstant());
 		assertThat((BigDecimal) lease.get("monthly_rent")).isEqualByComparingTo("1000");
 		assertThat(payouts.creditDue()).isZero();

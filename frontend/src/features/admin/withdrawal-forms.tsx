@@ -8,7 +8,7 @@ import { TextField } from "@/components/ui/text-field";
 import type { FormState } from "@/validators/form-state";
 import {
   resolveFailedAction, saveWithdrawalSettingsAction, setReferralModeAction,
-  updateFinanceTaskAction, withdrawalDecisionAction,
+  updateFinanceTaskAction, forwardWithdrawalAction, withdrawalDecisionAction,
 } from "./withdrawal-actions";
 import { TextArea } from "@/components/ui/text-area";
 import type { WithdrawalSettings } from "@/types/withdrawal";
@@ -16,18 +16,23 @@ import type { WithdrawalSettings } from "@/types/withdrawal";
 
 
 /** How a failed bank payment was settled: paid by hand, or returned to the investor's balance. */
-export function ResolveFailedForm({ withdrawalId, amount }: { withdrawalId: string; amount: string }) {
+export function ResolveFailedForm({ withdrawalId, amount, mayPay }: {
+  withdrawalId: string;
+  amount: string;
+  /** False for whoever approved it: they may only return it. */
+  mayPay: boolean;
+}) {
   const [state, action] = useActionState<FormState, FormData>(resolveFailedAction.bind(null, withdrawalId), {});
-  const [outcome, setOutcome] = useState<"PAID" | "RETURNED">("PAID");
+  const [outcome, setOutcome] = useState<"PAID" | "RETURNED">(mayPay ? "PAID" : "RETURNED");
   return (
     <form action={action} className="space-y-4" noValidate>
       <FormFeedback state={state} />
       <fieldset className="space-y-2 text-sm">
         <legend className="sr-only">Outcome</legend>
-        <label className="flex items-start gap-2">
+        {mayPay ? <label className="flex items-start gap-2">
           <input type="radio" name="outcome" value="PAID" checked={outcome === "PAID"} onChange={() => setOutcome("PAID")} className="mt-1" />
           <span>Paid by hand <span className="block text-xs text-muted">The bank payment has now been made.</span></span>
-        </label>
+        </label> : <p className="text-xs text-muted">You approved it, so someone else must record it as paid.</p>}
         <label className="flex items-start gap-2">
           <input type="radio" name="outcome" value="RETURNED" checked={outcome === "RETURNED"} onChange={() => setOutcome("RETURNED")} className="mt-1" />
           <span>Return to balance <span className="block text-xs text-muted">It is paid with next month&apos;s withdrawal.</span></span>
@@ -63,25 +68,28 @@ export function ReferralModeAdminForm({ userId, mode }: { userId: string; mode: 
  * Finance's update of an open task: paid (with the bank reference, or the receipt for cash collected at the office),
  * or - behind a toggle - failed with the reason.
  */
-export function FinanceTaskForm({ withdrawalId, reference, amount, cash }: {
+export function FinanceTaskForm({ withdrawalId, reference, amount, cash, paidAtBranch }: {
   withdrawalId: string;
   reference: string;
   amount: string;
   cash: boolean;
+  /** The branch that pays it at its own cash desk: finance can then only record that it was not collected. */
+  paidAtBranch: string | null;
 }) {
   const [paidState, paid] = useActionState<FormState, FormData>(updateFinanceTaskAction.bind(null, withdrawalId, "PAID"), {});
   const [failedState, failed] = useActionState<FormState, FormData>(updateFinanceTaskAction.bind(null, withdrawalId, "FAILED"), {});
   return (
     <div className="min-w-64 space-y-2">
-      <form action={paid} className="space-y-2" noValidate>
+      {paidAtBranch ? <p className="text-sm text-muted">{paidAtBranch} pays this at its cash desk.</p> : <form action={paid} className="space-y-2" noValidate>
         <FormFeedback state={paidState} />
-        <TextField label={cash ? "Receipt number (optional)" : "Bank reference / UTR (optional)"} name="reference"
+        {!cash && <input type="hidden" name="bank" value="true" />}
+        <TextField label={cash ? "Receipt number (optional)" : "Bank reference (UTR)"} name="reference"
           autoComplete="off" error={paidState.fieldErrors?.reference} />
         <SubmitButton confirm={cash ? `Record that the investor collected ${amount} in cash for ${reference}?`
           : `Record that ${amount} for ${reference} has been paid into the investor's account?`}>
           {cash ? "Collected" : "Paid"}
         </SubmitButton>
-      </form>
+      </form>}
       <details>
         <summary className="cursor-pointer text-xs text-muted">{cash ? "Not collected…" : "Bank could not pay it…"}</summary>
         <form action={failed} className="mt-2 space-y-2" noValidate>
@@ -117,10 +125,24 @@ export function WithdrawalSettingsForm({ settings }: { settings: WithdrawalSetti
   );
 }
 
+/** The end of a review: forward it for approval, telling the approver anything worth knowing. */
+export function ForwardWithdrawalForm({ withdrawalId }: { withdrawalId: string }) {
+  const [state, action] = useActionState<FormState, FormData>(forwardWithdrawalAction.bind(null, withdrawalId), {});
+  return (
+    <form action={action} className="space-y-3" noValidate>
+      <FormFeedback state={state} />
+      <TextArea label="Note to the approver (optional)" name="note" rows={2} maxLength={1000} defaultValue={state.values?.note}
+        error={state.fieldErrors?.note} />
+      <p className="text-xs text-muted">Anything unusual, or why it should be rejected. The investor does not see it.</p>
+      <SubmitButton>Forward for approval</SubmitButton>
+    </form>
+  );
+}
+
 /** A decision that needs a reason (reject, hold, ask for information) or an internal note. */
 export function WithdrawalDecisionForm({ withdrawalId, step, label, field, button, confirm, variant = "secondary" }: {
   withdrawalId: string;
-  step: "reject" | "hold" | "request-info" | "notes";
+  step: "reject" | "hold" | "request-info" | "send-back" | "notes";
   label: string;
   field: string;
   button: string;

@@ -71,6 +71,18 @@ class FinanceScopeIntegrationTest {
 	}
 
 	@Test
+	void withdrawalFilesAreForThoseWhoApprovePayOrAccountForWithdrawals() throws Exception {
+		for (String role : new String[] { "HO_FINANCE_MANAGER", "HO_FINANCE_EXECUTIVE", "HO_ACCOUNTS_EXECUTIVE", "HO_AUDITOR" }) {
+			fetch(api.staff(role), "/api/v1/admin/withdrawal-batches").andExpect(status().isOk());
+		}
+		for (String role : new String[] { "HO_WITHDRAWAL_EXECUTIVE", "HO_SUPPORT_EXECUTIVE", "HO_OPERATIONS_MANAGER" }) {
+			Account viewer = api.staff(role);
+			fetch(viewer, "/api/v1/admin/withdrawals").andExpect(status().isOk());
+			fetch(viewer, "/api/v1/admin/withdrawal-batches").andExpect(status().isForbidden());
+		}
+	}
+
+	@Test
 	void financeHandlesOnlyTheTicketsSupportHandsItAfterTakingThem() throws Exception {
 		Account support = api.staff("SUPPORT");
 		Account investor = api.register();
@@ -153,8 +165,10 @@ class FinanceScopeIntegrationTest {
 			.andExpect(status().isCreated());
 		mvc.perform(post("/api/v1/admin/withdrawal-runs").param("kind", "RENT").header(HttpHeaders.AUTHORIZATION, finance.bearer()))
 			.andExpect(status().isForbidden());
-		mvc.perform(post("/api/v1/admin/withdrawal-runs").param("kind", "RENT").header(HttpHeaders.AUTHORIZATION, api.admin().bearer()))
-			.andExpect(status().isCreated());
+		String run = mvc.perform(post("/api/v1/admin/withdrawal-runs").param("kind", "RENT")
+				.header(HttpHeaders.AUTHORIZATION, api.admin().bearer()))
+			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		api.approveRun(run);
 		String task = jdbc.queryForObject("SELECT id::text FROM withdrawals WHERE user_id = ?::uuid", String.class, investor.id());
 
 		mvc.perform(get("/api/v1/admin/finance-tasks").param("size", "200")

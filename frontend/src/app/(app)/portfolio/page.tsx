@@ -100,8 +100,8 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         <div role="status" className="flex items-start gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
           <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
           <p className="text-sm leading-relaxed">
-            Agreement {acceptedAgreement.agreementNumber} accepted. Your term starts at the next full hour, and returns are
-            credited to your wallet {credit} from then on. You can download the agreement from the investment below.
+            Agreement {acceptedAgreement.agreementNumber} accepted. Your term has started, and returns are
+            credited to your wallet {credit} from now on. You can download the agreement from the investment below.
           </p>
         </div>
       )}
@@ -144,7 +144,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
       )}
 
       <p className="text-xs leading-relaxed text-muted">
-        Once your payment is confirmed, your investment agreement is issued. When you accept the agreement, the term starts at the next full hour and returns are credited to your wallet {credit} from then on. See{" "}
+        Once your payment is confirmed, your investment agreement is issued. When you accept the agreement, the term starts at once and returns are credited to your wallet {credit} from then on. See{" "}
         <Link href="/earnings" className="underline underline-offset-2 hover:text-foreground">Earnings</Link> for each term&apos;s returns.
       </p>
     </div>

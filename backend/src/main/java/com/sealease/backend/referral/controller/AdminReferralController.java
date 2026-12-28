@@ -1,5 +1,6 @@
 package com.sealease.backend.referral.controller;
 
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.common.api.PageResponse;
 import com.sealease.backend.referral.dto.AdminDownline;
 import com.sealease.backend.referral.dto.AdminReferralView;
@@ -31,12 +32,14 @@ import java.util.UUID;
 @RestController
 public class AdminReferralController {
 
+	private final BranchAccess access;
 	private final ReferralService referrals;
 	private final ReferralRateService rates;
 	private final ReferralEarningService earnings;
 
 	public AdminReferralController(ReferralService referrals, ReferralRateService rates,
-			ReferralEarningService earnings) {
+			ReferralEarningService earnings, BranchAccess access) {
+		this.access = access;
 		this.referrals = referrals;
 		this.rates = rates;
 		this.earnings = earnings;
@@ -71,14 +74,16 @@ public class AdminReferralController {
 
 	@GetMapping("/api/v1/admin/users/{userId}/referrals")
 	@PreAuthorize("hasAuthority('USER_VIEW')")
-	public AdminReferralView user(@PathVariable UUID userId) {
+	public AdminReferralView user(AuthenticatedUser viewer, @PathVariable UUID userId) {
+		access.requireHeadOffice(viewer); // Names people of any branch.
 		return referrals.adminView(userId);
 	}
 
 	/** The investor's whole downline: shown with the user, and arranged by super administrators. */
 	@GetMapping("/api/v1/admin/users/{userId}/downline")
 	@PreAuthorize("hasAnyAuthority('USER_VIEW', 'REFERRAL_TREE_MANAGE')")
-	public AdminDownline downline(@PathVariable UUID userId) {
+	public AdminDownline downline(AuthenticatedUser viewer, @PathVariable UUID userId) {
+		access.requireHeadOffice(viewer);
 		return referrals.adminDownline(userId);
 	}
 

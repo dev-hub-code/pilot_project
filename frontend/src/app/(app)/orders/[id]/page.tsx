@@ -20,6 +20,7 @@ import { DEPOSIT_MODE_LABEL, DEPOSIT_REFERENCE_LABEL, METHOD_LABEL, ORDER_STATUS
 import { BackendError } from "@/lib/server/backend-client";
 import { authFetch } from "@/lib/server/auth/session";
 import { isDemoAccount } from "@/lib/server/demo";
+import { creditLabel, getRentCredit } from "@/lib/server/rent-credit";
 import { isUuid } from "@/lib/server/routes/document-proxy";
 import type { Money } from "@/types/plan";
 import type { Order, OrderItem, Payment, PaymentMethod, PaymentMethods } from "@/types/order";
@@ -48,6 +49,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
     if (error instanceof BackendError && error.status === 404) notFound();
     throw error;
   }
+  const credit = creditLabel(await getRentCredit());
   const pending = payments.find((p) => p.status === "PENDING");
   const awaitingVerification = pending?.deposit != null || pending?.receiptNumber != null;
   const rejected = payments.find((p) => p.method === "BANK_TRANSFER" && p.status === "FAILED" && p.deposit);
@@ -102,7 +104,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
               <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-800 dark:text-amber-200">
                 <Clock aria-hidden="true" className="size-3.5" />
                 {awaitingVerification ? `Reserved until ${formatDateTime(order.expiresAt)}`
-                  : pending?.officeCash ? `Pay at our office by ${formatDateTime(order.expiresAt)}`
+                  : pending?.officeCash ? `Pay at ${pending.officeCash.branch ?? "our office"} by ${formatDateTime(order.expiresAt)}`
                     : `Pay by ${formatDateTime(order.expiresAt)}`}
               </p>
             )}
@@ -160,7 +162,7 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
               </dl>
               <p className="flex items-start gap-2 text-xs text-muted">
                 <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                Fixed for the whole term and paid to your wallet every month, under an agreement in your name.
+                Fixed for the whole term and credited to your wallet {credit}, under an agreement in your name.
               </p>
             </div>
           </Card>
@@ -321,16 +323,28 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
                         <dd className="font-display text-xl font-semibold tabular-nums">{formatMoney(pending.officeCash.amount)}</dd></div>
                       <div><dt className="text-xs text-muted uppercase tracking-[0.08em]">Quote this reference</dt>
                         <dd className="font-mono text-base">{pending.officeCash.reference}</dd></div>
-                      <div><dt className="text-xs text-muted uppercase tracking-[0.08em]">Office</dt>
+                      <div><dt className="text-xs text-muted uppercase tracking-[0.08em]">{pending.officeCash.branch ?? "Office"}</dt>
                         <dd className="whitespace-pre-line">{pending.officeCash.address}</dd></div>
-                      <div><dt className="text-xs text-muted uppercase tracking-[0.08em]">Hours</dt><dd>{pending.officeCash.hours}</dd></div>
+                      {!pending.officeCash.branch && <div><dt className="text-xs text-muted uppercase tracking-[0.08em]">Hours</dt><dd>{pending.officeCash.hours}</dd></div>}
                       <div><dt className="text-xs text-muted uppercase tracking-[0.08em]">Pay by</dt><dd>{formatDateTime(pending.officeCash.payBy)}</dd></div>
                     </dl>
-                    <p className="text-xs text-muted">
-                      Bring the amount in cash and quote the reference. You get a receipt: enter its number below, and your
-                      order is confirmed once our finance team records it.
-                    </p>
-                    <ReceiptForm key={pending.id} orderId={order.id} payment={pending} />
+                    {pending.cashBranch ? (
+                      <p role="status" className="rounded-xl bg-emerald-500/10 p-3">
+                        {pending.cashBranch} received your cash on {formatDateTime(pending.receiptSubmittedAt)}. Receipt{" "}
+                        <span className="font-mono">{pending.receiptNumber}</span>. Your order is confirmed once Head Office checks it.
+                      </p>
+                    ) : pending.officeCash.branch ? (
+                      <p className="text-xs text-muted">
+                        Bring exactly this amount in cash and quote the reference. Your branch gives you a receipt, and your order
+                        is confirmed once Head Office checks it.
+                      </p>
+                    ) : <>
+                      <p className="text-xs text-muted">
+                        Bring the amount in cash and quote the reference. You get a receipt: enter its number below, and your
+                        order is confirmed once our finance team records it.
+                      </p>
+                      <ReceiptForm key={pending.id} orderId={order.id} payment={pending} />
+                    </>}
                   </div>
                 )}
                 {/* Once cash at the office is chosen it stays the way to pay (or the order is cancelled). */}
