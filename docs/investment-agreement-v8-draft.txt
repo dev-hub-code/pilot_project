@@ -71,14 +71,12 @@ The Company and the Investor are hereinafter individually referred to as a "Part
 
 4.2 The applicable return structure shall be as follows:
 
-| Particulars | Details |
-  ---------------------
-| Investment Amount | {{investmentAmount}} |
-| Investment Plan | {{planTitle}} |
-| Annual Return Rate | {{annualReturnsPercent}} |
-| Monthly Return Amount | {{monthlyReturns}} |
-| Investment Tenure | {{tenureMonths}} months |
-| Total Scheduled Returns | {{totalReturns}} |
+- Investment Amount: {{investmentAmount}}
+- Investment Plan: {{planTitle}}
+- Annual Return Rate: {{annualReturnsPercent}}
+- Monthly Return Amount: {{monthlyReturns}}
+- Investment Tenure: {{tenureMonths}} months
+- Total Scheduled Returns: {{totalReturns}}
 
 4.3 Returns shall be calculated in accordance with the applicable investment plan and its disclosed calculation methodology.
 
