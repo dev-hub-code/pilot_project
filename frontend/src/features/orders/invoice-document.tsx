@@ -5,6 +5,8 @@ import { EmailText } from "@/components/ui/email-text";
 
 /** The invoice as a printable document (print styles strip the surrounding app chrome). */
 export function InvoiceDocument({ invoice }: { invoice: Invoice }) {
+  // A demo account's: nothing was paid. Its number starts INV-D, a real one INV- and the year.
+  const demonstration = invoice.invoiceNumber.startsWith("INV-D");
   return (
     <article className="mx-auto max-w-3xl space-y-10 rounded-xl border border-border bg-surface p-8 sm:p-12 print:max-w-none print:border-0 print:p-0">
       <header className="flex flex-wrap items-start justify-between gap-6">
@@ -57,7 +59,7 @@ export function InvoiceDocument({ invoice }: { invoice: Invoice }) {
         </tbody>
         <tfoot>
           <tr className="border-t border-foreground/80">
-            <th scope="row" colSpan={2} className="pt-4 text-right font-medium">Total paid</th>
+            <th scope="row" colSpan={2} className="pt-4 text-right font-medium">{demonstration ? "Total" : "Total paid"}</th>
             <td className="pt-4 text-right font-display text-xl font-semibold tabular-nums">{formatMoney(invoice.total)}</td>
           </tr>
         </tfoot>

@@ -697,7 +697,10 @@ data class Invoice(
     val lines: List<InvoiceLine> = emptyList(),
     val total: Money,
     val notes: String? = null,
-)
+) {
+    /** A demo account's: nothing was paid. Its number starts INV-D, a real one INV- and the year. */
+    val demonstration: Boolean get() = invoiceNumber.startsWith("INV-D")
+}
 
 // ---------- Agreements (frontend types/agreement.ts) ----------
 
