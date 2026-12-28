@@ -2,6 +2,7 @@ package com.sealease.backend.reporting.catalog;
 
 /** The groups reports are listed under, in this order. */
 public enum ReportCategory {
+	BRANCH("Branch reports"),
 	FINANCIAL("Financial reports"),
 	INVESTMENT("Investment reports"),
 	INVESTOR("Investor reports"),

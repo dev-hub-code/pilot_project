@@ -10,6 +10,9 @@ import { depositSchema, idempotencyKeySchema, payFromBalanceSchema, receiptSchem
 
 const id = (value: string) => encodeURIComponent(value);
 
+/** The backend waits up to 15 seconds for the payment gateway: wait a little longer than it does. */
+const gatewayTimeout = () => AbortSignal.timeout(20_000);
+
 // --------------------------------------------------------------------------------- buying
 
 /**
@@ -52,7 +55,9 @@ export async function cancelOrderAction(orderId: string): Promise<FormState> {
 export async function startPaymentAction(orderId: string, method: PaymentMethod, idempotencyKey: string): Promise<FormState> {
   if (!idempotencyKeySchema.safeParse(idempotencyKey).success) return { error: "Reload the page and try again." };
   try {
-    await authFetch<Payment>(`/api/v1/orders/${id(orderId)}/payments`, { method: "POST", json: { method }, idempotencyKey });
+    await authFetch<Payment>(`/api/v1/orders/${id(orderId)}/payments`, {
+      method: "POST", json: { method }, idempotencyKey, signal: gatewayTimeout(),
+    });
   } catch (error) {
     return failureState(error);
   }
@@ -89,7 +94,7 @@ export async function verifyCheckoutAction(orderId: string, paymentId: string, r
   gatewayOrderId: string; gatewayPaymentId: string; signature: string;
 }): Promise<FormState> {
   try {
-    await authFetch<Payment>(`/api/v1/payments/${id(paymentId)}/checkout`, { method: "POST", json: result });
+    await authFetch<Payment>(`/api/v1/payments/${id(paymentId)}/checkout`, { method: "POST", json: result, signal: gatewayTimeout() });
   } catch (error) {
     return failureState(error);
   }

@@ -34,3 +34,6 @@ INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r, permissions p
 WHERE r.name = 'VERIFICATION' AND p.code IN ('BANK_ACCOUNT_VERIFY', 'KYC_REVIEW', 'USER_VIEW');
 
+
+-- The department job roles are retired; tests still use them as bundles of permissions.
+UPDATE roles SET retired = FALSE;

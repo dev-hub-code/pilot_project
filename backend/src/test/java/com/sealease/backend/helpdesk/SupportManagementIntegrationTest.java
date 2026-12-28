@@ -140,7 +140,8 @@ class SupportManagementIntegrationTest {
 		staffReply(id, "Could you share the bank reference?").andExpect(status().isOk());
 		context(agent, id).andExpect(jsonPath("$.sla.paused").value(true))
 			.andExpect(jsonPath("$.sla.firstResponse.state").value("MET"));
-		jdbc.update("UPDATE support_tickets SET sla_paused_at = sla_paused_at - interval '2 days' WHERE id = ?::uuid", id);
+		// A whole week, so the pause covers business hours on whatever day and at whatever time the test runs.
+		jdbc.update("UPDATE support_tickets SET sla_paused_at = sla_paused_at - interval '7 days' WHERE id = ?::uuid", id);
 		String dueBefore = jdbc.queryForObject("SELECT resolution_due_at::text FROM support_tickets WHERE id = ?::uuid", String.class, id);
 
 		// The customer answers: the clock restarts with the target moved out, and a next response is owed.
@@ -383,12 +384,12 @@ class SupportManagementIntegrationTest {
 		mvc.perform(get("/api/v1/admin/support/config/calendar").header(HttpHeaders.AUTHORIZATION, admin.bearer()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.hours.length()").value(5));
 
-		// Only the super admin and the support and BI job roles hold the support management permissions.
+		// Only the super admin, the operations manager and the retired support and BI roles hold the support management permissions.
 		assertThat(jdbc.queryForList("""
 				SELECT DISTINCT r.name FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
 				JOIN roles r ON r.id = rp.role_id
 				WHERE p.code IN ('SUPPORT_CONFIG_MANAGE', 'KNOWLEDGE_BASE_MANAGE', 'SUPPORT_ANALYTICS_VIEW')""", String.class))
-			.containsExactlyInAnyOrder("SUPER_ADMIN", "SUPPORT_MANAGER", "SENIOR_SUPPORT_EXECUTIVE", "BI_MANAGER");
+			.containsExactlyInAnyOrder("SUPER_ADMIN", "HO_OPERATIONS_MANAGER", "SUPPORT_MANAGER", "SENIOR_SUPPORT_EXECUTIVE", "BI_MANAGER");
 	}
 
 	// ------------------------------------------------------------------------------------------------ helpers

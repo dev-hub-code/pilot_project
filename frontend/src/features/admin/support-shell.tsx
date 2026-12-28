@@ -14,7 +14,7 @@ const TABS = [
   { key: "knowledge-base", label: "Knowledge base", href: "/platform/support/knowledge-base",
     requires: [P.KNOWLEDGE_BASE_MANAGE, P.SYSTEM_SETTINGS_MANAGE, P.SUPPORT_TICKET_VIEW, P.FINANCE_TICKET_HANDLE] },
   { key: "settings", label: "Settings", href: "/platform/support/settings",
-    requires: [P.SUPPORT_CONFIG_MANAGE, P.SYSTEM_SETTINGS_MANAGE, P.SUPPORT_TICKET_VIEW] },
+    requires: [P.SUPPORT_CONFIG_MANAGE, P.SYSTEM_SETTINGS_MANAGE] },
 ] as const;
 
 export type SupportTab = (typeof TABS)[number]["key"];

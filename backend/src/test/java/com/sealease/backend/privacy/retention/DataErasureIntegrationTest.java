@@ -137,6 +137,11 @@ class DataErasureIntegrationTest {
 		UUID product = new OfferingFixtures(mvc, api.admin()).plan();
 		String order = investors.invest(investor, product, OfferingFixtures.LOT);
 		UUID request = askForDeletion(investor);
+		jdbc.update("INSERT INTO investor_notes (user_id, author_id, body, created_at) VALUES (?, ?, 'Prefers calls', now())",
+				investor.id(), investor.id());
+		jdbc.update("""
+				INSERT INTO investor_follow_ups (user_id, subject, due_on, created_by, created_at)
+				VALUES (?, 'Call', current_date, ?, now())""", investor.id(), investor.id());
 
 		// A running investment holds the account open.
 		complete(request).andExpect(status().is4xxClientError()).andExpect(jsonPath("$.message").value(containsString("running investment")));
@@ -159,6 +164,8 @@ class DataErasureIntegrationTest {
 			.containsOnlyNulls();
 		assertThat(count("auth_sessions", "user_id", investor.id())).isZero();
 		assertThat(count("notifications", "user_id", investor.id())).isZero();
+		assertThat(count("investor_notes", "user_id", investor.id())).isZero();
+		assertThat(count("investor_follow_ups", "user_id", investor.id())).isZero();
 		assertThat(buyer(investor.id())).as("invoices are kept for longer").isEqualTo(investor.email());
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM stored_documents WHERE owner_user_id = ?", Integer.class, investor.id()))
 			.as("the bank proof is kept for longer").isPositive();

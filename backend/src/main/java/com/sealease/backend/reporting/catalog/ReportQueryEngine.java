@@ -24,7 +24,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
+import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
@@ -57,16 +59,25 @@ public class ReportQueryEngine {
 
 	/** One page, with the row count and the totals over every matching row. */
 	public ReportResult page(ReportDefinition report, ReportQuery query, Predicate<String> viewerHas) {
-		return run(report, query, viewerHas, false);
+		return page(report, query, null, viewerHas);
+	}
+
+	/** @param branches only rows of these branches, none of them when empty; null for every branch */
+	public ReportResult page(ReportDefinition report, ReportQuery query, Set<UUID> branches, Predicate<String> viewerHas) {
+		return run(report, query, branches, viewerHas, false);
 	}
 
 	/** Every matching row (for exports), refused beyond {@link #MAX_EXPORT_ROWS}. */
 	public ReportResult all(ReportDefinition report, ReportQuery query, Predicate<String> viewerHas) {
-		return run(report, query, viewerHas, true);
+		return all(report, query, null, viewerHas);
 	}
 
-	private ReportResult run(ReportDefinition report, ReportQuery query, Predicate<String> viewerHas, boolean everything) {
-		Built built = build(report, query, viewerHas);
+	public ReportResult all(ReportDefinition report, ReportQuery query, Set<UUID> branches, Predicate<String> viewerHas) {
+		return run(report, query, branches, viewerHas, true);
+	}
+
+	private ReportResult run(ReportDefinition report, ReportQuery query, Set<UUID> branches, Predicate<String> viewerHas, boolean everything) {
+		Built built = build(report, query, branches, viewerHas);
 		return readOnly.execute(status -> {
 			jdbc.getJdbcTemplate().execute("SET LOCAL statement_timeout = '20s'");
 			long count = count(report, built);
@@ -144,10 +155,10 @@ public class ReportQueryEngine {
 	}
 
 	Built buildForTest(ReportDefinition report, ReportQuery query, Predicate<String> viewerHas) {
-		return build(report, query, viewerHas);
+		return build(report, query, null, viewerHas);
 	}
 
-	private Built build(ReportDefinition report, ReportQuery query, Predicate<String> viewerHas) {
+	private Built build(ReportDefinition report, ReportQuery query, Set<UUID> branches, Predicate<String> viewerHas) {
 		ZoneId zone = display.zone();
 		MapSqlParameterSource params = new MapSqlParameterSource();
 		Instant periodFrom = query.from() == null ? BEGINNING : query.from().atStartOfDay(zone).toInstant();
@@ -158,6 +169,15 @@ public class ReportQueryEngine {
 		List<String> conditions = new ArrayList<>();
 		if (report.where() != null) {
 			conditions.add("(" + report.where() + ")");
+		}
+		if (branches != null) {
+			if (!report.byBranch()) {
+				throw new BusinessException(ErrorCode.VALIDATION_FAILED, "This report is not kept by branch");
+			}
+			// None of them: IN () is not SQL.
+			conditions.add(branches.isEmpty() ? "FALSE" : report.branchSql().stream().map(sql -> sql + " IN (:branches)")
+				.collect(java.util.stream.Collectors.joining(" OR ", "(", ")")));
+			params.addValue("branches", branches);
 		}
 		if (report.dateSql() != null && query.from() != null) {
 			if (report.dateIsDay()) {

@@ -2,6 +2,7 @@ package com.sealease.backend.role.service;
 
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
+import com.sealease.backend.branch.service.StaffBranchService;
 import com.sealease.backend.permission.PermissionCode;
 import com.sealease.backend.permission.entity.Permission;
 import com.sealease.backend.role.dto.CreateStaffRequest;
@@ -30,13 +31,15 @@ public class StaffAccountService {
 	private final UserAccountService accounts;
 	private final UserRoleService userRoles;
 	private final RoleRepository roles;
+	private final StaffBranchService staffBranches;
 	private final ApplicationEventPublisher events;
 
 	public StaffAccountService(UserAccountService accounts, UserRoleService userRoles, RoleRepository roles,
-			ApplicationEventPublisher events) {
+			StaffBranchService staffBranches, ApplicationEventPublisher events) {
 		this.accounts = accounts;
 		this.userRoles = userRoles;
 		this.roles = roles;
+		this.staffBranches = staffBranches;
 		this.events = events;
 	}
 
@@ -58,6 +61,8 @@ public class StaffAccountService {
 		if (granted.permissions().stream().noneMatch(PermissionCode::isAdministrative)) {
 			throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Give the employee at least one employee role");
 		}
+		staffBranches.replace(actorId, issued.account().id(), request.branches());
+		staffBranches.setManager(actorId, issued.account().id(), request.managerId());
 		return view(issued, granted);
 	}
 

@@ -2,18 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
+import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toneFor } from "@/components/ui/status-tones";
 import { ACCOUNT_STATUSES, ACCOUNT_STATUS_LABEL } from "@/features/admin/account-status";
+import { oldRoleHolders, withoutBranch } from "@/features/admin/old-roles";
+import { roleName } from "@/features/admin/role-labels";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { StaffMember } from "@/types/admin-portal";
 import type { PageResponse } from "@/types/api";
+import type { Role } from "@/types/auth";
 import type { AdminUserSummary } from "@/types/user";
-import { formatDate, humanize } from "@/utils/format";
-import { Building2, Clock, Search, ShieldCheck, UserPlus, X } from "lucide-react";
+import { formatDate } from "@/utils/format";
+import { Building2, Clock, MapPin, Search, ShieldCheck, UserPlus, X } from "lucide-react";
 
 export const metadata: Metadata = { title: "Staff" };
 
@@ -39,10 +43,13 @@ export default async function StaffPage({ searchParams }: PageProps<"/platform/s
   const page = Math.max(0, Number.parseInt(String(params.page ?? "0"), 10) || 0);
   const query = new URLSearchParams({ page: String(page), size: "25" });
   for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
-  const [staff, details] = await Promise.all([
+  const [staff, details, roles] = await Promise.all([
     authFetch<PageResponse<AdminUserSummary>>(`/api/v1/admin/staff/search?${query}`),
     authFetch<StaffMember[]>("/api/v1/admin/staff"),
+    can(Permission.ROLE_VIEW) ? authFetch<PageResponse<Role>>("/api/v1/admin/roles?size=100").then((r) => r.content) : [],
   ]);
+  const old = oldRoleHolders(details, roles).length;
+  const unplaced = withoutBranch(details, roles).length;
   const detail = new Map(details.map((d) => [d.id, d]));
 
   const filtered = Boolean(filters.q || filters.status);
@@ -57,8 +64,15 @@ export default async function StaffPage({ searchParams }: PageProps<"/platform/s
   return (
     <div className="space-y-6">
       <PageHeader title="Staff"
-        description={`Employees, their roles and their departments · ${staff.totalElements.toLocaleString("en-IN")} ${staff.totalElements === 1 ? "employee" : "employees"}${filtered ? " match" : ""}.`}
+        description={`Employees, their roles, departments and branches · ${staff.totalElements.toLocaleString("en-IN")} ${staff.totalElements === 1 ? "employee" : "employees"}${filtered ? " match" : ""}.`}
         actions={newEmployee} />
+
+      {old + unplaced > 0 && (
+        <Notice tone="warning">
+          {[old > 0 && `${old} on an old role`, unplaced > 0 && `${unplaced} at no branch`].filter(Boolean).join(", ")}.{" "}
+          <Link href="/platform/staff/old-roles" className="font-medium underline">See who, and what to give them</Link>
+        </Notice>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Filter by status" className="inline-flex flex-wrap gap-1 rounded-xl border border-border bg-surface p-1 text-sm shadow-sm">
@@ -106,11 +120,11 @@ export default async function StaffPage({ searchParams }: PageProps<"/platform/s
                       <span className="font-mono text-xs text-muted">{s.userCode}</span>
                     </p>
                     <p className="truncate text-xs text-muted">{s.email}</p>
-                    {(d?.roles.length || d?.departments.length) ? (
+                    {d ? (
                       <p className="mt-1.5 flex flex-wrap gap-1.5">
                         {d.roles.map((role) => (
                           <span key={role} className="inline-flex items-center gap-1 rounded-full bg-gold/10 px-2 py-0.5 text-[11px] font-medium text-gold-text">
-                            <ShieldCheck aria-hidden="true" className="size-3" /> {humanize(role)}
+                            <ShieldCheck aria-hidden="true" className="size-3" /> {roleName(role)}
                           </span>
                         ))}
                         {d.departments.map((dep) => (
@@ -118,6 +132,16 @@ export default async function StaffPage({ searchParams }: PageProps<"/platform/s
                             <Building2 aria-hidden="true" className="size-3" /> {dep.name}
                           </span>
                         ))}
+                        {d.branches.map((b) => (
+                          <span key={b.id} className="inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-[11px] font-medium text-muted ring-1 ring-border">
+                            <MapPin aria-hidden="true" className="size-3" /> {b.name}
+                          </span>
+                        ))}
+                        {d.branches.length === 0 && d.roles.some((r) => r.startsWith("BRANCH_")) && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-2 py-0.5 text-[11px] text-muted">
+                            <MapPin aria-hidden="true" className="size-3" /> No branch
+                          </span>
+                        )}
                       </p>
                     ) : null}
                   </div>

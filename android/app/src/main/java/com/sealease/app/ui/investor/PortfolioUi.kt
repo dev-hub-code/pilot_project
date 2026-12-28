@@ -152,7 +152,7 @@ internal fun HoldingCard(
         }
         when {
             h.status == "AWAITING_ACCEPTANCE" ->
-                Hint("Accept your investment agreement to start the term. Returns begin at the next full hour after you accept.")
+                Hint("Accept your investment agreement to start the term. Returns begin as soon as you accept.")
             lease != null -> TermProgress(h, lease)
             h.leaseStartsOn != null && h.leaseEndsOn != null -> Hint("${formatDate(h.leaseStartsOn)} – ${formatDate(h.leaseEndsOn)}")
         }

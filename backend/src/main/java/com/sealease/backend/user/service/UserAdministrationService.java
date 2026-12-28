@@ -3,6 +3,10 @@ package com.sealease.backend.user.service;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.audit.AuditRecord;
 import com.sealease.backend.audit.AuditService;
+import com.sealease.backend.branch.dto.BranchRef;
+import com.sealease.backend.branch.service.BranchAccess;
+import com.sealease.backend.branch.service.BranchService;
+import com.sealease.backend.branch.service.InvestorBranchService;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
@@ -59,10 +63,14 @@ public class UserAdministrationService {
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 	private final ReferralSchemeService schemes;
+	private final InvestorBranchService investorBranches;
+	private final BranchService branches;
 
 	public UserAdministrationService(UserProfileRepository profiles,
 			AuthorityGuard authorityGuard, AuditService audit, ApplicationEventPublisher events, Clock clock,
-			ReferralSchemeService schemes) {
+			ReferralSchemeService schemes, InvestorBranchService investorBranches, BranchService branches) {
+		this.investorBranches = investorBranches;
+		this.branches = branches;
 		this.schemes = schemes;
 		this.profiles = profiles;
 		this.authorityGuard = authorityGuard;
@@ -80,9 +88,11 @@ public class UserAdministrationService {
 				root.get("user").get("id").in(ids), investor(root.get("user"), query, cb))).stream()
 			.map(p -> p.getUser().getId()).collect(Collectors.toSet());
 		Set<UUID> network = schemes.networkInvestorsAmong(investors);
+		Map<UUID, BranchRef> branches = investorBranches.of(investors);
 		return page.map(p -> AdminUserSummary.from(p,
 				investors.contains(p.getUser().getId()) ? UserKind.INVESTOR : UserKind.EMPLOYEE,
-				network.contains(p.getUser().getId()) ? ReferralScheme.NETWORK : ReferralScheme.ONLINE));
+				network.contains(p.getUser().getId()) ? ReferralScheme.NETWORK : ReferralScheme.ONLINE,
+				branches.get(p.getUser().getId())));
 	}
 
 	@Transactional(readOnly = true)
@@ -91,7 +101,8 @@ public class UserAdministrationService {
 		boolean investor = profiles.count((root, query, cb) -> cb.and(
 				cb.equal(root.get("user").get("id"), userId), investor(root.get("user"), query, cb))) > 0;
 		return AdminUserDetail.from(profile, investor ? UserKind.INVESTOR : UserKind.EMPLOYEE,
-				investor ? schemes.schemeOf(userId) : null);
+				investor ? schemes.schemeOf(userId) : null,
+				investor ? investorBranches.of(userId) : null);
 	}
 
 	/** One account; with {@code investorsOnly}, a staff account is not found. */
@@ -160,17 +171,33 @@ public class UserAdministrationService {
 	 */
 	@Transactional
 	public AdminUserDetail changeInvestorType(UUID actorId, UUID userId, ReferralScheme to, boolean signupsJoinNetwork,
-			String reason) {
+			UUID branchId, String reason) {
+		requireInvestorForUpdate(actorId, userId, "Only investors have an investor type");
+		if (branchId != null) {
+			branches.requireActive(branchId);
+		}
+		schemes.change(actorId, userId, to, signupsJoinNetwork, branchId, reason.strip());
+		return detail(userId);
+	}
+
+	/** Moves an investor to another branch, or puts an online investor at one. Not for one's own account. */
+	@Transactional
+	public AdminUserDetail changeInvestorBranch(UUID actorId, UUID userId, UUID branchId, String reason) {
+		requireInvestorForUpdate(actorId, userId, "Only investors belong to a branch");
+		branches.requireActive(branchId);
+		investorBranches.put(actorId, userId, branchId, reason.strip());
+		return detail(userId);
+	}
+
+	private void requireInvestorForUpdate(UUID actorId, UUID userId, String otherwise) {
 		requireNotSelf(actorId, userId);
 		authorityGuard.requireActorCovers(actorId, userId);
 		// The account's lock serialises changes to it.
 		profiles.findByUserIdForUpdate(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
 		if (profiles.count((root, query, cb) -> cb.and(
 				cb.equal(root.get("user").get("id"), userId), investor(root.get("user"), query, cb))) == 0) {
-			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "Only investors have an investor type");
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, otherwise);
 		}
-		schemes.change(actorId, userId, to, signupsJoinNetwork, reason.strip());
-		return detail(userId);
 	}
 
 	private AdminUserDetail changeStatus(UUID actorId, UUID userId, Set<UserStatus> allowed, UserStatus to,
@@ -236,6 +263,9 @@ public class UserAdministrationService {
 			}
 			else if (criteria.kind() == UserKind.EMPLOYEE) {
 				predicates.add(cb.not(investor(user, query, cb)));
+			}
+			if (criteria.branches() != null) {
+				predicates.add(BranchAccess.belongsTo(user.get("id"), criteria.branches(), query, cb));
 			}
 			return cb.and(predicates.toArray(Predicate[]::new));
 		};

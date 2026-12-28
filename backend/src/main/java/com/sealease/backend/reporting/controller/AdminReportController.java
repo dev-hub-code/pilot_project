@@ -1,5 +1,7 @@
 package com.sealease.backend.reporting.controller;
 
+import com.sealease.backend.branch.service.BranchAccess.InvestorRecord;
+import com.sealease.backend.branch.service.BranchAccess;
 import com.sealease.backend.audit.AuditAction;
 import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
@@ -31,13 +33,15 @@ import java.util.function.Supplier;
 @RestController
 public class AdminReportController {
 
+	private final BranchAccess access;
 	private final ReportService reports;
 	private final ReportResponses responses;
 	private final OrderService orders;
 	private final InvoiceService invoices;
 
 	public AdminReportController(ReportService reports, ReportResponses responses, OrderService orders,
-			InvoiceService invoices) {
+			InvoiceService invoices, BranchAccess access) {
+		this.access = access;
 		this.reports = reports;
 		this.responses = responses;
 		this.orders = orders;
@@ -73,7 +77,9 @@ public class AdminReportController {
 	/** Invoice PDFs for staff who can see orders; not a report, so not gated by the report permissions. */
 	@GetMapping("/api/v1/admin/reports/invoices/{orderId}")
 	@PreAuthorize("hasAuthority('ORDER_VIEW')")
-	public ResponseEntity<?> invoice(@PathVariable UUID orderId, @RequestParam(required = false) String format) {
+	public ResponseEntity<?> invoice(AuthenticatedUser viewer, @PathVariable UUID orderId,
+			@RequestParam(required = false) String format) {
+		access.requireRecord(viewer, InvestorRecord.ORDER, orderId);
 		return responses.render(reports.invoice(invoices.forOrder(orderId, orders.detail(orderId).orderNumber(), null)),
 				ReportFormat.parse(format == null ? "pdf" : format));
 	}

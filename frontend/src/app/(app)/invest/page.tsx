@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Plans" };
 const STEPS = [
   { icon: Layers, title: "Choose your units", body: "Open a plan and enter how many units to buy to see your exact returns." },
   { icon: WalletCards, title: "Pay for your order", body: "Pay by bank, in cash at our office, or from your balance when reinvesting." },
-  { icon: FileSignature, title: "Accept and earn", body: "Accept your investment agreement and returns start at the next full hour." },
+  { icon: FileSignature, title: "Accept and earn", body: "Accept your investment agreement and returns start right away." },
 ];
 
 /** The quick facts in the banner, from the plans listed: the best return, the tenures and the smallest start. */

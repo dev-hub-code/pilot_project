@@ -18,7 +18,7 @@ export function AcceptAgreementForm({ holdingId, agreementNumber }: { holdingId:
           aria-invalid={error ? true : undefined} aria-describedby={error ? "agree-error" : undefined} />
         <span>
           I have read investment agreement <span className="font-mono">{agreementNumber}</span> and accept it. I understand my
-          term and returns start at the next full hour after I accept.
+          term and returns start when I accept.
         </span>
       </label>
       {error && <p id="agree-error" className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}

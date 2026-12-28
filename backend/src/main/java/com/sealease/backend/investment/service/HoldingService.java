@@ -66,7 +66,7 @@ public class HoldingService {
 
 	/**
 	 * The investor accepted the lease agreement of their holding awaiting acceptance: its lease runs from
-	 * {@code leaseStartsAt} (on the hour); the caller schedules the payouts from the returned terms.
+	 * {@code leaseStartsAt}; the caller schedules the payouts from the returned terms.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public PayoutTerms startLease(UUID userId, UUID holdingId, Instant leaseStartsAt) {

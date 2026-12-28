@@ -24,6 +24,7 @@ const PAGES: [string, string][] = [
   ["/platform/roles/new", "New role"],
   ["/platform/roles/*", "Role details"],
   ["/platform/staff/new", "New employee"],
+  ["/platform/staff/old-roles", "Old roles"],
   ["/platform/staff/*", "Employee details"],
   ["/platform/support/dashboard", "Dashboard"],
   ["/platform/support/escalations", "Escalations"],
@@ -38,6 +39,8 @@ const PAGES: [string, string][] = [
   ["/platform/users/*", "Investor details"],
   ["/platform/withdrawals/batches", "Withdrawal files"],
   ["/platform/withdrawals/batches/*", "Withdrawal file"],
+  ["/platform/withdrawals/runs", "Payout runs"],
+  ["/platform/withdrawals/runs/*", "Payout run"],
   ["/platform/withdrawals/*", "Withdrawal details"],
 ];
 

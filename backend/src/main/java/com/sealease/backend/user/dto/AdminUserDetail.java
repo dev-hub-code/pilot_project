@@ -1,5 +1,6 @@
 package com.sealease.backend.user.dto;
 
+import com.sealease.backend.branch.dto.BranchRef;
 import com.sealease.backend.referral.dto.ReferralScheme;
 import com.sealease.backend.user.entity.UserProfile;
 
@@ -15,8 +16,8 @@ public record AdminUserDetail(
 		String statusReason,
 		Instant statusChangedAt) {
 
-	public static AdminUserDetail from(UserProfile p, UserKind kind, ReferralScheme investorType) {
-		return new AdminUserDetail(AdminUserSummary.from(p, kind, investorType), ProfileResponse.from(p), p.getUser().getStatusReason(),
+	public static AdminUserDetail from(UserProfile p, UserKind kind, ReferralScheme investorType, BranchRef branch) {
+		return new AdminUserDetail(AdminUserSummary.from(p, kind, investorType, branch), ProfileResponse.from(p), p.getUser().getStatusReason(),
 				p.getUser().getStatusChangedAt());
 	}
 

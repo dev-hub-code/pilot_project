@@ -7,11 +7,11 @@ import { formatMoney } from "@/utils/money";
 import { ChangedNote, ConfigPanel, ConfigStat } from "./config-ui";
 import { WithdrawalSettingsForm } from "./withdrawal-forms";
 
-/** The minimum withdrawal: editable by those who generate withdrawals (admins) or manage system settings. */
+/** The withdrawal rules: whoever generates payouts sees them, only those who manage system settings change them. */
 export async function WithdrawalMinimumCard({ permissions }: { permissions: readonly string[] }) {
   const settings = await authFetch<WithdrawalSettings>("/api/v1/admin/settings/withdrawals");
   const money = (amount: number) => formatMoney({ amount: String(amount), currency: settings.currency });
-  const canEdit = hasPermission(permissions, Permission.SYSTEM_SETTINGS_MANAGE) || hasPermission(permissions, Permission.WITHDRAWAL_PROCESS);
+  const canEdit = hasPermission(permissions, Permission.SYSTEM_SETTINGS_MANAGE);
   return (
     <ConfigPanel icon={Settings2} title="Withdrawal settings"
       description="The minimum applies to investors' requests and to each row of a run. Charges and tax apply to investors' requests; above the threshold a second, different approver is needed.">

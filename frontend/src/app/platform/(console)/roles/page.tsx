@@ -26,11 +26,13 @@ export default async function RolesPage() {
       ? authFetch<DepartmentSummary[]>("/api/v1/admin/departments").catch(() => [] as DepartmentSummary[])
       : Promise.resolve([] as DepartmentSummary[]),
   ]);
-  const roles = all.content.filter((r) => !r.permissions.includes("INVESTOR_PORTAL"));
+  const roles = all.content.filter((r) => !r.permissions.includes("INVESTOR_PORTAL")
+    // Old roles nobody has any more are of no use to anyone.
+    && (!r.retired || r.employees > 0));
   const known = new Set(departments.map((d) => d.id));
   const groups = [
     ...departments.map((d) => ({ key: d.id, name: d.name, code: d.code, roles: roles.filter((r) => r.departmentId === d.id) })),
-    { key: "other", name: departments.length ? "Other roles" : "All roles", code: "",
+    { key: "other", name: departments.length ? "Branches and other roles" : "All roles", code: "",
       roles: roles.filter((r) => !r.departmentId || !known.has(r.departmentId)) },
   ].filter((g) => g.roles.length > 0);
 
@@ -79,6 +81,14 @@ export default async function RolesPage() {
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                           <Lock aria-hidden="true" className="size-3" /> Protected
                         </span>
+                      )}
+                      {role.retired && (
+                        <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                          Old role: move its people to a new job
+                        </span>
+                      )}
+                      {role.branchRole && (
+                        <span className="rounded-full bg-gold/10 px-2 py-0.5 text-[11px] font-medium text-gold-text">Own branches only</span>
                       )}
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${role.system
                         ? "bg-background text-muted ring-1 ring-border" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>

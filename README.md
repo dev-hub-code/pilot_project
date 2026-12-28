@@ -229,7 +229,7 @@ Modules (Phase 7):
 
 | Module     | Responsibility                                                                     |
 |------------|------------------------------------------------------------------------------------|
-| `referral` | Referral codes, permanent referrer links made at sign-up, effective-dated rates for four levels, commissions on the rent paid to referred investors, downline views |
+| `referral` | Referral codes, permanent referrer links made at sign-up, effective-dated rates for four levels, one-time and monthly commissions on referred investors' investments, downline views |
 
 Modules (Phase 8):
 
@@ -359,7 +359,7 @@ from a secret manager; keep `COOKIE_SECURE` on.
   units, price, return and tenure are fixed on the order. The investment is not paid back: returns are the monthly payments
   over the tenure. Holdings from before keep their terms.
 - **After payment.** Confirming the order makes one holding per plan, `AWAITING_ACCEPTANCE`, and issues its investment
-  agreement. Nothing is assigned to the investor. Accepting the agreement starts the term at the next full hour.
+  agreement. Nothing is assigned to the investor. Accepting the agreement starts the term at once.
 - **Internal names.** Code, API fields and database tables keep the older words `rent` and `lease`
   (`monthlyRentPercent`, `lease_agreements`); only text people read says returns, term and investment.
 - **Quote.** For a number of units: amount = units × unit price; monthly returns = amount × annual return % ÷ 12 (rounded half-up to
@@ -432,8 +432,8 @@ units of a plan ──▶ order PENDING_PAYMENT ──payment succeeded──▶
   append-only). Payment confirmation issues the holding's agreement in the same transaction: the wording in force, stored
   word for word (`lease_agreements`, append-only), so later changes never alter it. The shipped wording is a draft for legal review.
 - **Acceptance starts earning.** The investor reads the agreement (*Portfolio → Review and accept*) and accepts it
-  (`POST /api/v1/agreements/{holdingId}/accept`); in one transaction, under the holding's row lock, the term starts at the
-  next full hour, the returns schedule is created and the acceptance is stored append-only.
+  (`POST /api/v1/agreements/{holdingId}/accept`); in one transaction, under the holding's row lock, the term starts at
+  once (on that minute), the returns schedule is created and the acceptance is stored append-only.
 
 ### Orders & payments API
 
@@ -463,7 +463,8 @@ payment confirmed ──▶ holding per unit, AWAITING_ACCEPTANCE (no lease, no 
 agreement accepted by the investor ──▶ ACTIVE, lease from then for the chosen tenure (T months)
                       one installment per calendar month of the lease (a part month at each end)
 every day that ends ──payout job (hourly) or POST /admin/payouts/run──▶ that day's rent credited to the wallet
-last day of a month credited ──▶ installment PAID, referral commission on it paid
+                      and the uplines' referral commission for the same time
+last day of a month credited ──▶ installment PAID
 last installment PAID ──▶ holding MATURED
 ```
 
@@ -481,7 +482,7 @@ last installment PAID ──▶ holding MATURED
   `SYSTEM_SETTINGS_MANAGE`; audited as `RENT_CREDIT_INTERVAL_CHANGED`) to 5 min – 1 day, any whole minutes dividing a
   day. Intervals are counted in UTC from the epoch, so daily credits land at midnight UTC. Crediting is cumulative
   (owed up to the boundary less already credited), so a change applies from the next run and loses or repeats
-  nothing. Leases still start at the full hour after acceptance (the interval's step if it is under an hour). The
+  nothing. Leases start on the minute the agreement is accepted, whatever the interval; the first credit covers the part since. The
   website and portal read the wording ("every hour", "every day") from `GET /api/v1/public/rent-credit`.
 - **Ledger.** Every payout, commission and adjustment is one transaction of debit/credit entries. A deferred
   constraint trigger rejects any transaction that does not balance or mixes currencies, and accounts,
@@ -511,11 +512,13 @@ last installment PAID ──▶ holding MATURED
 - **Rates.** Levels 1–4 each take 0–10%, and at most 20% together. The seeded rates are 2 / 1 / 0.5 / 0.25%. The online scheme's one-time rate is versioned with them (0–10%, 2% on versions from before it existed). A change is a
   new version starting now or later (`REFERRAL_CONFIG_MANAGE`). Versions in force are never edited, and a scheduled
   version can be cancelled before it starts. Each commission records the version and rate that produced it.
-- **Commissions.** When a monthly payout is credited, the earnings module publishes `PayoutPaidEvent` in-process,
-  and commissions are paid in the same database transaction. The *rent* part of the referred investor's payout (not
-  the capital returned) earns their uplines, nearest first, up to four levels: rent × rate, rounded down to the minor
-  unit. The platform pays (*Referral commissions* expense → each upline's *Investor earnings* account, one
-  `REFERRAL_COMMISSION` ledger transaction per payout). The referred investor's own payout is unchanged. An upline whose account is not
+- **Commissions.** A level's rate is a percentage of the **amount invested, for each month of the term** (not of the
+  returns): at 5%, a ₹5,000 investment pays its level 1 upline ₹250 a month, up to four levels, nearest first. It is
+  credited with the referred investor's returns: the earnings module publishes `RentCreditedEvent` in-process, and the
+  commission for the part of the month just credited is paid in the same database transaction. Each credit pays the
+  commission to date less what was due before it, rounded down to the minor unit, so roundings do not add up over the
+  term. The platform pays (*Referral commissions* expense → each upline's referral earnings account, one
+  `REFERRAL_COMMISSION` ledger transaction per credit). The referred investor's own returns are unchanged. An upline whose account is not
   active, or whose identity is not verified, forfeits that level; it is not passed further up.
 - **Schemes.** How someone earns depends on their own scheme. *Network* investors are made by an administrator
   (`POST /api/v1/admin/investors`, `INVESTOR_ACCOUNT_CREATE`) and listed in `network_investors`: they earn the monthly
@@ -527,7 +530,7 @@ last installment PAID ──▶ holding MATURED
 - **Returns by investor type.** Each plan is for one investor type and sets its own monthly return; an order keeps the return of its plan when placed. The website shows the online bands; signed-in investors read theirs from `GET /api/v1/rent-tiers`.
 - **Privacy.** Investors see their downline by first name and last initial, with opaque node ids. Staff
   see full names and account links.
-- **Events.** `referral.earning.created` per commission, via the outbox.
+- **Events.** `referral.earning.created` per credit that paid commission (and per one-time commission), via the outbox.
 
 ### Referrals API
 
@@ -561,6 +564,10 @@ cash at the office (from the withdrawal day) ──finance makes it in front of 
   network investor's choice on request. A change applies to withdrawals made from then on.
 - **Runs are for network investors.** Online investors are left out of every run, and not listed as skipped: they request
   their own withdrawals.
+- **Runs need a second person (V62).** A run holds the money but pays nothing until someone other than who made it, with
+  `WITHDRAWAL_APPROVE`, approves it (`POST /api/v1/admin/withdrawal-runs/{id}/approve`, or `/reject` with a reason, which
+  puts every amount back). One approval covers the whole run, whatever its size. Whoever approved it pays none of it.
+- **Cash is whole rupees.** A run pays cash rounded down to the rupee; the paise stay in the wallet.
 - **Monthly runs.** `app.withdrawals.schedule-interval` (hourly) makes each run once its file day has come; each month
   and kind runs once (`scheduled_withdrawal_runs`). The whole balance (at least `app.withdrawals.minimum-amount`) is
   withdrawn to the verified primary bank account. Skipped, with the reason kept: inactive or unverified accounts, no
@@ -585,24 +592,36 @@ cash at the office (from the withdrawal day) ──finance makes it in front of 
   investment, what it has earned (credited to the wallets) and what is locked and why.
 
 ```text
-SUBMITTED ──take──▶ UNDER_REVIEW ──approve──▶ APPROVED            (above the threshold: PENDING_APPROVAL, then a
-    │                  │  ▲                       │                 second, different approver)
-    │                  ▼  │ resume / investor answers                ──initiate payment──▶ BATCHED ──▶ PROCESSING
-    └──────────────▶ ON_HOLD (reason; optionally "information needed")                        │
+SUBMITTED ──take──▶ UNDER_REVIEW ──forward──▶ PENDING_APPROVAL ──approve──▶ APPROVED   (above the threshold: a second,
+    │                  │  ▲  ◀──send back────────  │  ▲                       │         different approver first)
+    │                  ▼  │ resume / investor answers │                       └──initiate payment──▶ BATCHED ──▶ PROCESSING
+    └──────────────▶ ON_HOLD (reason; optionally "information needed"; resumes where it was held)      │
 REJECTED (reason, money back) · CANCELLED by the investor until approved          PAID ◀──────┴──▶ FAILED (held + ticket)
 ```
 
   Brief's names: BATCHED = payment initiated, PROCESSING = payment pending, FAILED = payment failed. The quote plays the
   part of a draft. Transitions are enforced in `WithdrawalStatus`; nobody reviews, approves or pays their own
-  withdrawal (also a database check).
+  withdrawal (also a database check), and whoever approved one cannot pay it, record it as paid or resolve it as paid.
+  Reviewing (`WITHDRAWAL_REVIEW`, the Withdrawal Executive) and approving (`WITHDRAWAL_APPROVE`, the Finance Manager)
+  are separate (V51): whoever reviewed a withdrawal never approves it, even holding both permissions (also a database
+  check). Reviewers hold and resume a request until they forward it, approvers from then on. Sending it back starts the
+  review and the approvals over.
 - **Charges and tax.** `withdrawal_settings`: flat charge, percentage charge, TDS percentage (all zero by default), the
   second-approval threshold and the processing days shown. Rounded half-up to the paisa and fixed on each withdrawal.
   When paid, the ledger posts: debit *in transit* (gross), credit client money (net), credit `WITHDRAWAL_FEE_INCOME`
   (charges) and `TAX_WITHHELD` (tax). Release on reject/cancel/return gives back the gross amount. Bank sheets, batch
   totals and finance tasks pay the net amount.
+- **Stages.** Staff see five: *New* (submitted, under review), *Needs attention* (second approval, on hold, failed), *Ready
+  to pay* (approved), *Processing* (batched, processing; finance tasks are worked here) and *History*. The API's
+  `status` filter takes several, separated by commas.
 - **Paid only on evidence.** Payment is initiated by staff through a `PayoutProvider` (`BankSheetPayoutProvider` today:
   a batch with its Excel sheet, then finance tasks). PAID comes from the reconciled sheet, finance's entry *with the
   bank's reference (UTR)* (required for bank transfers), or a verified webhook; never from an approval.
+- **Bank results for a batch.** The bank sheet has one row per withdrawal (each is one transfer with its own UTR). Finance
+  fills in *Status* (PAID, FAILED or empty), *UTR* and *Remarks* and uploads it on the withdrawal file's page, which first
+  shows what it would do. Every row is checked: it is in the batch, its account and amount are unchanged, its
+  UTR was not used before, the uploader did not approve it, and nobody else has taken its task. One wrong row refuses the
+  whole sheet, and the same sheet again changes nothing.
 - **Payout webhook.** `POST /api/v1/webhooks/payouts`, header `X-Payout-Signature` = hex HMAC-SHA256 of the raw body with
   `APP_PAYOUT_WEBHOOK_SECRET` (blank: the endpoint answers 404). Body
   `{"id","type":"payout.paid|payout.failed|payout.processing","withdrawalReference","providerReference","amount","currency","reason"}`.
@@ -631,9 +650,12 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
 | `GET /api/v1/admin/withdrawals` (`status`, `q`, `from`, `to`, `minAmount`, `maxAmount`, `origin`, `mine`, `sort`, paged) | `WITHDRAWAL_VIEW` | Search, server-side |
 | `GET /api/v1/admin/withdrawals/dashboard`, `/{id}`, `/{id}/receipt`     | `WITHDRAWAL_VIEW`    | Queue metrics; detail with investor, timeline, notes; receipt |
 | `POST /api/v1/admin/withdrawals/{id}/notes`                             | `WITHDRAWAL_VIEW`    | Internal note                                  |
-| `POST /…/withdrawals/{id}/review` · `/review/release` · `/approve` · `/hold` · `/request-info` · `/resume` | `WITHDRAWAL_APPROVE` | Review and approve (maker-checker) |
+| `POST /…/withdrawals/{id}/review` · `/review/release` · `/review/forward` (`{note}`) | `WITHDRAWAL_REVIEW` | Take for review, give back, forward for approval |
+| `POST /…/withdrawals/{id}/approve` · `/send-back` (`{reason}`)          | `WITHDRAWAL_APPROVE` | Approve (never one they reviewed), or back to review |
+| `POST /…/withdrawals/{id}/hold` · `/request-info` · `/resume`           | `WITHDRAWAL_REVIEW` or `_APPROVE`, whoever has it now | Hold, ask the investor, resume |
 | `POST /api/v1/admin/withdrawals/{id}/reject` (`{reason}`)               | `WITHDRAWAL_REJECT`  | Reject with a reason; money back               |
 | `POST /api/v1/admin/withdrawals/initiate-payment` (`{withdrawalIds}`)   | `WITHDRAWAL_PROCESS` | Hand approved requests to the payout provider  |
+| `POST /api/v1/admin/withdrawals/initiate-payment/preview` (`{withdrawalIds}`) | `WITHDRAWAL_PROCESS` | Totals, what cannot be paid and why; changes nothing |
 | `POST /api/v1/webhooks/payouts`                                         | signed (HMAC)        | Payout provider status updates                 |
 | `GET`, `POST /api/v1/admin/withdrawals/office`                          | `WITHDRAWAL_PROCESS` | Cash at the office: what is allowed; make one  |
 | `POST /api/v1/admin/withdrawals/{id}/hand-over` · `/reject`             | `WITHDRAWAL_PROCESS` / `WITHDRAWAL_REJECT` | Cash handed over; cancel |
@@ -641,11 +663,11 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
 | `GET`, `PUT /api/v1/admin/users/{id}/referral-mode`                     | `WITHDRAWAL_VIEW` / `_PROCESS` | An investor's mode; change on request |
 | `GET`, `POST /api/v1/admin/withdrawal-runs?kind=RENT\|REFERRAL`         | `WITHDRAWAL_VIEW` / `_PROCESS` | Runs for network investors; online investors request their own |
 | `GET`, `PUT /api/v1/admin/settings/withdrawals`                         | `WITHDRAWAL_VIEW` / `SYSTEM_SETTINGS_MANAGE` | Minimum, charges, tax, second-approval threshold, processing days |
-| `GET`, `PUT /api/v1/admin/settings/rent-credit`                         | `FINANCE_VIEW` / `PAYOUT_PROCESS` | How often rent is credited (`intervalMinutes`) |
-| `GET /api/v1/admin/withdrawal-batches[/{id}]`, `/{id}/files`            | `WITHDRAWAL_VIEW`    | Files with paid/failed/outstanding counts      |
+| `GET`, `PUT /api/v1/admin/settings/rent-credit`                         | `SYSTEM_SETTINGS_MANAGE` | How often rent is credited (`intervalMinutes`) |
+| `GET /api/v1/admin/withdrawal-batches[/{id}]`, `/{id}/files`            | `WITHDRAWAL_PROCESS`, `WITHDRAWAL_APPROVE` or `FINANCE_VIEW` | Files with paid/failed/outstanding counts      |
 | `GET /api/v1/admin/withdrawal-batches/{id}/file`, `/files/{fileId}`     | `WITHDRAWAL_PROCESS` | The Excel file, kept uploads (audited)         |
-| `POST /api/v1/admin/withdrawal-batches/{id}/reconciliation` (multipart) | `WITHDRAWAL_PROCESS` | Upload the file back with Status per row       |
-| `POST /…/withdrawal-batches/{id}/sent`, `/items/{wid}/paid` · `/failed`, `/{id}/settle` | `WITHDRAWAL_PROCESS` | Settle by hand |
+| `POST /api/v1/admin/withdrawal-batches/{id}/results/preview` · `/results` (multipart `file`) | `WITHDRAWAL_PROCESS` | The bank sheet back with its results: what it would do; record it |
+| `GET /api/v1/admin/finance-tasks`, `POST /…/{wid}/take` · `/release` · `/{wid}` | `WITHDRAWAL_PROCESS` or `FINANCE_TASK_PROCESS` | Settle one by one |
 
 ### Sales CRM
 
@@ -706,6 +728,77 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
 | `GET /api/v1/admin/support/tickets` (`status`, `priority`, `assignee`, `overdue`, `q`), `/{id}`, `/{id}/attachments/{aid}` | `SUPPORT_TICKET_VIEW` | Queue, detail, audited downloads |
 | `POST /…/tickets/{id}/messages` (multipart, `internal`), `/status`, `/priority`, `/assign`; `GET /…/agents` | `SUPPORT_TICKET_MANAGE` | Handle tickets |
 | `GET /api/v1/notifications`, `/unread-count`; `POST /{id}/read`, `/read-all` | signed in       | Own notifications                    |
+
+### Branches
+
+One company: Head Office and its branches (`branches`; Head Office is the row with `head_office`, made by the migration
+at the office address).
+
+- **Branch employees** hold a *branch role* (`roles.branch_role`: Branch Manager, Branch Finance Executive, Branch
+  Relationship Manager) and work at one or several branches (`staff_branches`). They see only those branches' investors
+  and records; without a branch they see nobody. A branch role can hold only the permissions in
+  `PermissionCode.isAllowedAtBranch` and is not combined with other roles. Everyone else is Head Office and sees all.
+- **One check.** `BranchAccess` limits lists, counts and exports, and answers 404 for another branch's record. A new
+  admin endpoint that a branch role can reach must use it; `BranchAccessIntegrationTest` lists those endpoints and
+  fails when one is added.
+- **Investors.** Network investors always have a branch (Head Office by default); online investors only once assigned.
+  A sign-up through a referral link joins the referrer's branch. Moves need `INVESTOR_BRANCH_ASSIGN` and a reason, and
+  the history is kept in `investor_branches`.
+- **Investor care** (`INVESTOR_CARE`, package `investorcare`): relationship and branch managers see how their branch's
+  investors stand (`/…/users/{id}/overview`, no bank details), write notes and follow-ups, and see leases that end soon
+  (`/…/maturities`). Notes are internal and never changed. A follow-up goes with the investor when they change branch.
+  Both are deleted with the investor's profile.
+- **Leads** belong to a branch (`leads.branch_id`, null is Head Office). Branch employees see only their branch's own and
+  unassigned leads; giving a lead to someone at a branch moves it there.
+  A branch's lead who registers joins that branch, unless an investor of another branch brought them in.
+- **Branch cash** (package `branchcash`, `/api/v1/admin/branch-cash`): every branch, Head Office included, has a cash book
+  (`branch_cash_entries`) that is only added to; the database refuses changes, gaps and a negative balance. Cash moves
+  through `cash_movements`: funding, transfer, bank deposit, expense and correction. Head Office approves each one
+  (`BRANCH_CASH_APPROVE`) except deposits, which accounts confirm once they reach the bank (`BRANCH_DEPOSIT_CONFIRM`).
+  Employees handle only their own office's cash (`BRANCH_CASH_MANAGE`). Whoever asks does not approve, whoever approves
+  does not send, and whoever sends does not count. *Free* cash is what a branch holds less what is approved to leave and
+  what it owes its investors, and less cash a closing counted as missing until Head Office settles it. Sent cash is in transit until it is counted; a different count waits for Head Office to settle it. No cash is sent to a
+  branch without a cash limit (`branches.cash_limit`). In the ledger: `BRANCH_CASH`, `CASH_IN_TRANSIT`,
+  `BRANCH_EXPENSES`, `CASH_DIFFERENCES`; reconciliation compares the first two with the books. Its limits and switches
+  are set by Head Office (`PUT /{branchId}/settings`).
+- **Investors' cash at a branch** (`CashDeskService`, permission `BRANCH_CASH_DESK`): off for every branch until Head Office
+  switches on `cash_collections` or `cash_payouts`, which needs both a cash limit and a daily limit per investor. Until
+  then cash is handled at the office as before. Each cash payment and withdrawal keeps the branch it was made for
+  (`payments.collect_branch_id`, `withdrawals.payout_branch_id`; null: the office's own procedure), also when the investor
+  moves or the branch's cash is switched off. Then it waits, blocked, until Head Office moves it with a reason
+  (`POST …/{branchId}/desk/{payments|withdrawals}/{id}/move`, `BRANCH_CASH_APPROVE`, audited as `INVESTOR_CASH_MOVED`). A
+  branch cannot be deactivated while any unfinished cash withdrawal, whatever its status, or cash order is assigned to it, or
+  while cash it took is unconfirmed or still to be refunded; Head Office also sees withdrawals not approved yet on the desk, to
+  move them. The daily limit per investor counts every branch together, under a lock on the investor. Investors see on each
+  withdrawal where it is collected (`cashPoint`). *Receiving*: the exact amount of a
+  pending cash payment enters the book at once with a `CR-` receipt, and the payment joins Head Office's queue; the
+  investment starts only when someone else confirms it. A refused payment, or one whose order was cancelled, stays in the
+  book as `REFUND_REQUIRED` until a second person approves the refund and the branch hands the cash back (`RF-`),
+  which also cancels an order still awaiting payment unless the investor is already paying for it again.
+  *Paying*: an approved withdrawal, its exact amount, after checking identity (`CP-`); the approval, the investor's account
+  and the branch's cash are checked again at that moment, and nobody else can mark it paid. Records (`investor_cash`)
+  cannot be changed. In the ledger, unconfirmed cash is owed in `CASH_TO_CONFIRM`, which reconciliation compares with the
+  payments.
+- **Daily closing** (`DayClosingService`, table `branch_day_closings`): the Branch Manager, or the Branch Finance Executive
+  when they are away (`BRANCH_DAY_CLOSE`), counts the notes and closes the day. The database then refuses any more cash on that day, and no cash moves on a later
+  day while an earlier one is open. From its first cash on, an active branch closes every day in turn, also those without cash. When the cash agrees, someone
+  with `BRANCH_DAY_REVIEW` accepts it. A difference must be explained, never changes the book by itself, and is carried
+  into later closings until someone with `BRANCH_CASH_APPROVE` settles it, which books a correction (`CM-`) on the first
+  open day. The same permission reopens the latest closing, only while no cash has moved since. Nobody decides on their
+  own closing.
+- **Branches by day** (`BranchDayService`, `GET /api/v1/admin/branch-cash/days?day=`): every branch the viewer sees, side by
+  side: cash received and paid, expenses, balance and whether the day is closed, with what waits for approval or delivery now.
+- **Reports by branch** (`BranchReports`): cash by date received, approved and delivered, cash books, movements, closings
+  with shortages and excess, and investors, investments, payments and withdrawals by branch. A report names its branch with
+  `.branch(...)`; the engine then limits its rows to the viewer's branches. Branch employees hold `BRANCH_REPORT_VIEW`, see
+  only these reports and cannot download them; a report without a branch is refused to them whatever they hold.
+- **Home page** (`DashboardController`): shortcuts, tasks and figures follow permissions, so each job gets its own page.
+  Urgent tasks include days not closed, differences to settle and branches over their cash limit.
+- **Retired roles** (`roles.retired`) keep working for those who hold them and cannot be given to anyone new.
+  `/platform/staff/old-roles` lists who still has one, with the closest new role, and branch employees without a branch. The user
+  page shows what someone gains and loses before their job is changed.
+- **API.** `/api/v1/admin/branches` (`BRANCH_MANAGE` to change), `/…/branches/mine`, `/…/staff/{id}/branches`,
+  `/…/staff/{id}/manager`, `/…/users/{id}/branch` and its history `/…/users/{id}/branches`.
 
 ### Staff accounts
 
@@ -769,6 +862,9 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
   `ORDER_VIEW`. Downloads are sent `Cache-Control: no-store`.
 - **CSV safety.** Every field is quoted, and values starting with `= + - @` are prefixed with `'` (CSV injection),
   except plain amounts. Payout bank files use the same helper.
+- **Needs your attention.** The admin home page starts with the work the viewer may do now (`GET /api/v1/admin/dashboard/tasks`,
+  any staff): payments to verify, withdrawals to review, approve, pay or record, failed payouts, KYC, bank accounts,
+  approvals and tickets. Items a colleague holds and the viewer's own money are not counted.
 - **Admin overview.** `/admin` shows key figures (investors, capital invested, paid to investors this month, owed to investors,
   withdrawals in progress, support waiting, open leads). Each tile is computed only for viewers holding the permission
   that guards its data.

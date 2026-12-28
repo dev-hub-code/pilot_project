@@ -129,6 +129,11 @@ public class UserRoleService implements AuthorityGuard {
 					"An account is either an investor or an employee: investor and employee roles cannot be combined");
 		}
 
+		if (requested.values().stream().map(Role::isBranchRole).distinct().count() > 1) {
+			throw new BusinessException(ErrorCode.VALIDATION_FAILED,
+					"An employee works at Head Office or at a branch: the two kinds of role cannot be combined");
+		}
+
 		List<UserRole> current = userRoles.findByIdUserId(targetUserId);
 		Set<String> currentNames = current.stream().map(g -> g.getRole().getName()).collect(Collectors.toSet());
 
@@ -138,6 +143,9 @@ public class UserRoleService implements AuthorityGuard {
 		if (changed.isEmpty()) {
 			return authoritiesOf(targetUserId);
 		}
+		requested.values().stream().filter(r -> r.isRetired() && !currentNames.contains(r.getName())).findFirst().ifPresent(r -> {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, r.getName() + " has been replaced by a newer role");
+		});
 		requireActorHoldsPermissionsOf(actorId, changed);
 		requireProtectedRoleKeepsAHolder(current, requested.keySet());
 

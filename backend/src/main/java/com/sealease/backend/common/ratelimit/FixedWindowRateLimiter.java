@@ -50,6 +50,11 @@ public class FixedWindowRateLimiter {
 		}
 	}
 
+	/** Takes back one attempt counted by {@link #acquire}, so that only attempts which failed use up the allowance. */
+	public void refund(String key) {
+		windows.computeIfPresent(key, (k, w) -> w.count() <= 1 ? null : new Window(w.count() - 1, w.resetsAt()));
+	}
+
 	/** Forgets a key, e.g. after a successful login. */
 	public void reset(String key) {
 		windows.remove(key);

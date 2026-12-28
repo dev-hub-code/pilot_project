@@ -256,11 +256,11 @@ class CheckoutIntegrationTest {
 			.andExpect(jsonPath("$.holdings[0].leaseStartsOn").value(today.toString()))
 			.andExpect(jsonPath("$.holdings[0].leaseEndsOn").value(today.plusMonths(24).toString()));
 
-		// One accrual: the term from the next full hour for 24 months, ₹2,000 a month.
+		// One accrual: the term from the minute of acceptance for 24 months, ₹2,000 a month.
 		List<Map<String, Object>> leases = leases(orderId);
 		assertThat(leases).hasSize(1).allSatisfy(lease -> {
 			Instant start = ((Timestamp) lease.get("starts_at")).toInstant();
-			assertThat(start.getEpochSecond() % 3600).isZero();
+			assertThat(start.getEpochSecond() % 60).isZero();
 			assertThat(((Timestamp) lease.get("ends_at")).toInstant())
 				.isEqualTo(start.atZone(ZoneOffset.UTC).plusMonths(24).toInstant());
 			assertThat((BigDecimal) lease.get("monthly_rent")).isEqualByComparingTo("2000");

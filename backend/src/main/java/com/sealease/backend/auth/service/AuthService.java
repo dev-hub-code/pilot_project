@@ -175,6 +175,8 @@ public class AuthService {
 		CredentialVerification result = accounts.verifyCredentials(request.email(), request.password());
 		return switch (result) {
 			case CredentialVerification.Verified verified -> {
+				// Only failures count per address: an office signs in from one, and guessing still runs out of attempts.
+				loginPerIp.refund(keyOf(client));
 				// With a second step the per-address limit stays: knowing the password must not buy unlimited
 				// attempts at the code. It is lifted once the code is right.
 				if (mfa.isRequired(verified.account().id())) {
@@ -207,6 +209,7 @@ public class AuthService {
 	public MfaSignInResponse completeMfa(MfaVerifyRequest request, ClientInfo client) {
 		loginPerIp.acquire(keyOf(client));
 		MfaService.Verified verified = mfa.verify(request.mfaToken(), request.code());
+		loginPerIp.refund(keyOf(client));
 		return MfaSignInResponse.of(finishSecondStep(verified.userId(), client), verified.recoveryCodes());
 	}
 

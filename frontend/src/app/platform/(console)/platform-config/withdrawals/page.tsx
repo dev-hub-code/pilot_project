@@ -8,7 +8,8 @@ import { HowItWorks } from "@/features/admin/config-ui";
 import { generateWithdrawalsAction } from "@/features/admin/withdrawal-actions";
 import { WithdrawalMinimumCard } from "@/features/admin/withdrawal-minimum-card";
 import { ActionButton } from "@/features/orders/action-button";
-import { PAYOUT_METHOD_LABEL, WITHDRAWAL_KIND_LABEL } from "@/features/withdrawals/labels";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { PAYOUT_METHOD_LABEL, RUN_STATUS_LABEL, RUN_TONE, WITHDRAWAL_KIND_LABEL } from "@/features/withdrawals/labels";
 import { Permission, hasPermission } from "@/lib/permissions";
 import { authFetch, requireStaff } from "@/lib/server/auth/session";
 import type { WithdrawalRun } from "@/types/withdrawal";
@@ -17,11 +18,11 @@ import { formatMoney } from "@/utils/money";
 
 export const metadata: Metadata = { title: "Generate payout" };
 
-/** Admins only: generating rent and referral withdrawals, the minimum a run pays, and the runs made so far. */
+/** Generating rent and referral withdrawals, the rules they follow, and the runs made so far. */
 export default async function WithdrawalRunsPage() {
   const session = await requireStaff();
   if (!hasPermission(session.permissions, Permission.WITHDRAWAL_PROCESS)) {
-    return <EmptyState title="Not available" description="Generating payouts is for admins." />;
+    return <EmptyState title="Not available" description="Generating payouts is for those who pay withdrawals." />;
   }
   const runs = await authFetch<WithdrawalRun[]>("/api/v1/admin/withdrawal-runs");
 
@@ -34,22 +35,23 @@ export default async function WithdrawalRunsPage() {
               text="Every eligible network investor's returns up to now. Referral stays in their wallet for its own run.">
               <ActionButton action={generateWithdrawalsAction.bind(null, "RENT")} label="Generate returns payout"
                 pendingLabel="Generating…"
-                confirm="Withdraw every eligible network investor's returns now? Bank withdrawals go on a bank sheet, cash on a batch handed over at the office. Referral is not included." />
+                confirm="Withdraw every eligible network investor's returns now? Someone else must approve the run before it is paid. Referral is not included." />
             </GenerateCard>
             <GenerateCard icon={Handshake} title="Referral payout" tone="light"
               text="Every eligible network investor's referral commission up to now. Returns stay in their wallet for their own run.">
               <ActionButton action={generateWithdrawalsAction.bind(null, "REFERRAL")} label="Generate referral payout"
                 pendingLabel="Generating…" variant="secondary"
-                confirm="Withdraw every eligible network investor's referral commission now? Bank withdrawals go on a bank sheet, cash on a batch handed over at the office. Returns are not included." />
+                confirm="Withdraw every eligible network investor's referral commission now? Someone else must approve the run before it is paid. Returns are not included." />
             </GenerateCard>
           </div>
           <WithdrawalMinimumCard permissions={session.permissions} />
         </div>
         <HowItWorks title="After you generate" points={[
           { icon: Wallet, text: "Each investor's wallet of that kind moves into withdrawal in progress." },
-          { icon: Landmark, text: "Bank payouts go on a bank sheet; cash goes on a batch handed over at the office, as each investor chose." },
-          { icon: ListChecks, text: <>Each withdrawal becomes a task on <Link href="/platform/finance-tasks" className="font-medium text-gold-text hover:underline">Finance tasks</Link>, where finance marks it paid or failed.</> },
-          { icon: FileSpreadsheet, text: <>Bank batches have an Excel sheet to pay from, under <Link href="/platform/withdrawals/batches" className="font-medium text-gold-text hover:underline">Withdrawal files</Link>.</> },
+          { icon: CheckCircle2, text: <>Someone else approves the run on <Link href="/platform/withdrawals/runs" className="font-medium text-gold-text hover:underline">Payout runs</Link>. Nothing is paid before that.</> },
+          { icon: Landmark, text: "Bank payouts then go on a bank sheet; cash goes on a batch handed over at the office, as each investor chose." },
+          { icon: ListChecks, text: <>Each withdrawal becomes a task on <Link href="/platform/withdrawals?stage=processing" className="font-medium text-gold-text hover:underline">Finance tasks</Link>, where finance marks it paid or failed.</> },
+          { icon: FileSpreadsheet, text: <>Bank batches have an Excel sheet to pay from, and to upload with the results for the whole batch, under <Link href="/platform/withdrawals/batches" className="font-medium text-gold-text hover:underline">Withdrawal files</Link>.</> },
           { icon: UserX, text: "Online investors are not included: they request their own withdrawals." },
         ]} />
       </div>
@@ -73,8 +75,9 @@ export default async function WithdrawalRunsPage() {
                     {run.kind === "REFERRAL" ? <Handshake className="size-4" /> : <TrendingUp className="size-4" />}
                   </span>
                   <div className="min-w-0 text-sm">
-                    <p className="font-mono font-medium">{run.reference}</p>
+                    <Link href={`/platform/withdrawals/runs/${run.id}`} className="font-mono font-medium text-gold-text hover:underline">{run.reference}</Link>
                     <p className="text-xs text-muted">{run.kind ? WITHDRAWAL_KIND_LABEL[run.kind] : "Returns and referral"} · {formatDateTime(run.runAt)}</p>
+                    {run.status && <StatusBadge tone={RUN_TONE[run.status]}>{RUN_STATUS_LABEL[run.status]}</StatusBadge>}
                   </div>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -146,9 +149,9 @@ function Sheet({ icon: Icon, label, batchId, reference, investors, total }: {
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
       <div className="min-w-0">
         <p className="text-[11px] text-muted">{label}</p>
-        {batchId ? (
+        {investors > 0 ? (
           <>
-            <Link href={`/platform/withdrawals/batches/${batchId}`} className="font-mono text-gold-text hover:underline">{reference}</Link>
+            {batchId && <Link href={`/platform/withdrawals/batches/${batchId}`} className="font-mono text-gold-text hover:underline">{reference}</Link>}
             <p className="text-xs text-muted">{investors} investor{investors === 1 ? "" : "s"} · <span className="font-medium text-foreground tabular-nums">{formatMoney(total)}</span></p>
           </>
         ) : <p className="text-muted">Nobody</p>}

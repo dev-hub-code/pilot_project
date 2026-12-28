@@ -8,11 +8,14 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import java.util.UUID;
+
 /**
  * A network investor made by an administrator.
  *
  * @param referralCode       the code of whoever referred them, if anyone
  * @param signupsJoinNetwork whether people who sign up with this investor's code become network investors too
+ * @param branchId           the branch they belong to; null for Head Office
  */
 @ValidPhone
 public record CreateInvestorRequest(
@@ -23,5 +26,6 @@ public record CreateInvestorRequest(
 		@IsoCountry String phoneCountry,
 		@Pattern(regexp = "^([2-9A-HJ-NP-Z]{8})?$", message = "must be 8 capital letters and digits")
 		String referralCode,
-		@NotNull Boolean signupsJoinNetwork) implements ValidPhone.Input {
+		@NotNull Boolean signupsJoinNetwork,
+		UUID branchId) implements ValidPhone.Input {
 }

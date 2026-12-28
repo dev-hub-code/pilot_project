@@ -60,7 +60,7 @@ const ACTIONS: Record<AutomationAction, string> = {
 const hours = (m: number | null) => (m === null ? "" : String(Math.round((m / 60) * 100) / 100));
 
 export default async function SupportSettingsPage({ searchParams }: PageProps<"/platform/support/settings">) {
-  const denied = await deniedUnless(Permission.SUPPORT_CONFIG_MANAGE, Permission.SYSTEM_SETTINGS_MANAGE, Permission.SUPPORT_TICKET_VIEW);
+  const denied = await deniedUnless(Permission.SUPPORT_CONFIG_MANAGE, Permission.SYSTEM_SETTINGS_MANAGE);
   if (denied) return denied;
   const can = supportAbilities((await requireStaff()).permissions);
   const requested = (await searchParams).tab;

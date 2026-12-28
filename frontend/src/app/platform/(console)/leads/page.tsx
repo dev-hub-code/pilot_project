@@ -16,7 +16,7 @@ import { formatMoney } from "@/utils/money";
 import { EmailText } from "@/components/ui/email-text";
 import { formatPhone } from "@/lib/phone";
 import {
-  BellRing, CalendarClock, CheckCircle2, Contact, FileSignature, Globe, Handshake, type LucideIcon, Mail, Phone, Search, Sparkles,
+  BellRing, CalendarClock, CheckCircle2, Contact, FileSignature, Globe, Handshake, type LucideIcon, Mail, MapPin, Phone, Search, Sparkles,
   UserPlus, UserRound, Users, XCircle,
 } from "lucide-react";
 
@@ -161,6 +161,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/platform/l
                         {l.source === "WEBSITE" ? <Globe aria-hidden="true" className="size-3.5" /> : <UserRound aria-hidden="true" className="size-3.5" />}
                         {l.source === "WEBSITE" ? "Website" : "Employee"}
                       </span>
+                      {l.branchId && <span className="inline-flex items-center gap-1"><MapPin aria-hidden="true" className="size-3.5" /> {l.branchName}</span>}
                       <span>Updated {formatDateTime(l.updatedAt)}</span>
                     </p>
                   </div>

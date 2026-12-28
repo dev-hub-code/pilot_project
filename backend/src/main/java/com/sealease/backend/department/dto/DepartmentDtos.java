@@ -1,5 +1,6 @@
 package com.sealease.backend.department.dto;
 
+import com.sealease.backend.branch.dto.BranchRef;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -53,8 +54,13 @@ public final class DepartmentDtos {
 	public record StaffDepartment(UUID id, String code, String name, boolean primary) {
 	}
 
+	/** Who an employee reports to. */
+	public record StaffManager(UUID id, String name) {
+	}
+
+	/** @param branches the branches a branch employee works at; empty at Head Office */
 	public record StaffMember(UUID id, String name, String email, String status, List<String> roles,
-			List<StaffDepartment> departments) {
+			List<StaffDepartment> departments, List<BranchRef> branches, StaffManager manager) {
 	}
 
 }
