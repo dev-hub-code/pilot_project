@@ -140,7 +140,8 @@ class SupportManagementIntegrationTest {
 		staffReply(id, "Could you share the bank reference?").andExpect(status().isOk());
 		context(agent, id).andExpect(jsonPath("$.sla.paused").value(true))
 			.andExpect(jsonPath("$.sla.firstResponse.state").value("MET"));
-		jdbc.update("UPDATE support_tickets SET sla_paused_at = sla_paused_at - interval '2 days' WHERE id = ?::uuid", id);
+		// A whole week, so the pause covers business hours on whatever day and at whatever time the test runs.
+		jdbc.update("UPDATE support_tickets SET sla_paused_at = sla_paused_at - interval '7 days' WHERE id = ?::uuid", id);
 		String dueBefore = jdbc.queryForObject("SELECT resolution_due_at::text FROM support_tickets WHERE id = ?::uuid", String.class, id);
 
 		// The customer answers: the clock restarts with the target moved out, and a next response is owed.

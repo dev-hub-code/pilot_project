@@ -229,7 +229,7 @@ Modules (Phase 7):
 
 | Module     | Responsibility                                                                     |
 |------------|------------------------------------------------------------------------------------|
-| `referral` | Referral codes, permanent referrer links made at sign-up, effective-dated rates for four levels, commissions on the rent paid to referred investors, downline views |
+| `referral` | Referral codes, permanent referrer links made at sign-up, effective-dated rates for four levels, one-time and monthly commissions on referred investors' investments, downline views |
 
 Modules (Phase 8):
 
@@ -463,7 +463,8 @@ payment confirmed ──▶ holding per unit, AWAITING_ACCEPTANCE (no lease, no 
 agreement accepted by the investor ──▶ ACTIVE, lease from then for the chosen tenure (T months)
                       one installment per calendar month of the lease (a part month at each end)
 every day that ends ──payout job (hourly) or POST /admin/payouts/run──▶ that day's rent credited to the wallet
-last day of a month credited ──▶ installment PAID, referral commission on it paid
+                      and the uplines' referral commission for the same time
+last day of a month credited ──▶ installment PAID
 last installment PAID ──▶ holding MATURED
 ```
 
@@ -511,11 +512,13 @@ last installment PAID ──▶ holding MATURED
 - **Rates.** Levels 1–4 each take 0–10%, and at most 20% together. The seeded rates are 2 / 1 / 0.5 / 0.25%. The online scheme's one-time rate is versioned with them (0–10%, 2% on versions from before it existed). A change is a
   new version starting now or later (`REFERRAL_CONFIG_MANAGE`). Versions in force are never edited, and a scheduled
   version can be cancelled before it starts. Each commission records the version and rate that produced it.
-- **Commissions.** When a monthly payout is credited, the earnings module publishes `PayoutPaidEvent` in-process,
-  and commissions are paid in the same database transaction. The *rent* part of the referred investor's payout (not
-  the capital returned) earns their uplines, nearest first, up to four levels: rent × rate, rounded down to the minor
-  unit. The platform pays (*Referral commissions* expense → each upline's *Investor earnings* account, one
-  `REFERRAL_COMMISSION` ledger transaction per payout). The referred investor's own payout is unchanged. An upline whose account is not
+- **Commissions.** A level's rate is a percentage of the **amount invested, for each month of the term** (not of the
+  returns): at 5%, a ₹5,000 investment pays its level 1 upline ₹250 a month, up to four levels, nearest first. It is
+  credited with the referred investor's returns: the earnings module publishes `RentCreditedEvent` in-process, and the
+  commission for the part of the month just credited is paid in the same database transaction. Each credit pays the
+  commission to date less what was due before it, rounded down to the minor unit, so roundings do not add up over the
+  term. The platform pays (*Referral commissions* expense → each upline's referral earnings account, one
+  `REFERRAL_COMMISSION` ledger transaction per credit). The referred investor's own returns are unchanged. An upline whose account is not
   active, or whose identity is not verified, forfeits that level; it is not passed further up.
 - **Schemes.** How someone earns depends on their own scheme. *Network* investors are made by an administrator
   (`POST /api/v1/admin/investors`, `INVESTOR_ACCOUNT_CREATE`) and listed in `network_investors`: they earn the monthly
@@ -527,7 +530,7 @@ last installment PAID ──▶ holding MATURED
 - **Returns by investor type.** Each plan is for one investor type and sets its own monthly return; an order keeps the return of its plan when placed. The website shows the online bands; signed-in investors read theirs from `GET /api/v1/rent-tiers`.
 - **Privacy.** Investors see their downline by first name and last initial, with opaque node ids. Staff
   see full names and account links.
-- **Events.** `referral.earning.created` per commission, via the outbox.
+- **Events.** `referral.earning.created` per credit that paid commission (and per one-time commission), via the outbox.
 
 ### Referrals API
 
