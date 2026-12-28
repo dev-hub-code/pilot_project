@@ -26,6 +26,7 @@ import java.util.UUID;
 class BatchFileStore {
 
 	static final String PAYMENT = "PAYMENT";
+	static final String RECONCILIATION = "RECONCILIATION";
 	private static final String CONTEXT = "withdrawal_batch_file.content";
 
 	private static final RowMapper<BatchFileResponse> FILE = (rs, i) -> new BatchFileResponse(
@@ -90,7 +91,7 @@ class BatchFileStore {
 		return filename.toLowerCase(java.util.Locale.ROOT).endsWith(".csv");
 	}
 
-	/** @param kind PAYMENT (the sheet made with the batch); RECONCILIATION for completed sheets uploaded before uploads were removed */
+	/** @param kind PAYMENT (the sheet made with the batch); RECONCILIATION for a sheet uploaded back with the bank's results */
 	record StoredFile(String kind, String filename, byte[] content) {
 
 		boolean isPayment() {

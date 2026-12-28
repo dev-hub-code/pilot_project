@@ -8,6 +8,7 @@ import com.sealease.backend.user.service.UserAccountService;
 import com.sealease.backend.withdrawal.dto.BatchDetail;
 import com.sealease.backend.withdrawal.dto.BatchFileResponse;
 import com.sealease.backend.withdrawal.dto.BatchResponse;
+import com.sealease.backend.withdrawal.dto.BatchResults;
 import com.sealease.backend.withdrawal.dto.ReferralPayoutMode;
 import com.sealease.backend.withdrawal.dto.ReferralPayoutModeRequest;
 import com.sealease.backend.withdrawal.dto.ResolveFailedRequest;
@@ -59,9 +60,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
@@ -290,6 +294,24 @@ public class AdminWithdrawalController {
 	@PreAuthorize("hasAuthority('WITHDRAWAL_PROCESS')")
 	public ResponseEntity<byte[]> file(AuthenticatedUser actor, @PathVariable UUID batchId) {
 		return download(batches.file(actor.userId(), batchId));
+	}
+
+	/** What the bank sheet filled in with its results would do, and the rows to correct first. Changes nothing. */
+	@PostMapping(path = "/api/v1/admin/withdrawal-batches/{batchId}/results/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@PreAuthorize("hasAuthority('WITHDRAWAL_PROCESS')")
+	public BatchResults previewResults(AuthenticatedUser actor, @PathVariable UUID batchId, @RequestPart("file") MultipartFile file)
+			throws IOException {
+		access.requireHeadOffice(actor);
+		return batches.previewResults(actor.userId(), batchId, file.getBytes());
+	}
+
+	/** Marks a batch's withdrawals paid or failed from its bank sheet: all of its rows, or none when one is wrong. */
+	@PostMapping(path = "/api/v1/admin/withdrawal-batches/{batchId}/results", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@PreAuthorize("hasAuthority('WITHDRAWAL_PROCESS')")
+	public BatchResults recordResults(AuthenticatedUser actor, @PathVariable UUID batchId, @RequestPart("file") MultipartFile file)
+			throws IOException {
+		access.requireHeadOffice(actor);
+		return batches.recordResults(actor.userId(), batchId, file.getOriginalFilename(), file.getBytes());
 	}
 
 	/** The files kept with a batch: its payment file and the status files uploaded for it. */

@@ -447,8 +447,10 @@ Use a plan with a one-year tenure, or a demo account, to reach the end of a term
    bank account), each with a reason. Manish cannot approve his own runs, and there is nothing to pay yet.
 4. Amit (a Finance Manager) opens **Withdrawals → Payout runs**, checks who each run pays, and approves it. Bank payees
    then go on a bank sheet, and cash payees on a cash batch. Rejecting it, with a reason, puts the money back in the wallets.
-5. Under **Withdrawals → Withdrawal files**, Manish downloads the Excel bank sheet to pay from.
-6. Manish works **Withdrawals → Processing**: To do → mark each one paid, or failed with the reason. **Done** shows the outcomes,
+5. Under **Withdrawals → Withdrawal files**, Manish opens the batch and downloads the Excel bank sheet to pay from.
+6. He fills in Status (PAID or FAILED), UTR and Remarks in that sheet and uploads it on the same page. **Check the sheet**
+   shows what will be paid and failed, and any row to correct; **Record results** then records the whole batch at once.
+7. Or, one by one, Manish works **Withdrawals → Processing**: To do → mark each one paid, or failed with the reason. **Done** shows the outcomes,
    and **All** shows both. Whoever approved a run cannot pay it.
 
 ---

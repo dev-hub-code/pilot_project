@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { authFetch } from "@/lib/server/auth/session";
 import { failureState } from "@/lib/server/action-errors";
-import type { InitiatePaymentPreview, WithdrawalKind, WithdrawalRun } from "@/types/withdrawal";
+import type { BatchResults, InitiatePaymentPreview, WithdrawalKind, WithdrawalRun } from "@/types/withdrawal";
 import { type FormState, firstErrors } from "@/validators/form-state";
 import { financeTaskSchema, referralModeSchema, resolveSchema, withdrawalReasonSchema, withdrawalSettingsSchema } from "@/validators/withdrawal";
 
@@ -52,6 +52,48 @@ export async function updateFinanceTaskAction(withdrawalId: string, outcome: "PA
       ? "Marked as paid: it is in the investor's total withdrawn."
       : "Marked as failed. The amount is held and a support ticket was opened for you to resolve it.",
   };
+}
+
+const MAX_SHEET_BYTES = 2 * 1024 * 1024;
+
+/** The bank sheet to send on, or why it cannot be. */
+function resultsSheet(formData: FormData): { upload?: FormData; error?: string } {
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose the filled-in bank sheet." };
+  if (!file.name.toLowerCase().endsWith(".xlsx")) return { error: "Upload the bank sheet as an Excel (.xlsx) file." };
+  if (file.size > MAX_SHEET_BYTES) return { error: "The sheet must be 2 MB or smaller." };
+  const upload = new FormData();
+  upload.append("file", file, file.name);
+  return { upload };
+}
+
+/** What a filled-in bank sheet would record for its batch, and the rows to correct first. Changes nothing. */
+export async function previewBatchResultsAction(batchId: string, formData: FormData): Promise<{ results?: BatchResults; error?: string }> {
+  const { upload, error } = resultsSheet(formData);
+  if (!upload) return { error };
+  try {
+    return {
+      results: await authFetch<BatchResults>(`/api/v1/admin/withdrawal-batches/${id(batchId)}/results/preview`,
+        { method: "POST", formData: upload }),
+    };
+  } catch (e) {
+    return { error: failureState(e).error ?? "The sheet could not be checked. Try again." };
+  }
+}
+
+/** Marks a batch's withdrawals paid or failed from its bank sheet: every row of it, or none. */
+export async function recordBatchResultsAction(batchId: string, formData: FormData): Promise<FormState> {
+  const { upload, error } = resultsSheet(formData);
+  if (!upload) return { error };
+  let results: BatchResults;
+  try {
+    results = await authFetch<BatchResults>(`/api/v1/admin/withdrawal-batches/${id(batchId)}/results`,
+      { method: "POST", formData: upload });
+  } catch (e) {
+    return failureState(e);
+  }
+  refresh();
+  return { success: `Recorded: ${results.paid} paid, ${results.failed} failed.` };
 }
 
 /**
@@ -187,7 +229,7 @@ export async function initiatePaymentAction(withdrawalIds: string[], _p: FormSta
     return failureState(error);
   }
   refresh();
-  return { success: `Payment initiated: ${result.batches.map((b) => b.reference).join(", ")}. Pay it at the bank, then record it under Processing with the bank's reference.` };
+  return { success: `Payment initiated: ${result.batches.map((b) => b.reference).join(", ")}. Pay it at the bank, then upload its sheet with the results under Withdrawal files, or record it under Processing with the bank's reference.` };
 }
 
 interface InitiatePaymentResult {

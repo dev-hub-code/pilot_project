@@ -148,16 +148,16 @@ class WithdrawalRunIntegrationTest {
 		assertThat(jdbc.queryForList("SELECT DISTINCT balance FROM withdrawals WHERE batch_id IN (?::uuid, ?::uuid)",
 				String.class, rentBank, rentCash)).containsOnly("RENT_BANK", "RENT_CASH");
 
-		// The rent bank sheet: one row per investor, by user code, with their account and amount.
+		// The rent bank sheet: one row per withdrawal, with the account and amount.
 		List<List<String>> bankRows = read(download(rentBank, rentReference + "-Returns-Bank.xlsx"));
-		assertThat(bankRows.getFirst()).containsExactly("Serial No", "User Code", "Name", "Account Number", "IFSC Code",
-				"Amount", "Status");
+		assertThat(bankRows.getFirst()).containsExactly("Serial No", "Withdrawal ID", "User Code", "Name", "Account Number",
+				"IFSC Code", "Amount", "Status", "UTR", "Remarks");
 		List<String> aliceRow = row(bankRows, alice);
-		assertThat(aliceRow.get(2)).isEqualTo("Alice Run");
-		assertThat(aliceRow.get(4)).isEqualTo("HDFC0001234");
-		assertThat(Double.parseDouble(aliceRow.get(5))).isEqualTo(1000.50);
-		assertThat(Double.parseDouble(row(bankRows, bea).get(5))).isEqualTo(900.0);
-		assertThat(bankRows.stream().map(r -> r.get(1))).doesNotContain(code(bob), code(carol), code(dave));
+		assertThat(aliceRow.get(3)).isEqualTo("Alice Run");
+		assertThat(aliceRow.get(5)).isEqualTo("HDFC0001234");
+		assertThat(Double.parseDouble(aliceRow.get(6))).isEqualTo(1000.50);
+		assertThat(Double.parseDouble(row(bankRows, bea).get(6))).isEqualTo(900.0);
+		assertThat(bankRows.stream().map(r -> r.get(2))).doesNotContain(code(bob), code(carol), code(dave));
 
 		// Cash at the office has no sheet: the batch is being paid by hand from the start.
 		mvc.perform(get("/api/v1/admin/withdrawal-batches/{id}/file", rentCash).header(HttpHeaders.AUTHORIZATION, finance.bearer()))
@@ -179,7 +179,7 @@ class WithdrawalRunIntegrationTest {
 		String referralCash = JsonPath.read(referralRun, "$.cashBatchId");
 		assertThat(jdbc.queryForList("SELECT DISTINCT balance FROM withdrawals WHERE batch_id IN (?::uuid, ?::uuid)",
 				String.class, referralBank, referralCash)).containsOnly("REFERRAL");
-		assertThat(Double.parseDouble(row(read(download(referralBank, referralReference + "-Referral-Bank.xlsx")), alice).get(5)))
+		assertThat(Double.parseDouble(row(read(download(referralBank, referralReference + "-Referral-Bank.xlsx")), alice).get(6)))
 			.isEqualTo(250.0);
 		assertThat(jdbc.queryForObject("SELECT amount FROM withdrawals WHERE batch_id = ?::uuid AND user_id = ?::uuid",
 				java.math.BigDecimal.class, referralCash, bob.id())).isEqualByComparingTo("300");
@@ -625,7 +625,7 @@ class WithdrawalRunIntegrationTest {
 	/** The investor's row of a sheet, found by their user code ("SL03500"). */
 	private List<String> row(List<List<String>> rows, Account investor) {
 		String code = code(investor);
-		return rows.stream().filter(r -> r.get(1).equals(code)).findFirst().orElseThrow();
+		return rows.stream().filter(r -> r.get(2).equals(code)).findFirst().orElseThrow();
 	}
 
 	private String code(Account investor) {

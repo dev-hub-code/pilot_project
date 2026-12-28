@@ -11,6 +11,7 @@ import com.sealease.backend.common.exception.BusinessException;
 import com.sealease.backend.common.exception.ErrorCode;
 import com.sealease.backend.common.exception.ResourceNotFoundException;
 import com.sealease.backend.common.money.Money;
+import com.sealease.backend.common.money.MoneyResponse;
 import com.sealease.backend.helpdesk.entity.RelatedType;
 import com.sealease.backend.helpdesk.entity.TicketCategory;
 import com.sealease.backend.helpdesk.entity.TicketPriority;
@@ -28,6 +29,7 @@ import com.sealease.backend.user.service.UserProfileService;
 import com.sealease.backend.withdrawal.dto.BatchDetail;
 import com.sealease.backend.withdrawal.dto.BatchFileResponse;
 import com.sealease.backend.withdrawal.dto.BatchResponse;
+import com.sealease.backend.withdrawal.dto.BatchResults;
 import com.sealease.backend.withdrawal.dto.WithdrawalResponse;
 import com.sealease.backend.withdrawal.entity.BatchStatus;
 import com.sealease.backend.withdrawal.entity.Withdrawal;
@@ -49,6 +51,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -56,13 +59,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 /**
  * Paying withdrawal runs: each run's bank withdrawals form one batch and its cash withdrawals another, each with an
- * Excel sheet made and kept (encrypted) with it - one row per investor with their rent, referral and total, and their
- * bank account (bank sheet) or phone (cash sheet). Finance pays a sheet by hand and uploads it back with a Status per
- * row, which completes or fails that investor's withdrawals in the batch; items can also be settled one by one.
+ * Excel sheet made and kept (encrypted) with the bank one - one row per withdrawal with the bank account it is paid
+ * into. Finance pays a sheet by hand and uploads it back with a Status per row, which completes or fails those
+ * withdrawals together ({@link #recordResults}); items can also be settled one by one.
  *
  * <p>A failed payment is held: the withdrawal stays FAILED with its money in transit, and a support ticket is opened
  * for the investor and assigned to the finance user who recorded the failure. Finance resolves it by marking it
@@ -74,8 +76,12 @@ import java.util.function.Predicate;
 public class PayoutBatchService {
 
 	private static final String ENTITY = "WITHDRAWAL_BATCH";
-	/** Rows to report when an uploaded file is refused. */
 	private static final String DEFAULT_FAILURE = "The bank did not pay it";
+	private static final Set<String> PAID_WORDS = Set.of("PAID", "SUCCESS", "SUCCESSFUL", "COMPLETED");
+	private static final Set<String> FAILED_WORDS = Set.of("FAILED", "FAIL", "REJECTED", "RETURNED");
+	private static final int MAX_REFERENCE = 100;
+	private static final int MAX_REASON = 500;
+	private static final int MAX_FILENAME = 200;
 	private static final String CASH_NOT_COLLECTED = "The cash was not collected at the office";
 
 	private final WithdrawalBatchRepository batches;
@@ -210,32 +216,220 @@ public class PayoutBatchService {
 		return files.list(batchId);
 	}
 
-
-	/** The bank sheet: one row per investor with their account and what the batch pays them, and an empty Status. */
+	/**
+	 * The bank sheet: one row per withdrawal with the account it is paid into, what it pays, and empty Status, UTR and
+	 * Remarks. Two withdrawals of one investor are two transfers: a bank reference is evidence for one only.
+	 */
 	private byte[] paymentFile(List<Withdrawal> items) {
-		Map<UUID, List<Withdrawal>> byInvestor = new LinkedHashMap<>();
-		items.stream().sorted(Comparator.comparing(Withdrawal::getReference))
-			.forEach(w -> byInvestor.computeIfAbsent(w.getUserId(), k -> new ArrayList<>()).add(w));
-		Map<UUID, PayoutInstruction> payees = bankAccounts.payoutInstructions(
-				items.stream().map(Withdrawal::getBankAccountId).distinct().toList());
-		Map<UUID, UserAccount> people = accounts.getAccounts(byInvestor.keySet());
-		List<WithdrawalSheet.Line> lines = new ArrayList<>();
-		byInvestor.forEach((userId, own) -> {
-			PayoutInstruction payee = payees.get(own.getFirst().getBankAccountId());
-			lines.add(new WithdrawalSheet.Line(userCode(people, userId), payee.holderName(), payee.accountNumber(),
-					payee.routingCode(), sum(own, w -> true)));
-		});
-		return WithdrawalSheet.write(lines);
+		Map<UUID, PayoutInstruction> payees = payees(items);
+		Map<UUID, UserAccount> people = accounts.getAccounts(items.stream().map(Withdrawal::getUserId).distinct().toList());
+		return WithdrawalSheet.write(items.stream().sorted(Comparator.comparing(Withdrawal::getReference)).map(w -> {
+			PayoutInstruction payee = payees.get(w.getBankAccountId());
+			return new WithdrawalSheet.Line(w.getReference(), userCode(people, w.getUserId()), payee.holderName(),
+					payee.accountNumber(), payee.routingCode(), w.net().toMinorUnitScale());
+		}).toList());
+	}
+
+	private Map<UUID, PayoutInstruction> payees(List<Withdrawal> items) {
+		return bankAccounts.payoutInstructions(items.stream().map(Withdrawal::getBankAccountId).distinct().toList());
+	}
+
+	// ------------------------------------------------------------------------- results from the bank
+
+	/** What {@link #recordResults} would do with this sheet, and every row to correct first. Changes nothing. */
+	@Transactional(readOnly = true)
+	public BatchResults previewResults(UUID actorId, UUID batchId, byte[] content) {
+		WithdrawalBatch batch = load(batchId);
+		return check(actorId, batch, withdrawals.findByBatchIdOrderByCreatedAtAscIdAsc(batchId), content).results();
+	}
+
+	/**
+	 * Records the bank's results for a batch from its sheet uploaded back: each row's {@code Status} is PAID (with its
+	 * {@code UTR}), FAILED (with why in {@code Remarks}) or blank (not known yet). Every row is checked first, under
+	 * lock, and one bad row refuses the whole sheet. Uploading the same sheet again changes nothing. The sheet is kept
+	 * with the batch.
+	 */
+	@Transactional
+	public BatchResults recordResults(UUID actorId, UUID batchId, String filename, byte[] content) {
+		WithdrawalBatch batch = lock(batchId);
+		CheckedSheet sheet = check(actorId, batch, withdrawals.lockBatchItems(batchId), content);
+		BatchResults results = sheet.results();
+		if (!results.problems().isEmpty()) {
+			BatchResults.Problem first = results.problems().getFirst();
+			int more = results.problems().size() - 1;
+			throw new BusinessException(ErrorCode.VALIDATION_FAILED, "Nothing was recorded. Row " + first.row() + ": "
+					+ first.message() + (more == 0 ? "" : " (and " + more + " more)"));
+		}
+		if (sheet.outcomes().isEmpty()) {
+			return results;
+		}
+		Instant now = clock.instant();
+		for (Outcome outcome : sheet.outcomes()) {
+			if (outcome.paid()) {
+				pay(actorId, batch, outcome.withdrawal(), outcome.detail(), AccountType.RENTAL_CASH);
+			}
+			else {
+				fail(actorId, batch, outcome.withdrawal(), outcome.detail());
+			}
+			outcome.withdrawal().taskDone(now);
+		}
+		withdrawals.flush();
+		closeIfDone(batch);
+		String name = filename == null || filename.isBlank() ? batch.getReference() + "-results.xlsx" : filename.strip();
+		if (!name.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
+			name += ".xlsx";
+		}
+		name = name.length() > MAX_FILENAME ? name.substring(name.length() - MAX_FILENAME) : name;
+		files.save(batchId, BatchFileStore.RECONCILIATION, name, content, actorId, results.paid(), results.failed());
+		audit.record(AuditRecord.of(actorId, AuditAction.WITHDRAWAL_BATCH_RECONCILED, ENTITY, batchId)
+			.withNewValue(Map.of("reference", batch.getReference(), "file", name, "paid", results.paid(), "failed",
+					results.failed(), "unchanged", results.unchanged())));
+		return results;
+	}
+
+	/** One withdrawal a sheet settles: paid with its bank reference, or failed with the reason. */
+	private record Outcome(Withdrawal withdrawal, boolean paid, String detail) {
+	}
+
+	private record CheckedSheet(List<Outcome> outcomes, BatchResults results) {
+	}
+
+	private CheckedSheet check(UUID actorId, WithdrawalBatch batch, List<Withdrawal> items, byte[] content) {
+		if (batch.isOfficeCash()) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+					"Cash has no sheet: it is recorded where it is handed over");
+		}
+		// A closed batch takes the same sheet again, which changes nothing; a row that would change it is a problem.
+		if (batch.getStatus() != BatchStatus.SENT && batch.getStatus() != BatchStatus.CLOSED) {
+			throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, "This batch is " + batch.getStatus());
+		}
+		// Spare rows, so that a row added or repeated by mistake is named rather than the sheet refused as a whole.
+		List<WithdrawalSheet.Entry> entries = WithdrawalSheet.read(content, items.size() + 100);
+		Map<String, Withdrawal> byReference = new HashMap<>();
+		items.forEach(w -> byReference.put(w.getReference(), w));
+		Map<UUID, PayoutInstruction> payees = payees(items);
+
+		List<Outcome> outcomes = new ArrayList<>();
+		List<BatchResults.Problem> problems = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
+		Map<String, String> references = new HashMap<>();
+		int unchanged = 0;
+		for (WithdrawalSheet.Entry entry : entries) {
+			String reference = entry.get(WithdrawalSheet.WITHDRAWAL_ID).toUpperCase(Locale.ROOT);
+			Withdrawal w = byReference.get(reference);
+			String problem;
+			if (w == null) {
+				problem = reference.isEmpty() ? "There is no withdrawal ID" : "This withdrawal is not in " + batch.getReference();
+			}
+			else if (!seen.add(reference)) {
+				problem = "This withdrawal is in the sheet more than once";
+			}
+			else {
+				String status = entry.get(WithdrawalSheet.STATUS).toUpperCase(Locale.ROOT);
+				boolean paid = PAID_WORDS.contains(status);
+				String detail = entry.get(paid ? WithdrawalSheet.UTR : WithdrawalSheet.REMARKS);
+				if (status.isEmpty() || recorded(w, status, detail)) {
+					unchanged++;
+					continue;
+				}
+				problem = paid || FAILED_WORDS.contains(status)
+						? problem(actorId, w, payees.get(w.getBankAccountId()), entry, paid, detail)
+						: "The status must be PAID, FAILED or blank";
+				if (problem == null && paid) {
+					String other = references.putIfAbsent(detail.toUpperCase(Locale.ROOT), reference);
+					problem = other == null ? null : "This UTR is also given for " + other;
+				}
+				if (problem == null) {
+					outcomes.add(new Outcome(w, paid, detail));
+				}
+			}
+			if (problem != null) {
+				problems.add(new BatchResults.Problem(entry.row(), w == null ? null : reference, problem));
+			}
+		}
+		return new CheckedSheet(outcomes, results(batch, outcomes, unchanged, problems));
+	}
+
+	/** Whether a row only repeats the result already recorded for its withdrawal. */
+	private static boolean recorded(Withdrawal w, String status, String detail) {
+		return switch (w.getStatus()) {
+			case PAID -> PAID_WORDS.contains(status) && detail.equalsIgnoreCase(w.getPayoutReference());
+			case FAILED, RETURNED -> FAILED_WORDS.contains(status);
+			default -> false;
+		};
+	}
+
+	/** Why a row cannot be recorded: the rules of settling one withdrawal, and that the row is still the one sent out. */
+	private String problem(UUID actorId, Withdrawal w, PayoutInstruction payee, WithdrawalSheet.Entry entry, boolean paid,
+			String detail) {
+		if (w.getStatus() != WithdrawalStatus.PROCESSING) {
+			return "Already recorded as " + w.getStatus() + (w.getStatus() == WithdrawalStatus.PAID && paid
+					? " with another UTR" : "");
+		}
+		if (w.getTaskAssigneeId() != null && !w.getTaskAssigneeId().equals(actorId)) {
+			return "Another finance member is paying this withdrawal";
+		}
+		if (!sameAmount(entry.get(WithdrawalSheet.AMOUNT), w)) {
+			return "The amount is not the " + w.net().display() + " this withdrawal pays";
+		}
+		if (payee == null || !withoutZeros(payee.accountNumber()).equals(withoutZeros(entry.get(WithdrawalSheet.ACCOUNT_NUMBER)))) {
+			return "The account number is not the one this withdrawal is paid into";
+		}
+		if (!paid) {
+			return detail.isEmpty() ? "Say in Remarks why it was not paid"
+					: detail.length() > MAX_REASON ? "Remarks can have at most " + MAX_REASON + " characters" : null;
+		}
+		if (w.wasApprovedBy(actorId)) {
+			return "You approved this withdrawal: someone else must pay it";
+		}
+		if (detail.isEmpty()) {
+			return "Enter the bank's reference in UTR";
+		}
+		if (detail.length() > MAX_REFERENCE) {
+			return "The UTR can have at most " + MAX_REFERENCE + " characters";
+		}
+		if (entry.mayBeRounded(WithdrawalSheet.UTR)) {
+			return "Excel may have rounded this UTR: format the cell as Text and enter it again";
+		}
+		String usedBy = paidWithReference(w, detail);
+		return usedBy == null ? null : "This UTR is already recorded for " + usedBy;
+	}
+
+	private static boolean sameAmount(String text, Withdrawal w) {
+		try {
+			return new BigDecimal(text.replace(",", "")).compareTo(w.net().toMinorUnitScale()) == 0;
+		}
+		catch (NumberFormatException e) {
+			return false;
+		}
+	}
+
+	/** Leading zeros aside, which are lost when a sheet is saved with its account numbers as numbers. */
+	private static String withoutZeros(String accountNumber) {
+		return accountNumber.replaceAll("\\s", "").replaceFirst("^0+", "").toUpperCase(Locale.ROOT);
+	}
+
+	private BatchResults results(WithdrawalBatch batch, List<Outcome> outcomes, int unchanged,
+			List<BatchResults.Problem> problems) {
+		Money paid = Money.zero(batch.total().currency());
+		Money failed = paid;
+		List<BatchResults.Row> rows = new ArrayList<>();
+		for (Outcome outcome : outcomes) {
+			Withdrawal w = outcome.withdrawal();
+			paid = outcome.paid() ? paid.plus(w.net()) : paid;
+			failed = outcome.paid() ? failed : failed.plus(w.net());
+			rows.add(new BatchResults.Row(w.getId(), w.getReference(), w.getBankHolderName(), MoneyResponse.from(w.net()),
+					outcome.paid(), outcome.detail()));
+		}
+		int paidCount = (int) outcomes.stream().filter(Outcome::paid).count();
+		return new BatchResults(paidCount, MoneyResponse.from(paid), outcomes.size() - paidCount, MoneyResponse.from(failed),
+				unchanged, rows, problems);
 	}
 
 	/** The user's readable ID ("SL03500") for the sheet. */
 	private static String userCode(Map<UUID, UserAccount> people, UUID userId) {
 		UserAccount person = people.get(userId);
 		return person == null || person.userCode() == null ? userId.toString() : person.userCode();
-	}
-
-	private static BigDecimal sum(List<Withdrawal> items, Predicate<Withdrawal> which) {
-		return items.stream().filter(which).map(w -> w.net().toMinorUnitScale()).reduce(BigDecimal.ZERO, BigDecimal::add);
 	}
 
 	private static String defaultFailure(WithdrawalBatch batch) {

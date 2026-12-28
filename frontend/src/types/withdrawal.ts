@@ -268,6 +268,20 @@ export interface PayoutBatchDetail {
   investors: { userId: string; userCode: string | null; name: string | null; phone: string | null }[];
 }
 
+/** What a bank sheet uploaded back does to its batch: the preview, and then the result. Problems mean nothing is recorded. */
+export interface BatchResults {
+  paid: number;
+  paidTotal: Money;
+  failed: number;
+  failedTotal: Money;
+  /** Rows without a status, or already recorded with the same result. */
+  unchanged: number;
+  /** `detail` is the bank reference of a paid row, or why a failed one was not paid. */
+  rows: { withdrawalId: string; reference: string; name: string | null; amount: Money; paid: boolean; detail: string }[];
+  /** `row` is the row number in Excel. */
+  problems: { row: number; reference: string | null; message: string }[];
+}
+
 /** A file kept with a batch: its bank file, or a reconciliation file uploaded back. */
 export interface BatchFile {
   id: string;

@@ -617,6 +617,11 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
 - **Paid only on evidence.** Payment is initiated by staff through a `PayoutProvider` (`BankSheetPayoutProvider` today:
   a batch with its Excel sheet, then finance tasks). PAID comes from the reconciled sheet, finance's entry *with the
   bank's reference (UTR)* (required for bank transfers), or a verified webhook; never from an approval.
+- **Bank results for a batch.** The bank sheet has one row per withdrawal (each is one transfer with its own UTR). Finance
+  fills in *Status* (PAID, FAILED or empty), *UTR* and *Remarks* and uploads it on the withdrawal file's page, which first
+  shows what it would do. Every row is checked: it is in the batch, its account and amount are unchanged, its
+  UTR was not used before, the uploader did not approve it, and nobody else has taken its task. One wrong row refuses the
+  whole sheet, and the same sheet again changes nothing.
 - **Payout webhook.** `POST /api/v1/webhooks/payouts`, header `X-Payout-Signature` = hex HMAC-SHA256 of the raw body with
   `APP_PAYOUT_WEBHOOK_SECRET` (blank: the endpoint answers 404). Body
   `{"id","type":"payout.paid|payout.failed|payout.processing","withdrawalReference","providerReference","amount","currency","reason"}`.
@@ -661,8 +666,8 @@ REJECTED (reason, money back) · CANCELLED by the investor until approved       
 | `GET`, `PUT /api/v1/admin/settings/rent-credit`                         | `SYSTEM_SETTINGS_MANAGE` | How often rent is credited (`intervalMinutes`) |
 | `GET /api/v1/admin/withdrawal-batches[/{id}]`, `/{id}/files`            | `WITHDRAWAL_PROCESS`, `WITHDRAWAL_APPROVE` or `FINANCE_VIEW` | Files with paid/failed/outstanding counts      |
 | `GET /api/v1/admin/withdrawal-batches/{id}/file`, `/files/{fileId}`     | `WITHDRAWAL_PROCESS` | The Excel file, kept uploads (audited)         |
-| `POST /api/v1/admin/withdrawal-batches/{id}/reconciliation` (multipart) | `WITHDRAWAL_PROCESS` | Upload the file back with Status per row       |
-| `POST /…/withdrawal-batches/{id}/sent`, `/items/{wid}/paid` · `/failed`, `/{id}/settle` | `WITHDRAWAL_PROCESS` | Settle by hand |
+| `POST /api/v1/admin/withdrawal-batches/{id}/results/preview` · `/results` (multipart `file`) | `WITHDRAWAL_PROCESS` | The bank sheet back with its results: what it would do; record it |
+| `GET /api/v1/admin/finance-tasks`, `POST /…/{wid}/take` · `/release` · `/{wid}` | `WITHDRAWAL_PROCESS` or `FINANCE_TASK_PROCESS` | Settle one by one |
 
 ### Sales CRM
 

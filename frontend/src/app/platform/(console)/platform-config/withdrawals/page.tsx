@@ -51,7 +51,7 @@ export default async function WithdrawalRunsPage() {
           { icon: CheckCircle2, text: <>Someone else approves the run on <Link href="/platform/withdrawals/runs" className="font-medium text-gold-text hover:underline">Payout runs</Link>. Nothing is paid before that.</> },
           { icon: Landmark, text: "Bank payouts then go on a bank sheet; cash goes on a batch handed over at the office, as each investor chose." },
           { icon: ListChecks, text: <>Each withdrawal becomes a task on <Link href="/platform/withdrawals?stage=processing" className="font-medium text-gold-text hover:underline">Finance tasks</Link>, where finance marks it paid or failed.</> },
-          { icon: FileSpreadsheet, text: <>Bank batches have an Excel sheet to pay from, under <Link href="/platform/withdrawals/batches" className="font-medium text-gold-text hover:underline">Withdrawal files</Link>.</> },
+          { icon: FileSpreadsheet, text: <>Bank batches have an Excel sheet to pay from, and to upload with the results for the whole batch, under <Link href="/platform/withdrawals/batches" className="font-medium text-gold-text hover:underline">Withdrawal files</Link>.</> },
           { icon: UserX, text: "Online investors are not included: they request their own withdrawals." },
         ]} />
       </div>
