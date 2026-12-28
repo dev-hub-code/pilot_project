@@ -124,6 +124,8 @@ class DemoAccountIntegrationTest {
 			.andExpect(jsonPath("$.content.length()").value(1))
 			.andExpect(jsonPath("$.content[0].orderNumber").value(startsWith("ORD-9")))
 			.andExpect(jsonPath("$.content[0].status").value("CONFIRMED"))
+			// The Android app cannot read an order without it.
+			.andExpect(jsonPath("$.content[0].expiresAt").isNotEmpty())
 			.andExpect(jsonPath("$.content[0].items[0].productId").value(plan.toString()));
 		// Rent for each of the four past months on the 1st; commission on the 5th, this month's once the 5th has come.
 		int referralPayouts = today.getDayOfMonth() >= 5 ? 4 : 3;

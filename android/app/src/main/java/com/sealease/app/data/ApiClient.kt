@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
@@ -40,6 +41,7 @@ class ApiException(val status: Int, val error: ApiErrorBody? = null, cause: Thro
             401 -> "Your session has ended. Please sign in again."
             403 -> "You don't have permission to do that."
             404 -> "It's no longer there."
+            in 200..299 -> "The app couldn't read SeaLease's answer. Update the app, or try again later."
             in 500..599 -> "SeaLease is having trouble right now. Please try again in a minute."
             else -> "Something went wrong ($status)."
         }
@@ -251,7 +253,13 @@ class ApiClient(
                 // 204 No Content: "nothing yet" where the caller asked for a nullable answer.
                 text.isBlank() && responseSerializer.descriptor.isNullable -> null as T
                 text.isBlank() -> Unit as T
-                else -> ApiJson.decodeFromString(responseSerializer, text)
+                else -> try {
+                    ApiJson.decodeFromString(responseSerializer, text)
+                } catch (e: SerializationException) {
+                    // Screens handle an ApiException; anything else closes the app. The cause quotes the answer: not logged.
+                    log("${request.method} ${request.url.encodedPath} gave an answer the app cannot read", null)
+                    throw ApiException(it.code, cause = e)
+                }
             }
         }
     }

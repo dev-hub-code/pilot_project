@@ -248,7 +248,7 @@ public class DemoViewService {
 					MoneyResponse.from(monthly), o.tenureMonths()));
 		}
 		Instant placed = at(o.startsOn());
-		return new OrderResponse(o.id(), o.number(), userId, OrderStatus.CONFIRMED, MoneyResponse.from(o.amount()), null,
+		return new OrderResponse(o.id(), o.number(), userId, OrderStatus.CONFIRMED, MoneyResponse.from(o.amount()), placed,
 				placed, null, null, placed, items);
 	}
 
