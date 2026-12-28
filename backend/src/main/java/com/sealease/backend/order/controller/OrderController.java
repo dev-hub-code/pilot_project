@@ -1,7 +1,6 @@
 package com.sealease.backend.order.controller;
 
 import com.sealease.backend.common.api.PageResponse;
-import com.sealease.backend.common.exception.ResourceNotFoundException;
 import com.sealease.backend.common.web.IdempotencyKey;
 import com.sealease.backend.demo.service.DemoViewService;
 import com.sealease.backend.invoice.dto.InvoiceResponse;
@@ -69,9 +68,8 @@ public class OrderController {
 
 	@GetMapping("/{orderId}/invoice")
 	public InvoiceResponse invoice(AuthenticatedUser investor, @PathVariable UUID orderId) {
-		// Dummy orders have no invoice.
 		if (demo.isDemo(investor.userId())) {
-			throw new ResourceNotFoundException("Invoice", orderId);
+			return demo.invoice(investor.userId(), orderId);
 		}
 		OrderResponse order = orders.mine(investor.userId(), orderId);
 		return invoices.forOrder(orderId, order.orderNumber(), investor.userId());

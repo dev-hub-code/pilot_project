@@ -1,5 +1,7 @@
 package com.sealease.backend.reporting.controller;
 
+import com.sealease.backend.invoice.dto.InvoiceResponse;
+import com.sealease.backend.demo.service.DemoViewService;
 import com.sealease.backend.invoice.service.InvoiceService;
 import com.sealease.backend.order.service.OrderService;
 import com.sealease.backend.reporting.engine.ReportFormat;
@@ -28,12 +30,15 @@ public class ReportController {
 	private final ReportResponses responses;
 	private final OrderService orders;
 	private final InvoiceService invoices;
+	private final DemoViewService demo;
 
-	public ReportController(ReportService reports, ReportResponses responses, OrderService orders, InvoiceService invoices) {
+	public ReportController(ReportService reports, ReportResponses responses, OrderService orders, InvoiceService invoices,
+			DemoViewService demo) {
 		this.reports = reports;
 		this.responses = responses;
 		this.orders = orders;
 		this.invoices = invoices;
+		this.demo = demo;
 	}
 
 	@GetMapping("/statement")
@@ -48,8 +53,9 @@ public class ReportController {
 	@GetMapping("/invoices/{orderId}")
 	public ResponseEntity<?> invoice(AuthenticatedUser investor, @PathVariable UUID orderId,
 			@RequestParam(required = false) String format) {
-		var order = orders.mine(investor.userId(), orderId);
-		return responses.render(reports.invoice(invoices.forOrder(orderId, order.orderNumber(), investor.userId())),
+		InvoiceResponse invoice = demo.isDemo(investor.userId()) ? demo.invoice(investor.userId(), orderId)
+				: invoices.forOrder(orderId, orders.mine(investor.userId(), orderId).orderNumber(), investor.userId());
+		return responses.render(reports.invoice(invoice),
 				ReportFormat.parse(format == null ? "pdf" : format));
 	}
 
