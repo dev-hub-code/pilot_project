@@ -2,7 +2,9 @@
 # Writes the development server's secrets (git-ignored), after `terraform -chdir=infra/lightsail apply`:
 #   .secrets/lightsail.env         the API's settings: fresh JWT and field-encryption keys (made once and then kept), and
 #                                  the database and S3 settings from Terraform (refreshed each run). Email goes through
-#                                  SendGrid's Web API: add SENDGRID_API_KEY=SG.… to .secrets/lightsail.env (kept between runs)
+#                                  Brevo's SMTP relay: add MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD,
+#                                  MAIL_SMTP_AUTH and MAIL_SMTP_STARTTLS to .secrets/lightsail.env (kept between runs).
+#                                  A SENDGRID_API_KEY there instead sends through SendGrid's Web API, and wins over MAIL_*.
 #   .secrets/lightsail-backup.env  the add-only key for the nightly database backups
 # BACK UP .secrets/lightsail.env (e.g. in a password manager): without its encryption keys the KYC documents, tax ids
 # and bank accounts in the database can never be read again.
@@ -32,10 +34,13 @@ ENV
 fi
 
 # Everything below is rewritten on each run; the generated keys above are kept.
-if ! grep -qE '^SENDGRID_API_KEY=.+' "$out"; then
-  echo "Warning: no SENDGRID_API_KEY in $out; the API will not be able to send email." >&2
+if ! grep -qE '^(SENDGRID_API_KEY|MAIL_HOST)=.+' "$out"; then
+  echo "Warning: neither MAIL_HOST (Brevo SMTP) nor SENDGRID_API_KEY in $out; the API will not be able to send email." >&2
+elif grep -qE '^SENDGRID_API_KEY=.+' "$out" && grep -qE '^MAIL_HOST=.+' "$out"; then
+  echo "Note: both SENDGRID_API_KEY and MAIL_HOST are in $out; email goes through SendGrid. Empty SENDGRID_API_KEY to use SMTP." >&2
 fi
-managed='DB_URL|DB_USERNAME|DB_PASSWORD|SPRING_PROFILES_ACTIVE|JWT_ISSUER|JWT_AUDIENCE|APP_KAFKA_CREATETOPICS|APP_PUBLIC_URL|APP_CORS_ALLOWED_ORIGINS|APP_NOTIFICATION_EMAIL_ENABLED|APP_NOTIFICATION_EMAIL_FROM|MAIL_HOST|MAIL_PORT|MAIL_USERNAME|MAIL_PASSWORD|MAIL_SMTP_AUTH|MAIL_SMTP_STARTTLS|INVOICE_ISSUER_NAME|INVOICE_ISSUER_ADDRESS|APP_DOCUMENTS_S3_BUCKET|APP_DOCUMENTS_S3_REGION|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|# Set by'
+# MAIL_* (the SMTP server) are entered by hand like SENDGRID_API_KEY, so they are kept, not rewritten.
+managed='DB_URL|DB_USERNAME|DB_PASSWORD|SPRING_PROFILES_ACTIVE|JWT_ISSUER|JWT_AUDIENCE|APP_KAFKA_CREATETOPICS|APP_PUBLIC_URL|APP_CORS_ALLOWED_ORIGINS|APP_NOTIFICATION_EMAIL_ENABLED|APP_NOTIFICATION_EMAIL_FROM|INVOICE_ISSUER_NAME|INVOICE_ISSUER_ADDRESS|APP_DOCUMENTS_S3_BUCKET|APP_DOCUMENTS_S3_REGION|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|# Set by'
 grep -vE "^($managed)" "$out" > "$out.new" || true
 cat >> "$out.new" <<ENV
 # Set by infra/lightsail/env.sh from Terraform on each run.
