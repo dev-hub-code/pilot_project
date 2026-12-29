@@ -60,7 +60,7 @@ cd frontend && npm run typecheck && npm run lint
 During development the site runs on Lightsail in Mumbai (`infra/lightsail`): one 8 GB, 2 vCPU server with Caddy
 (HTTPS from Let's Encrypt), the web app, the API and Kafka in Docker Compose, and a managed Lightsail PostgreSQL 18
 (2 GB RAM, 80 GB).
-It costs about $74 a month: $44 for the server, $30 for the database (2 GB RAM, 80 GB), cents for S3. Email goes through SendPulse's SMTP service. An AWS
+It costs about $74 a month: $44 for the server, $30 for the database (2 GB RAM, 80 GB), cents for S3. Email goes through Brevo's SMTP relay (free plan: 300 a day). An AWS
 budget emails `budget_email` at 80% of $80 (actual) and when the month's forecast passes $80. There is no redundancy: if the server fails, the site is down until a new one is
 built and redeployed; the server keeps no data of its own. The database has automatic daily backups (7 days, with
 point-in-time restore), uploaded documents are in S3, and every night at 02:00 IST the database is also dumped to an
@@ -72,21 +72,22 @@ First time (AWS credentials configured, Docker running, `~/.ssh/sealease_lightsa
 terraform -chdir=infra/lightsail init
 terraform -chdir=infra/lightsail apply        # the server, its static IP, the database, S3 buckets
 infra/lightsail/env.sh                        # .secrets/lightsail.env: new keys + AWS credentials. BACK IT UP.
-# Email: add the SendPulse SMTP settings to .secrets/lightsail.env (env.sh keeps them; see "Email" below):
-#   MAIL_HOST=smtp-pulse.com MAIL_PORT=587 MAIL_USERNAME=… MAIL_PASSWORD=… MAIL_SMTP_AUTH=true MAIL_SMTP_STARTTLS=true
+# Email: add the Brevo SMTP settings to .secrets/lightsail.env (env.sh keeps them; see "Email" below):
+#   MAIL_HOST=smtp-relay.brevo.com MAIL_PORT=587 MAIL_USERNAME=… MAIL_PASSWORD=… MAIL_SMTP_AUTH=true MAIL_SMTP_STARTTLS=true
 # Online payments: add RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET to .secrets/lightsail.env
 # (env.sh keeps them), and on the Razorpay dashboard add the webhook https://www.sealease.in/api/v1/webhooks/razorpay
 terraform -chdir=infra/lightsail output       # point GoDaddy's @ and www A records at static_ip
 infra/lightsail/deploy.sh
 ```
 
-**Email (SendPulse).** The API sends every email from `no-reply@sealease.in` through the `MAIL_*` SMTP server: on the
-server that is SendPulse (`smtp-pulse.com`, port 587 with STARTTLS; the username and SMTP password are in the SendPulse
-dashboard under SMTP > Settings), locally Mailpit. Port 25 is blocked on Lightsail, so use 587 or 2525. In SendPulse,
-add `no-reply@sealease.in` as a sender and add the SPF/DKIM records it shows in GoDaddy; keep the `_dmarc` record. On
+**Email (Brevo).** The API sends every email from `no-reply@sealease.in` through the `MAIL_*` SMTP server: on the
+server that is Brevo's relay (`smtp-relay.brevo.com`, port 587 with STARTTLS; the SMTP login and an SMTP key as the
+password are in the Brevo dashboard under SMTP & API > SMTP), locally Mailpit. Port 25 is blocked on Lightsail, so use
+587 or 2525. In Brevo, authenticate `sealease.in` (Senders, Domains & Dedicated IPs > Domains) and add the records it
+shows in GoDaddy (the `brevo-code` TXT and the `brevo1`/`brevo2._domainkey` DKIM CNAMEs); keep the `_dmarc` record. On
 the servers notifications are not emailed (`APP_NOTIFICATION_EMAIL_ENABLED=false`); they are shown in the app only.
 SendGrid is still supported: a `SENDGRID_API_KEY` sends through SendGrid's Web API (`SendGridMailSender`) instead
-and takes precedence over `MAIL_*`, so leave it empty to use SendPulse.
+and takes precedence over `MAIL_*`, so leave it empty to use Brevo.
 
 **Branches and promotion.** Feature branches are merged into `dev`, then promoted by pull request `dev` → `sit` →
 `uat`. `uat` is the production branch: it is the only one deployed. Each stage has a Spring profile of the same name

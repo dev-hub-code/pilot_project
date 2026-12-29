@@ -2,7 +2,7 @@
 # Writes the development server's secrets (git-ignored), after `terraform -chdir=infra/lightsail apply`:
 #   .secrets/lightsail.env         the API's settings: fresh JWT and field-encryption keys (made once and then kept), and
 #                                  the database and S3 settings from Terraform (refreshed each run). Email goes through
-#                                  SendPulse's SMTP server: add MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD,
+#                                  Brevo's SMTP relay: add MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD,
 #                                  MAIL_SMTP_AUTH and MAIL_SMTP_STARTTLS to .secrets/lightsail.env (kept between runs).
 #                                  A SENDGRID_API_KEY there instead sends through SendGrid's Web API, and wins over MAIL_*.
 #   .secrets/lightsail-backup.env  the add-only key for the nightly database backups
@@ -35,7 +35,7 @@ fi
 
 # Everything below is rewritten on each run; the generated keys above are kept.
 if ! grep -qE '^(SENDGRID_API_KEY|MAIL_HOST)=.+' "$out"; then
-  echo "Warning: neither MAIL_HOST (SendPulse SMTP) nor SENDGRID_API_KEY in $out; the API will not be able to send email." >&2
+  echo "Warning: neither MAIL_HOST (Brevo SMTP) nor SENDGRID_API_KEY in $out; the API will not be able to send email." >&2
 elif grep -qE '^SENDGRID_API_KEY=.+' "$out" && grep -qE '^MAIL_HOST=.+' "$out"; then
   echo "Note: both SENDGRID_API_KEY and MAIL_HOST are in $out; email goes through SendGrid. Empty SENDGRID_API_KEY to use SMTP." >&2
 fi
